@@ -29,9 +29,11 @@ const kindName = { cube: "정육면체", cuboid: "직육면체" } as const;
 export function WorkshopBuild({
   model,
   onClose,
+  onPrevious,
 }: {
   model: VillageWorld["model"];
   onClose: () => void;
+  onPrevious: () => void;
 }) {
   const [lengths, setLengths] = useState<BoxDimensions>({
     width: 3,
@@ -173,6 +175,11 @@ export function WorkshopBuild({
               </button>
             </>
           ) : null}
+        </div>
+        <div className="workbench-navigation">
+          <button type="button" onClick={onPrevious}>
+            이전 단계
+          </button>
         </div>
       </aside>
     </>

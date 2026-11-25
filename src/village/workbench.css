@@ -101,10 +101,14 @@ button.workbench-primary {
   gap: 0.68rem;
 }
 .workbench-row,
-.workbench-part-grid {
+.workbench-part-grid,
+.workbench-navigation {
   display: flex;
   flex-wrap: wrap;
   gap: 0.36rem;
+}
+.workbench-navigation {
+  margin-top: 0.9rem;
 }
 .workbench-panel button[aria-pressed="true"] {
   border-color: #395b48;

@@ -29,6 +29,29 @@ function pendingFor(stepId: string): QuizFeedbackResult | null {
   return { quizId, correct, hints };
 }
 
+function restoreActivity() {
+  const saved = progress.getTopicSummary(topic.id);
+  const results = progress.getState().topicStates.SOLID?.results;
+  const firstUnpassed = topic.quizzes.find(({ id }) => {
+    const record = results?.[id];
+    return (
+      record?.lastResult.outcome !== "correct" ||
+      !record.firstAcknowledged ||
+      record.awaitingAck
+    );
+  });
+  const lastIndex = topic.stepIds.length - 1;
+  const unlocked = firstUnpassed
+    ? topic.stepIds.indexOf(firstUnpassed.stepId)
+    : lastIndex;
+  const index = Math.min(topic.stepIds.indexOf(saved.stepId), unlocked);
+  return {
+    index,
+    pending: pendingFor(topic.stepIds[index]),
+    complete: index === lastIndex && !firstUnpassed,
+  };
+}
+
 export function WorkshopActivity({
   model,
   onClose,
@@ -36,12 +59,10 @@ export function WorkshopActivity({
   model: VillageWorld["model"];
   onClose: () => void;
 }) {
-  const [resume] = useState(() => progress.getTopicSummary(topic.id));
-  const [index, setIndex] = useState(() =>
-    Math.max(0, topic.stepIds.indexOf(resume.stepId)),
-  );
-  const [pending, setPending] = useState(() => pendingFor(resume.stepId));
-  const [complete, setComplete] = useState(resume.complete && !pending);
+  const [resume] = useState(restoreActivity);
+  const [index, setIndex] = useState(resume.index);
+  const [pending, setPending] = useState(resume.pending);
+  const [complete, setComplete] = useState(resume.complete);
   const [revision, setRevision] = useState(0);
   const stepId = topic.stepIds[index] ?? topic.firstStepId;
   const quizId = topic.quizzes.find((quiz) => quiz.stepId === stepId)?.id;
@@ -70,8 +91,7 @@ export function WorkshopActivity({
   }
 
   function confirm() {
-    if (!pending) return;
-    progress.acknowledgeFeedback(pending.quizId);
+    if (!pending?.correct) return;
     setPending(null);
     if (index === topic.stepIds.length - 1) setComplete(true);
     else moveTo(index + 1);
@@ -82,7 +102,14 @@ export function WorkshopActivity({
     setRevision((value) => value + 1);
   }
 
-  if (complete) return <WorkshopBuild model={model} onClose={onClose} />;
+  if (complete)
+    return (
+      <WorkshopBuild
+        model={model}
+        onClose={onClose}
+        onPrevious={() => setComplete(false)}
+      />
+    );
 
   return (
     <>
@@ -109,15 +136,22 @@ export function WorkshopActivity({
           onSubmit={submit}
           renderView={renderView}
         />
-        {!quizId ? (
-          <button
-            type="button"
-            className="workbench-primary"
-            onClick={() => moveTo(index + 1)}
-          >
-            다음 활동
-          </button>
-        ) : null}
+        <div className="workbench-navigation">
+          {index > 0 ? (
+            <button type="button" onClick={() => moveTo(index - 1)}>
+              이전 단계
+            </button>
+          ) : null}
+          {!quizId ? (
+            <button
+              type="button"
+              className="workbench-primary"
+              onClick={() => moveTo(index + 1)}
+            >
+              다음 활동
+            </button>
+          ) : null}
+        </div>
         {progress.getNotice() ? (
           <p role="status">{progress.getNotice()}</p>
         ) : null}
@@ -128,8 +162,10 @@ export function WorkshopActivity({
             quizId={pending.quizId}
             result={pending}
             onRetry={retry}
-            onAcknowledge={confirm}
-            onContinue={() => undefined}
+            onAcknowledge={
+              pending.correct ? progress.acknowledgeFeedback : null
+            }
+            onContinue={pending.correct ? confirm : null}
             continueLabelKo="확인"
           />
         </div>
