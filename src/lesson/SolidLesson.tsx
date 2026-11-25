@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { getSolidTopology, listSolidExamples, type SolidExample } from "../geometry/solid";
 import { buildSolidScene } from "../scene/solidScene";
 // prettier-ignore
-import { SolidLessonView, type SolidLessonParts, type SolidLessonStep } from "./SolidLessonView";
+import { SolidLessonView, type SolidLessonParts, type SolidLessonStep, type SolidLessonViewProps } from "./SolidLessonView";
 import { TOPICS } from "./topics";
 
 export type { SolidExample };
@@ -26,7 +26,7 @@ type TopicSpec = { id?: string; topicId?: string; stepIds?: readonly string[]; s
 type Callbacks = { onStepChange?: (id: string) => void; onSubmit?: (result: Result) => void; onAcknowledge?: (id: string) => void; onReturnToMap?: () => void };
 
 // prettier-ignore
-type Props = { topicId?: string; stepId?: string; quizId?: string; examples?: readonly SolidExample[]; topics?: TopicSpec; callbacks?: Callbacks; onStepChange?: (id: string) => void; onSubmit?: (result: Result) => void; onAcknowledge?: (id: string) => void; onReturnToMap?: () => void };
+type Props = { topicId?: string; stepId?: string; quizId?: string; examples?: readonly SolidExample[]; topics?: TopicSpec; callbacks?: Callbacks; renderView?: (props: SolidLessonViewProps) => ReactElement; onStepChange?: (id: string) => void; onSubmit?: (result: Result) => void; onAcknowledge?: (id: string) => void; onReturnToMap?: () => void };
 
 export type SolidLessonResult = Result;
 export type SolidLessonCallbacks = Callbacks;
@@ -156,7 +156,7 @@ export function SolidLesson(props: Props): ReactElement {
     ...parts.edge,
     ...parts.vertex,
   ]);
-  const expected = example?.nameKo ?? example?.label ?? "";
+  const expected = example?.label ?? example?.nameKo ?? "";
   const invalidTopic = !checkTopic(props.topics);
 
   function emit(quizId: string, value: Submission) {
@@ -220,11 +220,11 @@ export function SolidLesson(props: Props): ReactElement {
     );
   }
 
-  // SolidLessonView가 Viewport에 장면과 안정적인 picking ID를 전달한다.
+  const LessonView = props.renderView ?? SolidLessonView;
   return (
     <>
       {/* prettier-ignore */}
-      <SolidLessonView step={step} examples={examples} exampleId={exampleId} scene={lessonScene.scene} pickables={lessonScene.pickables} parts={parts} answer={answer} selectedIds={selectedIds} onExample={selectExample} onAnswer={setAnswer} onPick={selectPart} onClassify={classify} onCount={countParts} />
+      <LessonView step={step} examples={examples} exampleId={exampleId} scene={lessonScene.scene} pickables={lessonScene.pickables} parts={parts} answer={answer} selectedIds={selectedIds} onExample={selectExample} onAnswer={setAnswer} onPick={selectPart} onClassify={classify} onCount={countParts} />
       {guidance ? (
         <p data-testid="solid-selection-guidance" role="status">
           {guidance}

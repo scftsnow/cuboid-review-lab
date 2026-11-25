@@ -1,0 +1,187 @@
+:root {
+  color-scheme: dark;
+  font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  background: #133f3f;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button {
+  font: inherit;
+}
+.village {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  min-height: 320px;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 78% 26%,
+    #81c7b5,
+    #2f776f 58%,
+    #143c3a
+  );
+}
+.village-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.village-hero {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 0 2.5vh 7.2vw;
+  background: linear-gradient(
+    90deg,
+    #123f3ed9 0%,
+    #174645ba 19%,
+    #1c525173 34%,
+    #306e6215 53%,
+    transparent 63%
+  );
+  transition: opacity 480ms ease;
+}
+.village[data-stage="travel"] .village-hero {
+  opacity: 0;
+  pointer-events: none;
+}
+.village-title {
+  position: relative;
+}
+.village-title h1 {
+  color: #fff3d0;
+  margin: 0 0 0.39em;
+  font-size: clamp(2.75rem, 6vw, 7.8rem);
+  font-weight: 1000;
+  line-height: 1.13;
+  letter-spacing: -0.115em;
+  white-space: nowrap;
+  text-shadow:
+    0 0.052em #a36d45,
+    0 0.103em #2e4640,
+    0 0.15em 0.34em #123534;
+}
+.village-title button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.4em;
+  min-height: 3.5rem;
+  min-width: 10.6rem;
+  padding: 0.7em 1em;
+  border: 2px solid #ffdf91;
+  border-radius: 0.28rem;
+  background: #f4bf65;
+  box-shadow:
+    0 5px #995b37,
+    0 9px 18px #16393383,
+    inset 0 1px #ffefb9;
+  color: #3e2c23;
+  font-weight: 800;
+  font-size: clamp(1.05rem, 2.05vw, 1.65rem);
+  cursor: pointer;
+}
+.village-title button:hover:not(:disabled) {
+  background: #ffd283;
+}
+.village-title button:active:not(:disabled) {
+  transform: translateY(3px);
+}
+.village-title button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.village-title button span {
+  font-size: 1.15em;
+  line-height: 1;
+}
+.village-title p {
+  color: #fff3d0;
+  font-weight: 650;
+  max-width: 24ch;
+  line-height: 1.6;
+}
+.village-controls {
+  position: absolute;
+  left: max(1.45rem, env(safe-area-inset-left));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  color: #fff3d0;
+  pointer-events: none;
+}
+.village-controls p {
+  margin: 0;
+  padding: 0.32rem 0.66rem;
+  background: #153c36e6;
+  border-radius: 0.28rem;
+  font-size: 0.87rem;
+  font-weight: 700;
+}
+.village-joystick {
+  display: grid;
+  place-items: center;
+  width: clamp(6.75rem, 16dvh, 8.25rem);
+  aspect-ratio: 1;
+  border: 2px solid #fff0bb9e;
+  border-radius: 50%;
+  background: radial-gradient(circle, #193b35a8 52%, #193b35db 53%);
+  box-shadow:
+    inset 0 0 0 6px #15383045,
+    0 4px 12px #102c3b60;
+  touch-action: none;
+  pointer-events: auto;
+  user-select: none;
+  cursor: grab;
+}
+.village-joystick:active {
+  cursor: grabbing;
+}
+.village-joystick-knob {
+  width: 35%;
+  aspect-ratio: 1;
+  border: 2px solid #ffeaab;
+  border-radius: 50%;
+  background: #f1c77de8;
+  box-shadow:
+    0 4px 0 #674731cf,
+    0 6px 11px #102c3b73;
+  pointer-events: none;
+}
+.village button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 4px;
+}
+@media (orientation: portrait) {
+  .village-hero {
+    align-items: end;
+    padding: 0 1.2rem max(9vh, env(safe-area-inset-bottom));
+    background: linear-gradient(
+      0deg,
+      #133b3be8,
+      #174746a0 27%,
+      transparent 63%
+    );
+  }
+  .village-title {
+    margin-inline: auto;
+  }
+  .village-title h1 {
+    font-size: clamp(2.65rem, 10vw, 6rem);
+  }
+  .village-title button {
+    margin-inline: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .village-hero {
+    transition: none;
+  }
+}

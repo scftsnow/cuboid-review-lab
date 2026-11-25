@@ -50,12 +50,13 @@ function createPickable(
 function pointFor(
   positions: ReadonlyMap<VertexId, readonly [number, number, number]>,
   id: VertexId,
+  scale: THREE.Vector3,
 ): THREE.Vector3 {
   const [x, y, z] = positions.get(id) ?? [0, 0, 0];
   return new THREE.Vector3(
-    (x - 0.5) * SCALE,
-    (y - 0.5) * SCALE,
-    (z - 0.5) * SCALE,
+    (x - 0.5) * scale.x,
+    (y - 0.5) * scale.y,
+    (z - 0.5) * scale.z,
   );
 }
 
@@ -86,11 +87,17 @@ export function buildSolidScene(
     topology.vertices.map((vertex) => [vertex.id, vertex.position]),
   );
 
+  const { width, height, depth } = topology.dimensions;
+  const scale = new THREE.Vector3(width, height, depth).multiplyScalar(
+    SCALE / Math.max(width, height, depth),
+  );
+  const point = (id: VertexId) => pointFor(positions, id, scale);
+
   if (visibleParts.has("face")) {
     for (const face of topology.faces) {
       const values = face.vertexIds.flatMap((id) => {
-        const point = pointFor(positions, id);
-        return [point.x, point.y, point.z];
+        const vertex = point(id);
+        return [vertex.x, vertex.y, vertex.z];
       });
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute(
@@ -106,8 +113,8 @@ export function buildSolidScene(
   if (visibleParts.has("edge")) {
     const up = new THREE.Vector3(0, 1, 0);
     for (const edge of topology.edges) {
-      const start = pointFor(positions, edge.endpoints[0]);
-      const end = pointFor(positions, edge.endpoints[1]);
+      const start = point(edge.endpoints[0]);
+      const end = point(edge.endpoints[1]);
       const direction = end.clone().sub(start);
       const part = createPickable(
         edge.id,
@@ -130,7 +137,7 @@ export function buildSolidScene(
         new THREE.SphereGeometry(0.09, 12, 12),
         highlightedIds.has(vertex.id),
       );
-      part.position.copy(pointFor(positions, vertex.id));
+      part.position.copy(point(vertex.id));
       scene.add(part);
       result.pickables.push(part);
     }
