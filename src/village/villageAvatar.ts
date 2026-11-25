@@ -1,20 +1,40 @@
-import { AnimationMixer, Group, type AnimationAction, type Mesh } from "three";
+import {
+  AnimationMixer,
+  Box3,
+  Group,
+  type AnimationAction,
+  type Mesh,
+} from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { AVATARS, getAvatar, type AvatarId } from "../classroom/avatarChoices";
+import { villageAsset } from "./villageAssets";
 import { entrance } from "./villageTerrain";
 
-export async function loadAvatar() {
+export async function loadAvatar(avatarId?: AvatarId) {
+  const appearance = getAvatar(avatarId) ?? AVATARS[0];
   const gltf = await new GLTFLoader().loadAsync(
-    `${import.meta.env.BASE_URL}village-assets/hero.glb`,
+    villageAsset(`${appearance.model}.glb`),
   );
   const model = gltf.scene;
+  const bounds = new Box3().setFromObject(model, true);
+  const rig = new Group();
+  rig.add(model);
+  let headY = bounds.max.y;
+  if ("targetHeight" in appearance) {
+    headY = appearance.targetHeight;
+    const scale = headY / (bounds.max.y - bounds.min.y);
+    rig.scale.setScalar(scale);
+    rig.position.y = -bounds.min.y * scale;
+  }
   model.traverse((child) => {
     const mesh = child as Mesh;
-    if (mesh.isMesh) mesh.castShadow = true;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
   });
   const root = new Group();
   root.position.set(entrance.x, 0, entrance.z);
   root.rotation.y = Math.PI;
-  root.add(model);
+  root.add(rig);
 
   const mixer = new AnimationMixer(model);
   const clips = Object.fromEntries(
@@ -55,5 +75,5 @@ export async function loadAvatar() {
     });
   }
 
-  return { root, animate, dispose };
+  return { root, headY, animate, dispose };
 }

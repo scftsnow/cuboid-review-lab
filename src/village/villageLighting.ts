@@ -6,10 +6,10 @@ export function addLighting(scene: Scene) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, {
-    left: -26,
-    right: 26,
-    top: 25,
-    bottom: -25,
+    left: -34,
+    right: 34,
+    top: 34,
+    bottom: -34,
     near: 1,
     far: 78,
   });

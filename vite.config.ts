@@ -1,13 +1,17 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
+import { classroomPlugin } from "./src/classroom/server/classroomPlugin";
 
 export default defineConfig({
   base: "./",
+  plugins: [classroomPlugin()],
   build: {
     rolldownOptions: {
       input: {
         main: resolve("index.html"),
         village: resolve("village.html"),
+        teacher: resolve("teacher/index.html"),
+        student: resolve("student/index.html"),
       },
     },
   },

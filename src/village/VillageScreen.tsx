@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ClassroomSession } from "../classroom/classroomContract";
 import { VillageJoystick } from "./VillageJoystick";
 import { WorkshopActivity } from "./WorkshopActivity";
 import { createVillageScene, type VillageWorld } from "./villageScene";
@@ -14,7 +15,10 @@ type Stage =
   | "study"
   | "error";
 
-export function VillageScreen() {
+export function VillageScreen({
+  session,
+  onRequestStart,
+}: { session?: ClassroomSession; onRequestStart?: () => void } = {}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<VillageWorld | null>(null);
   const [stage, setStage] = useState<Stage>("loading");
@@ -49,6 +53,25 @@ export function VillageScreen() {
     };
   }, []);
 
+  useEffect(() => {
+    const current = world.current;
+    if (!session || !current || stage !== "overview") return;
+    void current
+      .join(session)
+      .then(() => {
+        if (world.current !== current) return;
+        setStage("travel");
+        current.start(
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        );
+      })
+      .catch((error: unknown) => {
+        if (world.current !== current) return;
+        console.error("CLASSROOM_AVATAR_INIT_FAILED", error);
+        setStage("error");
+      });
+  }, [session, stage]);
+
   const walking = stage === "walk" || stage === "room";
   const title =
     stage === "overview" ||
@@ -58,7 +81,11 @@ export function VillageScreen() {
   const reducedMotion = () =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function start() {
-    if (stage !== "overview" || !world.current) return;
+    if (stage !== "overview" || !world.current || session) return;
+    if (onRequestStart) {
+      onRequestStart();
+      return;
+    }
     setStage("travel");
     world.current.start(reducedMotion());
   }
@@ -85,9 +112,16 @@ export function VillageScreen() {
       {walking ? (
         <>
           <VillageJoystick onChange={(x, z) => world.current?.move(x, z)} />
+          {!nearby ? (
+            <p className="village-entry-hint">
+              {stage === "walk"
+                ? "가운데 길 끝의 1번 공방 문 앞으로 가세요."
+                : "안쪽 작업대 앞으로 가세요."}
+            </p>
+          ) : null}
           {nearby ? (
             <div className="village-action">
-              {stage === "walk" ? <span>직육면체와 정육면체</span> : null}
+              {stage === "walk" ? <span>1번 · 직육면체와 정육면체</span> : null}
               <button type="button" onClick={openNearby}>
                 {stage === "walk" ? "들어가기" : "작업대 열기"}
               </button>
@@ -109,10 +143,12 @@ export function VillageScreen() {
             ) : (
               <button
                 type="button"
-                disabled={stage !== "overview"}
+                disabled={stage !== "overview" || !!session}
                 onClick={start}
               >
-                {stage === "loading" ? "마을 불러오는 중…" : "시작하기"}
+                {stage === "loading" || (stage === "overview" && session)
+                  ? "마을 불러오는 중…"
+                  : "시작하기"}
                 <span aria-hidden="true">→</span>
               </button>
             )}

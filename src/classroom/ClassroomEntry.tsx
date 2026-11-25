@@ -1,0 +1,167 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { VillageScreen } from "../village/VillageScreen";
+import { AvatarPicker } from "./AvatarPicker";
+import { AvatarPreview } from "./AvatarPreview";
+import type { AvatarId } from "./avatarChoices";
+import { enterClassroom, findClassroom } from "./classroomClient";
+import {
+  CLASS_NAME_LIMIT,
+  PLAYER_NAME_LIMIT,
+  type ClassroomRole,
+  type ClassroomSession,
+} from "./classroomContract";
+import "./classroom.css";
+
+type Step = "closed" | "classroom" | "avatar";
+
+export function ClassroomEntry({ role }: { role: ClassroomRole }) {
+  const teacher = role === "teacher";
+  const [step, setStep] = useState<Step>("closed");
+  const [className, setClassName] = useState("");
+  const [name, setName] = useState("");
+  const [avatarId, setAvatarId] = useState<AvatarId>("hero");
+  const [session, setSession] = useState<ClassroomSession>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const choosing = step === "avatar";
+
+  useEffect(() => {
+    if (step === "closed") return;
+    const current = dialog.current;
+    current?.showModal();
+    return () => current?.close();
+  }, [step]);
+
+  function back() {
+    if (busy) return;
+    setError("");
+    setStep(choosing ? "classroom" : "closed");
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (!choosing) {
+        const classNameInput = className.trim();
+        if (!classNameInput) throw new Error("학급 이름을 입력해 주세요.");
+        const classroom = teacher
+          ? { className: classNameInput }
+          : await findClassroom(classNameInput);
+        setClassName(classroom.className);
+        setStep("avatar");
+        return;
+      }
+      setSession(await enterClassroom(role, className, { name, avatarId }));
+      setStep("closed");
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? failure.message
+          : "학급에 연결하지 못했어요.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const header = (
+    <header>
+      <div>
+        {choosing ? <p>{className}</p> : null}
+        <h2 id="classroom-dialog-title">
+          {choosing ? "캐릭터 선택" : teacher ? "학급 만들기" : "학급 입장"}
+        </h2>
+      </div>
+      <button
+        type="button"
+        aria-label={choosing ? "이전" : "닫기"}
+        disabled={busy}
+        onClick={back}
+      >
+        {choosing ? "←" : "×"}
+      </button>
+    </header>
+  );
+  const action = (
+    <>
+      {error ? (
+        <p className="classroom-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <button type="submit" className="classroom-submit" disabled={busy}>
+        {busy ? "연결 중…" : choosing ? "선택" : "다음"}
+      </button>
+    </>
+  );
+
+  return (
+    <>
+      <VillageScreen
+        session={session}
+        onRequestStart={() => setStep("classroom")}
+      />
+      {step !== "closed" ? (
+        <dialog
+          ref={dialog}
+          className={`classroom-card ${choosing ? "classroom-card--avatar" : ""}`}
+          aria-labelledby="classroom-dialog-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            back();
+          }}
+        >
+          <form
+            className={choosing ? "classroom-avatar-form" : undefined}
+            onSubmit={(event) => void submit(event)}
+          >
+            {choosing ? (
+              <>
+                <AvatarPreview avatarId={avatarId} />
+                <section className="classroom-avatar-controls">
+                  {header}
+                  <label>
+                    이름
+                    <input
+                      name="playerName"
+                      required
+                      maxLength={PLAYER_NAME_LIMIT}
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                    />
+                  </label>
+                  <AvatarPicker selected={avatarId} onSelect={setAvatarId} />
+                  {action}
+                </section>
+              </>
+            ) : (
+              <>
+                {header}
+                <label>
+                  학급 이름
+                  <input
+                    name="className"
+                    required
+                    maxLength={CLASS_NAME_LIMIT}
+                    value={className}
+                    onChange={(event) => setClassName(event.target.value)}
+                    placeholder={
+                      teacher
+                        ? "예. 5학년 2반"
+                        : "선생님께서 알려주신 학급 이름"
+                    }
+                  />
+                </label>
+                {action}
+              </>
+            )}
+          </form>
+        </dialog>
+      ) : null}
+    </>
+  );
+}

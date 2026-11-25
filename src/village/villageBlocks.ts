@@ -11,6 +11,7 @@ import {
   type BufferGeometry,
   type Scene,
 } from "three";
+import { villageAsset } from "./villageAssets";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const fabric = {
@@ -52,9 +53,7 @@ export async function createBlocks(scene: Scene) {
     await Promise.all(
       Object.entries(fabric).map(async ([name, [file, color]]) => {
         const map = file
-          ? await loader.loadAsync(
-              `${import.meta.env.BASE_URL}village-assets/${file}.png`,
-            )
+          ? await loader.loadAsync(villageAsset(`${file}.png`))
           : null;
         if (map) {
           map.colorSpace = SRGBColorSpace;

@@ -126,6 +126,7 @@ button {
   font-weight: 700;
 }
 .village-joystick {
+  position: relative;
   display: grid;
   place-items: center;
   width: clamp(6.75rem, 16dvh, 8.25rem);
@@ -145,6 +146,7 @@ button {
   cursor: grabbing;
 }
 .village-joystick-knob {
+  position: relative;
   width: 35%;
   aspect-ratio: 1;
   border: 2px solid #ffeaab;
@@ -154,6 +156,37 @@ button {
     0 4px 0 #674731cf,
     0 6px 11px #102c3b73;
   pointer-events: none;
+}
+.village-stick-guides {
+  position: absolute;
+  inset: 0;
+  color: #fcebbcbd;
+  font-size: 1.16rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+.village-stick-guides span {
+  position: absolute;
+}
+.village-stick-guides span:nth-child(1) {
+  top: 7%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.village-stick-guides span:nth-child(2) {
+  top: 50%;
+  left: 9%;
+  transform: translateY(-50%);
+}
+.village-stick-guides span:nth-child(3) {
+  top: 50%;
+  right: 9%;
+  transform: translateY(-50%);
+}
+.village-stick-guides span:nth-child(4) {
+  bottom: 7%;
+  left: 50%;
+  transform: translateX(-50%);
 }
 .village button:focus-visible {
   outline: 3px solid white;

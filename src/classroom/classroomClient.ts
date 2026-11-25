@@ -1,0 +1,55 @@
+import type {
+  ClassroomPeer,
+  ClassroomSession,
+  PlayerPose,
+  Profile,
+} from "./classroomContract";
+
+async function post<T>(
+  action: string,
+  payload: object,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch(`/api/classroom/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(
+      typeof data?.message === "string"
+        ? data.message
+        : "학급에 연결하지 못했어요.",
+    );
+  }
+  return data as T;
+}
+
+export function findClassroom(className: string) {
+  return post<{ className: string }>("find", { className });
+}
+
+export function enterClassroom(
+  role: ClassroomSession["role"],
+  className: string,
+  profile: Profile,
+) {
+  return post<ClassroomSession>(role === "teacher" ? "create" : "join", {
+    className,
+    ...profile,
+  });
+}
+
+export function syncClassroom(
+  token: string,
+  pose: PlayerPose,
+  signal: AbortSignal,
+) {
+  return post<{ peers: ClassroomPeer[] }>(
+    "presence",
+    { token, ...pose },
+    signal,
+  );
+}

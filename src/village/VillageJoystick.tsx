@@ -52,13 +52,19 @@ export function VillageJoystick({
         onPointerCancel={release}
         onLostPointerCapture={release}
       >
+        <div className="village-stick-guides" aria-hidden="true">
+          <span>↑</span>
+          <span>↶</span>
+          <span>↷</span>
+          <span>↓</span>
+        </div>
         <span
           className="village-joystick-knob"
           aria-hidden="true"
           style={{ transform: `translate(${knob.x}px, ${knob.z}px)` }}
         />
       </div>
-      <p>밀어서 이동</p>
+      <p>위·아래 이동 · 좌우 회전</p>
     </div>
   );
 }

@@ -195,3 +195,18 @@ button.workbench-primary {
   margin-top: 0.8rem;
   padding-top: 0.45rem;
 }
+.village-entry-hint {
+  position: absolute;
+  top: max(1.15rem, env(safe-area-inset-top));
+  left: max(1.15rem, env(safe-area-inset-left));
+  max-width: calc(100% - 2.3rem);
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #ead29a;
+  border-radius: 0.3rem;
+  background: #193c32e8;
+  color: #fff2d5;
+  font-size: 0.92rem;
+  font-weight: 750;
+  pointer-events: none;
+}

@@ -1,3 +1,4 @@
+import type { TopicId } from "../lesson/topics";
 import type { BlockMaterial, Blocks } from "./villageBlocks";
 
 type House = {
@@ -6,31 +7,49 @@ type House = {
   width: number;
   depth: number;
   roof: BlockMaterial;
+  topicId: TopicId;
 };
 
 const firstWorkshop: House = {
   x: 0,
-  z: -10.1,
+  z: -16,
   width: 6.2,
   depth: 4.6,
   roof: "roof",
+  topicId: "SOLID",
 };
 const houses: House[] = [
-  { x: -7.7, z: 4.1, width: 5.4, depth: 4.5, roof: "roof" },
-  { x: 7.7, z: 5.1, width: 5.8, depth: 4.8, roof: "blueRoof" },
-  { x: -8.1, z: -6.8, width: 5.5, depth: 4.6, roof: "yellowRoof" },
-  { x: 7.5, z: -6.1, width: 6, depth: 5, roof: "greenRoof" },
+  { x: -13, z: 7, width: 5.4, depth: 4.5, roof: "roof", topicId: "FACES" },
+  { x: 13, z: 7, width: 5.8, depth: 4.8, roof: "blueRoof", topicId: "NET-C" },
+  {
+    x: -13,
+    z: -10,
+    width: 5.5,
+    depth: 4.6,
+    roof: "yellowRoof",
+    topicId: "SKETCH",
+  },
+  { x: 13, z: -10, width: 6, depth: 5, roof: "greenRoof", topicId: "NET-R" },
   firstWorkshop,
 ];
 
+export function workshopDoors() {
+  return houses.map(({ x, z, depth, topicId }) => ({
+    x,
+    z: z + depth / 2,
+    topicId,
+  }));
+}
+
 export function nearWorkshopDoor(x: number, z: number) {
   const doorZ = firstWorkshop.z + firstWorkshop.depth / 2;
-  return Math.abs(x - firstWorkshop.x) < 1.42 && z > doorZ && z < doorZ + 2.85;
+  return Math.abs(x - firstWorkshop.x) < 2.15 && z > doorZ && z < doorZ + 3.75;
 }
 
 export function isWalkable(x: number, z: number) {
-  if (z < -12.9 || z > 15.6 || (z > 14.6 && Math.abs(x) > 1.16)) return false;
-  if ((Math.abs(x) / 17.6) ** 3 + (Math.abs(z) / 16.3) ** 3 > 1) return false;
+  if (z < -20.7 || z > 22 || (z > 21.3 && Math.abs(x) > 1.35)) return false;
+  if ((Math.abs(x) / 24.4) ** 3.2 + (Math.abs(z) / 22.2) ** 3.2 > 1)
+    return false;
   if (Math.abs(x - 3.2) < 1.55 && Math.abs(z - 0.3) < 1.5) return false;
   return houses.every(
     (house) =>
@@ -43,15 +62,15 @@ export function drawBuildings(blocks: Blocks) {
   for (const house of houses) drawHouse(blocks, house);
 
   for (const x of [-2.35, 2.35]) {
-    blocks.box("stone", x, 0.29, 11.35, 0.82, 0.58, 0.84);
-    blocks.box("log", x, 1.65, 11.35, 0.55, 2.38, 0.58);
-    blocks.box("roof", x, 3.04, 11.35, 0.86, 0.33, 0.94);
-    blocks.box("light", x, 2.42, 11.7, 0.32, 0.39, 0.18);
+    blocks.box("stone", x, 0.29, 17.35, 0.82, 0.58, 0.84);
+    blocks.box("log", x, 1.65, 17.35, 0.55, 2.38, 0.58);
+    blocks.box("roof", x, 3.04, 17.35, 0.86, 0.33, 0.94);
+    blocks.box("light", x, 2.42, 17.7, 0.32, 0.39, 0.18);
   }
-  blocks.box("log", 0, 2.98, 11.35, 4.85, 0.33, 0.44);
-  blocks.box("planks", 0, 3.37, 11.36, 1.74, 0.78, 0.24);
+  blocks.box("log", 0, 2.98, 17.35, 4.85, 0.33, 0.44);
+  blocks.box("planks", 0, 3.37, 17.36, 1.74, 0.78, 0.24);
   for (const x of [-0.34, 0, 0.34]) {
-    blocks.box("cream", x, x === 0 ? 3.43 : 3.33, 11.5, 0.23, 0.24, 0.06);
+    blocks.box("cream", x, x === 0 ? 3.43 : 3.33, 17.5, 0.23, 0.24, 0.06);
   }
 
   const wellX = 3.2;

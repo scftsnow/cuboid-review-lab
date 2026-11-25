@@ -1,0 +1,189 @@
+.classroom-card {
+  width: min(calc(100% - 1.4rem), 28rem);
+  max-height: 92dvh;
+  overflow: auto;
+  border: 3px solid #f4d299;
+  border-radius: 0.48rem;
+  padding: clamp(1rem, 3vw, 1.65rem);
+  color-scheme: light;
+  color: #392c23;
+  background: #fff1d6;
+  box-shadow:
+    0 6px #694b34,
+    0 12px 35px #122c2c75;
+  overscroll-behavior: contain;
+}
+.classroom-card--avatar {
+  width: min(calc(100% - 1.4rem), 70rem);
+  padding: 0;
+}
+.classroom-card::backdrop {
+  background: #15332dbd;
+}
+.classroom-card header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.classroom-card header p {
+  margin: 0 0 0.14rem;
+  color: #795641;
+  font-weight: 750;
+}
+.classroom-card h2 {
+  margin: 0;
+  color: #265349;
+  font-size: clamp(1.35rem, 3.4vw, 2.05rem);
+  font-weight: 950;
+  letter-spacing: -0.045em;
+}
+.classroom-card header button {
+  min-width: 44px;
+  font-size: 1.4rem;
+}
+.classroom-card form {
+  display: grid;
+  gap: 0.78rem;
+}
+.classroom-card .classroom-avatar-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0;
+}
+.classroom-avatar-controls {
+  display: grid;
+  align-content: center;
+  gap: clamp(0.7rem, 2vh, 1.2rem);
+  padding: clamp(1rem, 3vw, 2.1rem);
+}
+.classroom-card label {
+  display: grid;
+  gap: 0.32rem;
+  font-weight: 750;
+}
+.classroom-card input {
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #a77a5b;
+  border-radius: 0.32rem;
+  padding: 0.55rem 0.72rem;
+  color: #30261f;
+  background: #fffaf0;
+  font: inherit;
+}
+.classroom-card button {
+  min-height: 44px;
+  border: 1px solid #caab7a;
+  color: #392c23;
+  background: #f9e8c7;
+  border-radius: 0.32rem;
+  font: inherit;
+  cursor: pointer;
+}
+.classroom-card :is(button, input):focus-visible {
+  outline: 3px solid #2b7862;
+  outline-offset: 2px;
+}
+.classroom-card .classroom-submit {
+  padding: 0.7rem 0.9rem;
+  background: #eeb966;
+  font-weight: 850;
+  box-shadow: 0 3px #945a38;
+}
+.classroom-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.classroom-preview {
+  position: relative;
+  min-width: 0;
+  min-height: min(68dvh, 36rem);
+  background: #cdddba;
+}
+.classroom-preview [role="region"] {
+  position: absolute;
+  inset: 0;
+}
+.classroom-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.classroom-preview canvas:active {
+  cursor: grabbing;
+}
+.classroom-preview p {
+  position: absolute;
+  bottom: 0.95rem;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 1rem);
+  margin: 0;
+  padding: 0.28rem 0.56rem;
+  border-radius: 0.25rem;
+  background: #24453bea;
+  color: #fff1d6;
+  transform: translateX(-50%);
+  font-size: 0.87rem;
+  font-weight: 750;
+  text-align: center;
+  pointer-events: none;
+}
+.classroom-avatars {
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.43rem;
+  margin: 0;
+  padding: 0.5rem 0 0;
+  border: 0;
+}
+.classroom-avatars legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.classroom-avatars button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.25rem;
+  min-height: 70px;
+  padding: 0.36rem 0.18rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  word-break: keep-all;
+}
+.classroom-avatars img {
+  display: block;
+  width: 100%;
+  height: clamp(2.55rem, 7dvh, 4.35rem);
+  object-fit: contain;
+}
+.classroom-avatars button[aria-pressed="true"] {
+  background: #d7e6c4;
+  outline: 2px solid #366451;
+  outline-offset: -2px;
+}
+.classroom-error {
+  margin: 0;
+  color: #932d21;
+  font-weight: 750;
+}
+@media (max-width: 590px) {
+  .classroom-card .classroom-avatar-form {
+    grid-template-columns: 1fr;
+  }
+  .classroom-preview {
+    min-height: clamp(10.5rem, 29dvh, 17.5rem);
+  }
+  .classroom-preview p {
+    bottom: 0.35rem;
+  }
+}

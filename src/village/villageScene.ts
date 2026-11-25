@@ -1,11 +1,7 @@
-import {
-  Color,
-  Fog,
-  Scene,
-  SRGBColorSpace,
-  WebGLRenderer,
-  type Vector3,
-} from "three";
+import { Color, Fog, Scene, SRGBColorSpace, WebGLRenderer } from "three";
+import type { ClassroomSession } from "../classroom/classroomContract";
+import { createClassroomPeers } from "./classroomPeers";
+import { addVillageSigns } from "./villageSigns";
 import { createBlocks } from "./villageBlocks";
 import {
   drawBuildings,
@@ -14,9 +10,10 @@ import {
 } from "./villageBuildings";
 import { drawScenery } from "./villageScenery";
 import { drawTerrain } from "./villageTerrain";
-import { loadAvatar } from "./villageAvatar";
+import { createVillagePlayer } from "./villagePlayer";
 import { createVillageCamera } from "./villageCamera";
 import { addLighting } from "./villageLighting";
+import { createVillageMotion } from "./villageMotion";
 import { createWorkshopModel } from "./workshopModel";
 import {
   canWalkInRoom,
@@ -39,7 +36,7 @@ export async function createVillageScene(
 ) {
   const village = new Scene();
   village.background = new Color(0x9edbd0);
-  village.fog = new Fog(0x9edbd0, 38, 104);
+  village.fog = new Fog(0x9edbd0, 63, 150);
   const renderer = new WebGLRenderer({
     canvas,
     antialias: true,
@@ -51,13 +48,14 @@ export async function createVillageScene(
   try {
     const [blocks, avatar, room] = await Promise.all([
       createBlocks(village),
-      loadAvatar(),
+      createVillagePlayer(),
       createWorkshopRoom(),
     ]);
     drawTerrain(blocks);
     drawBuildings(blocks);
     drawScenery(blocks);
     blocks.finish();
+    const disposeSigns = addVillageSigns(village);
     village.add(avatar.root);
     addLighting(village);
     addLighting(room.scene);
@@ -65,13 +63,26 @@ export async function createVillageScene(
     const view = createVillageCamera();
     const model = createWorkshopModel(room.scene, canvas, view.camera);
     const position = avatar.root.position;
+    let spawnX = 0;
+    let disposed = false;
+    let classmates: ReturnType<typeof createClassroomPeers> | undefined;
+
+    async function join(session: ClassroomSession) {
+      await avatar.select(session.profile.avatarId);
+      if (disposed) return;
+      spawnX = avatar.moveToClassSpawn(session.spawnIndex);
+      classmates = createClassroomPeers(session, avatar, {
+        village,
+        workshop: room.scene,
+      });
+    }
     let location = village;
     let phase: VillagePhase = "overview";
     let nearby = false;
     let elapsed = 0;
     let lastTime = 0;
     let frame = 0;
-    const input = { x: 0, z: 0 };
+    const motion = createVillageMotion(avatar.root);
     const resize = () => {
       const { width, height } = canvas.getBoundingClientRect();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.55));
@@ -89,18 +100,25 @@ export async function createVillageScene(
       let moving = false;
       if (phase === "walk" || phase === "room") {
         const outside = phase === "walk";
-        moving = moveAvatar(
+        moving = motion.step(dt, outside ? isWalkable : canWalkInRoom);
+        view.update(
           position,
-          input.x,
-          input.z,
-          dt,
-          outside ? isWalkable : canWalkInRoom,
+          avatar.root.rotation.y,
+          outside ? "outdoors" : "room",
+          1,
         );
-        if (moving) avatar.root.rotation.y = Math.atan2(input.x, input.z);
-        view.update(position, outside ? "outdoors" : "room", 1, dt);
         checkProximity();
       }
-      if (phase === "study") view.update(position, "study", 1, dt);
+      if (phase === "study")
+        view.update(position, avatar.root.rotation.y, "study", 1);
+      classmates?.tick(
+        dt,
+        location === room.scene
+          ? "workshop"
+          : phase === "walk"
+            ? "village"
+            : null,
+      );
       avatar.animate(moving, dt);
       renderer.render(location, view.camera);
       frame = requestAnimationFrame(tick);
@@ -116,9 +134,9 @@ export async function createVillageScene(
       } else {
         view.update(
           position,
+          avatar.root.rotation.y,
           toEntrance ? "outdoors" : "study",
           elapsed / duration,
-          dt,
         );
       }
     }
@@ -135,7 +153,7 @@ export async function createVillageScene(
 
     function enableWalking() {
       phase = "walk";
-      view.finish(position, "outdoors");
+      view.update(position, avatar.root.rotation.y, "outdoors", 1);
       callbacks.onWalk();
     }
 
@@ -156,24 +174,25 @@ export async function createVillageScene(
       room.scene.add(avatar.root);
       location = room.scene;
       position.copy(workshopSpawn);
+      position.x = Math.max(-1.55, Math.min(1.55, spawnX));
       avatar.root.rotation.y = Math.PI;
-      move(0, 0);
+      motion.input(0, 0);
       phase = "room";
       nearby = false;
-      view.finish(position, "room");
+      view.update(position, avatar.root.rotation.y, "room", 1);
       return true;
     }
 
     function enableStudy() {
       phase = "study";
       avatar.root.visible = false;
-      view.finish(position, "study");
+      view.update(position, avatar.root.rotation.y, "study", 1);
       callbacks.onStudy();
     }
 
     function openBench(reducedMotion: boolean) {
       if (phase !== "room" || !nearby) return false;
-      move(0, 0);
+      motion.input(0, 0);
       if (reducedMotion) enableStudy();
       else beginTransition("bench-travel");
       return true;
@@ -183,26 +202,25 @@ export async function createVillageScene(
       model.clear();
       phase = "room";
       avatar.root.visible = true;
-      view.finish(position, "room");
-    }
-
-    function move(x: number, z: number) {
-      input.x = x;
-      input.z = z;
+      view.update(position, avatar.root.rotation.y, "room", 1);
     }
 
     frame = requestAnimationFrame(tick);
     return {
       start,
-      move,
+      join,
+      move: motion.input,
       enterRoom,
       openBench,
       closeBench,
       model,
       dispose() {
+        disposed = true;
         cancelAnimationFrame(frame);
         observer.disconnect();
         model.clear();
+        classmates?.dispose();
+        disposeSigns();
         blocks.dispose();
         room.dispose();
         avatar.dispose();
@@ -216,21 +234,3 @@ export async function createVillageScene(
 }
 
 export type VillageWorld = Awaited<ReturnType<typeof createVillageScene>>;
-
-function moveAvatar(
-  pos: Vector3,
-  dx: number,
-  dz: number,
-  dt: number,
-  canWalk: (x: number, z: number) => boolean,
-) {
-  if (dx === 0 && dz === 0) return false;
-  const stride = 3.5 * dt;
-  const nextX = pos.x + dx * stride;
-  const nextZ = pos.z + dz * stride;
-  const previousX = pos.x;
-  const previousZ = pos.z;
-  if (canWalk(nextX, pos.z)) pos.x = nextX;
-  if (canWalk(pos.x, nextZ)) pos.z = nextZ;
-  return pos.x !== previousX || pos.z !== previousZ;
-}
