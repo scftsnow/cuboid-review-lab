@@ -1,15 +1,19 @@
 import { useCallback, useState } from "react";
 import Feedback, { type QuizFeedbackResult } from "../lesson/Feedback";
-import SolidLesson, { type SolidLessonResult } from "../lesson/SolidLesson";
-import type { SolidLessonViewProps } from "../lesson/SolidLessonView";
 import { TOPICS } from "../lesson/topics";
 import * as progress from "../progress/store";
 import { WorkshopBuild } from "./WorkshopBuild";
+import { WorkshopClassification } from "./WorkshopClassification";
+import { WorkshopCount } from "./WorkshopCount";
+import { WorkshopParts } from "./WorkshopParts";
 import { WorkshopSolidView } from "./WorkshopSolidView";
 import type { VillageWorld } from "./villageScene";
 import "./workbench.css";
+import "./workshopPractice.css";
 
 const topic = TOPICS.SOLID;
+const classifyQuiz = topic.quizzes[0];
+const countQuiz = topic.quizzes[1];
 const labels = [
   "두 도형 살펴보기",
   "새 도형 분류하기",
@@ -17,16 +21,14 @@ const labels = [
   "구성 요소 찾아 세기",
 ];
 
-function pendingFor(stepId: string): QuizFeedbackResult | null {
-  const quizId = topic.quizzes.find((quiz) => quiz.stepId === stepId)?.id;
-  if (!quizId) return null;
-  const record = progress.getState().topicStates.SOLID?.results[quizId];
+function pendingCount(): QuizFeedbackResult | null {
+  const record = progress.getState().topicStates.SOLID?.results[countQuiz.id];
   if (!record?.awaitingAck) return null;
   const correct = record.lastResult.outcome === "correct";
   const hints = record.lastResult.reasons.filter(
     (reason) => !/^[A-Z0-9_]+$/.test(reason),
   );
-  return { quizId, correct, hints };
+  return { quizId: countQuiz.id, correct, hints };
 }
 
 function restoreActivity() {
@@ -47,7 +49,7 @@ function restoreActivity() {
   const index = Math.min(topic.stepIds.indexOf(saved.stepId), unlocked);
   return {
     index,
-    pending: pendingFor(topic.stepIds[index]),
+    pending: index === lastIndex ? pendingCount() : null,
     complete: index === lastIndex && !firstUnpassed,
   };
 }
@@ -63,43 +65,40 @@ export function WorkshopActivity({
   const [index, setIndex] = useState(resume.index);
   const [pending, setPending] = useState(resume.pending);
   const [complete, setComplete] = useState(resume.complete);
-  const [revision, setRevision] = useState(0);
-  const stepId = topic.stepIds[index] ?? topic.firstStepId;
-  const quizId = topic.quizzes.find((quiz) => quiz.stepId === stepId)?.id;
-  const renderView = useCallback(
-    (view: SolidLessonViewProps) => (
-      <WorkshopSolidView {...view} model={model} />
-    ),
-    [model],
-  );
-
-  function moveTo(next: number) {
+  const moveTo = useCallback((next: number) => {
     progress.setStep(topic.id, topic.stepIds[next]);
     setIndex(next);
-  }
+  }, []);
 
-  function submit(result: SolidLessonResult) {
-    if (quizId !== result.quizId) return;
-    const hints = result.hint ? [result.hint] : [];
+  const classifyComplete = useCallback(() => {
     progress.submit({
-      quizId,
-      stepId,
-      correct: result.correct,
+      quizId: classifyQuiz.id,
+      stepId: classifyQuiz.stepId,
+      correct: true,
+    });
+    progress.acknowledgeFeedback(classifyQuiz.id);
+    moveTo(2);
+  }, [moveTo]);
+
+  const partsComplete = useCallback(() => moveTo(3), [moveTo]);
+
+  function submitCount(correct: boolean) {
+    const hints = correct
+      ? []
+      : ["도형을 돌려 보며 면, 모서리, 꼭짓점 수를 다시 확인해 보세요."];
+    progress.submit({
+      quizId: countQuiz.id,
+      stepId: countQuiz.stepId,
+      correct,
       reasonCodes: hints,
     });
-    setPending({ quizId, correct: result.correct, hints });
+    setPending({ quizId: countQuiz.id, correct, hints });
   }
 
   function confirm() {
     if (!pending?.correct) return;
     setPending(null);
-    if (index === topic.stepIds.length - 1) setComplete(true);
-    else moveTo(index + 1);
-  }
-
-  function retry() {
-    setPending(null);
-    setRevision((value) => value + 1);
+    setComplete(true);
   }
 
   if (complete)
@@ -128,21 +127,23 @@ export function WorkshopActivity({
           </button>
         </header>
         <h2>{labels[index]}</h2>
-        <SolidLesson
-          key={`${stepId}-${revision}`}
-          topicId={topic.id}
-          stepId={stepId}
-          quizId={quizId}
-          onSubmit={submit}
-          renderView={renderView}
-        />
+        {index === 0 ? <WorkshopSolidView model={model} /> : null}
+        {index === 1 ? (
+          <WorkshopClassification model={model} onComplete={classifyComplete} />
+        ) : null}
+        {index === 2 ? (
+          <WorkshopParts model={model} onComplete={partsComplete} />
+        ) : null}
+        {index === 3 ? (
+          <WorkshopCount model={model} onSubmit={submitCount} />
+        ) : null}
         <div className="workbench-navigation">
           {index > 0 ? (
             <button type="button" onClick={() => moveTo(index - 1)}>
               이전 단계
             </button>
           ) : null}
-          {!quizId ? (
+          {index === 0 ? (
             <button
               type="button"
               className="workbench-primary"
@@ -161,7 +162,7 @@ export function WorkshopActivity({
           <Feedback
             quizId={pending.quizId}
             result={pending}
-            onRetry={retry}
+            onRetry={() => setPending(null)}
             onAcknowledge={
               pending.correct ? progress.acknowledgeFeedback : null
             }

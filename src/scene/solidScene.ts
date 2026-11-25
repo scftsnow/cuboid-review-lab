@@ -1,8 +1,18 @@
 import * as THREE from "three";
-import type { BoxTopology, VertexId } from "../geometry/solid";
+import type { SolidDimensions } from "../geometry/solid";
 
 const PART_KINDS = ["face", "edge", "vertex"] as const;
 type PartKind = (typeof PART_KINDS)[number];
+
+export type SolidSceneTopology = {
+  dimensions: SolidDimensions;
+  vertices: readonly {
+    id: string;
+    position: readonly [number, number, number];
+  }[];
+  edges: readonly { id: string; endpoints: readonly [string, string] }[];
+  faces: readonly { id: string; vertexIds: readonly string[] }[];
+};
 
 export interface SolidSceneOptions {
   readonly visibleParts?: readonly PartKind[];
@@ -48,8 +58,8 @@ function createPickable(
 }
 
 function pointFor(
-  positions: ReadonlyMap<VertexId, readonly [number, number, number]>,
-  id: VertexId,
+  positions: ReadonlyMap<string, readonly [number, number, number]>,
+  id: string,
   scale: THREE.Vector3,
 ): THREE.Vector3 {
   const [x, y, z] = positions.get(id) ?? [0, 0, 0];
@@ -61,7 +71,7 @@ function pointFor(
 }
 
 export function buildSolidScene(
-  topology: BoxTopology,
+  topology: SolidSceneTopology,
   options: SolidSceneOptions = {},
 ): SolidSceneResult {
   const scene = new THREE.Scene();
@@ -91,7 +101,7 @@ export function buildSolidScene(
   const scale = new THREE.Vector3(width, height, depth).multiplyScalar(
     SCALE / Math.max(width, height, depth),
   );
-  const point = (id: VertexId) => pointFor(positions, id, scale);
+  const point = (id: string) => pointFor(positions, id, scale);
 
   if (visibleParts.has("face")) {
     for (const face of topology.faces) {
@@ -104,7 +114,11 @@ export function buildSolidScene(
         "position",
         new THREE.Float32BufferAttribute(values, 3),
       );
-      geometry.setIndex([0, 1, 2, 0, 2, 3]);
+      const triangles: number[] = [];
+      for (let i = 1; i < face.vertexIds.length - 1; i++) {
+        triangles.push(0, i, i + 1);
+      }
+      geometry.setIndex(triangles);
       geometry.computeVertexNormals();
       addPart(face.id, "face", geometry);
     }

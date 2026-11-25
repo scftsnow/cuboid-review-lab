@@ -12,6 +12,7 @@ import { benchSurface } from "./workshopRoom";
 export type StudyModel = {
   source: Scene;
   pickables: readonly Object3D[];
+  canPick?: (id: string) => boolean;
   onPick: (id: string | null) => void;
 };
 
@@ -25,22 +26,29 @@ export function createWorkshopModel(
   display.position.y += 0.91;
   display.rotation.set(0, -0.54, 0);
   room.add(display);
-  let original = new Map<MeshBasicMaterial, number>();
+  const original = new Map<
+    MeshBasicMaterial,
+    { color: number; opacity: number }
+  >();
   let detach: (() => void) | undefined;
 
-  function show({ source, pickables, onPick }: StudyModel) {
+  function show({ source, pickables, canPick, onPick }: StudyModel) {
     clear();
     display.rotation.set(0, -0.54, 0);
     for (const part of [...source.children]) display.add(part);
     for (const part of pickables) {
       if (part instanceof Mesh && part.material instanceof MeshBasicMaterial) {
-        original.set(part.material, part.material.color.getHex());
+        original.set(part.material, {
+          color: part.material.color.getHex(),
+          opacity: part.material.opacity,
+        });
       }
     }
     detach = attachScenePointer({
       element: canvas,
       camera,
       pickables,
+      canPick: canPick && ((part) => canPick(part.userData.pickId)),
       onGesture(gesture) {
         if (gesture.kind === "tap") onPick(gesture.pickId);
         if (gesture.kind === "rotate") {
@@ -63,11 +71,13 @@ export function createWorkshopModel(
         !(part.material instanceof MeshBasicMaterial)
       )
         continue;
-      const color = original.get(part.material);
-      if (color !== undefined)
-        part.material.color.setHex(
-          selected.has(part.userData.pickId) ? 0xffdd49 : color,
-        );
+      const baseline = original.get(part.material);
+      if (!baseline) continue;
+      const highlighted = selected.has(part.userData.pickId);
+      part.material.color.setHex(highlighted ? 0xff7438 : baseline.color);
+      part.material.opacity = highlighted
+        ? Math.max(0.7, baseline.opacity)
+        : baseline.opacity;
     }
   }
 
@@ -77,7 +87,7 @@ export function createWorkshopModel(
     for (const child of [...display.children]) {
       display.remove(child);
     }
-    original = new Map();
+    original.clear();
   }
 
   return { show, highlight, clear };

@@ -10,6 +10,7 @@ export type AttachScenePointerOptions = {
   element: HTMLElement;
   camera: THREE.Camera;
   pickables: readonly THREE.Object3D[];
+  canPick?: (object: THREE.Object3D) => boolean;
   onGesture(gesture: ScenePointerGesture): void;
   dragThresholdPx?: number;
 };
@@ -58,7 +59,10 @@ export function attachScenePointer(
     );
     raycaster.setFromCamera(pointer, camera);
 
-    for (const hit of raycaster.intersectObjects(pickableObjects, true)) {
+    const candidates = options.canPick
+      ? pickableObjects.filter(options.canPick)
+      : pickableObjects;
+    for (const hit of raycaster.intersectObjects(candidates, true)) {
       let node: THREE.Object3D | null = hit.object;
       while (node) {
         if (hasPickId(node)) {
