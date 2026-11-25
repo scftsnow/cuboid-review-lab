@@ -187,3 +187,13 @@
     bottom: 0.35rem;
   }
 }
+.classroom-storage-notice {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.3rem;
+  background: #193c32;
+  color: #fff2d5;
+}

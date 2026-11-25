@@ -10,7 +10,11 @@ import {
   type Profile,
 } from "../classroomContract";
 
-type Member = ClassroomSession & { pose?: PlayerPose; lastSeen: number };
+type Member = {
+  session: ClassroomSession;
+  pose?: PlayerPose;
+  lastSeen: number;
+};
 type Room = { name: string; members: Map<string, Member> };
 type Form = Record<string, unknown>;
 const PRESENT_FOR_MS = 8000;
@@ -81,16 +85,37 @@ export function createClassroomDirectory() {
     return { className: find(name).name };
   }
 
-  function enter(room: Room, role: ClassroomRole, profile: Profile) {
+  function findMember(room: Room, token: unknown, role: ClassroomRole) {
+    if (typeof token !== "string") return undefined;
+    const member = room.members.get(token)?.session;
+    return member?.role === role ? member : undefined;
+  }
+
+  function enter(
+    room: Room,
+    role: ClassroomRole,
+    profile: Profile,
+    previous?: ClassroomSession,
+  ) {
+    if (
+      previous?.profile.name === profile.name &&
+      previous.profile.avatarId === profile.avatarId
+    ) {
+      return previous;
+    }
     const session: ClassroomSession = {
       id: randomUUID(),
       token: randomUUID(),
       className: room.name,
-      spawnIndex: room.members.size,
+      spawnIndex: previous?.spawnIndex ?? room.members.size,
       role,
       profile,
     };
-    room.members.set(session.token, { ...session, lastSeen: Date.now() });
+    if (previous) {
+      room.members.delete(previous.token);
+      memberRooms.delete(previous.token);
+    }
+    room.members.set(session.token, { session, lastSeen: Date.now() });
     memberRooms.set(session.token, room);
     return session;
   }
@@ -99,8 +124,13 @@ export function createClassroomDirectory() {
     const name = className(form.className);
     const roomKey = key(name);
     const profile = profileOf(form);
-    if (rooms.has(roomKey))
-      throw new ClassroomError(409, "같은 이름의 학급이 이미 열려 있어요.");
+    const existing = rooms.get(roomKey);
+    if (existing) {
+      const previous = findMember(existing, form.token, "teacher");
+      if (!previous)
+        throw new ClassroomError(409, "같은 이름의 학급이 이미 열려 있어요.");
+      return enter(existing, "teacher", profile, previous);
+    }
     const room = { name, members: new Map<string, Member>() };
     rooms.set(roomKey, room);
     return enter(room, "teacher", profile);
@@ -108,7 +138,8 @@ export function createClassroomDirectory() {
 
   function join(form: Form) {
     const room = find(form.className);
-    return enter(room, "student", profileOf(form));
+    const previous = findMember(room, form.token, "student");
+    return enter(room, "student", profileOf(form), previous);
   }
 
   function present(form: Form) {
@@ -122,9 +153,12 @@ export function createClassroomDirectory() {
     member.lastSeen = Date.now();
     const peers: ClassroomPeer[] = [];
     for (const peer of room.members.values()) {
-      if (peer.id === member.id || peer.lastSeen < cutoff || !peer.pose)
-        continue;
-      peers.push({ id: peer.id, ...peer.profile, ...peer.pose });
+      if (peer === member || peer.lastSeen < cutoff || !peer.pose) continue;
+      peers.push({
+        id: peer.session.id,
+        ...peer.session.profile,
+        ...peer.pose,
+      });
     }
     return { peers };
   }

@@ -35,10 +35,12 @@ export function enterClassroom(
   role: ClassroomSession["role"],
   className: string,
   profile: Profile,
+  token?: string,
 ) {
   return post<ClassroomSession>(role === "teacher" ? "create" : "join", {
     className,
     ...profile,
+    token,
   });
 }
 

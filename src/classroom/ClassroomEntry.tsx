@@ -5,6 +5,10 @@ import { AvatarPreview } from "./AvatarPreview";
 import type { AvatarId } from "./avatarChoices";
 import { enterClassroom, findClassroom } from "./classroomClient";
 import {
+  loadClassroomEntry,
+  saveClassroomEntry,
+} from "./classroomEntryStorage";
+import {
   CLASS_NAME_LIMIT,
   PLAYER_NAME_LIMIT,
   type ClassroomRole,
@@ -16,11 +20,13 @@ type Step = "closed" | "classroom" | "avatar";
 
 export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   const teacher = role === "teacher";
+  const [saved] = useState(() => loadClassroomEntry(role));
   const [step, setStep] = useState<Step>("closed");
-  const [className, setClassName] = useState("");
-  const [name, setName] = useState("");
-  const [avatarId, setAvatarId] = useState<AvatarId>("hero");
+  const [className, setClassName] = useState(saved?.className ?? "");
+  const [name, setName] = useState(saved?.name ?? "");
+  const [avatarId, setAvatarId] = useState<AvatarId>(saved?.avatarId ?? "hero");
   const [session, setSession] = useState<ClassroomSession>();
+  const [saveFailed, setSaveFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -55,7 +61,14 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
         setStep("avatar");
         return;
       }
-      setSession(await enterClassroom(role, className, { name, avatarId }));
+      const next = await enterClassroom(
+        role,
+        className,
+        { name, avatarId },
+        saved?.token,
+      );
+      setSaveFailed(!saveClassroomEntry(next));
+      setSession(next);
       setStep("closed");
     } catch (failure) {
       setError(
@@ -105,6 +118,11 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
         session={session}
         onRequestStart={() => setStep("classroom")}
       />
+      {saveFailed ? (
+        <p className="classroom-storage-notice" role="status">
+          입장 정보를 브라우저에 저장하지 못했어요.
+        </p>
+      ) : null}
       {step !== "closed" ? (
         <dialog
           ref={dialog}
