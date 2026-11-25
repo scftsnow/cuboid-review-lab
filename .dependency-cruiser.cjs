@@ -12,6 +12,21 @@ module.exports = {
       to: { path: "^src/(lesson|scene|map|progress|app)/" },
     },
     {
+      name: "no-geometry-to-workshop",
+      severity: "error",
+      comment: "순수 기하 모델은 공방 계층을 import할 수 없다.",
+      from: { path: "^src/geometry/" },
+      to: { path: "^src/workshop/" },
+    },
+    {
+      name: "no-workshop-to-app",
+      severity: "error",
+      comment:
+        "공방 계층은 화면 전환과 주제 선택을 조정하는 최상위 app 계층을 거꾸로 import할 수 없다.",
+      from: { path: "^src/workshop/" },
+      to: { path: "^src/app/" },
+    },
+    {
       name: "no-lower-to-app",
       severity: "error",
       comment:
