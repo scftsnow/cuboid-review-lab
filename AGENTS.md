@@ -9,17 +9,18 @@
 ## 2. RTU 코드 기여 규칙
 
 - 한 파일은 하나의 책임을 갖는다. 파일별 작업자는 배정된 파일만 변경하고 직접 계약 상대의 공개 API를 사용한다.
-- 공유 I/O는 이름, 필드, 버전, 생산자와 소비자를 한 곳에 고정한다. 현재 공개 계약은 cuboid-application-public/1이다. 빈 배열은 해당 필드에 장소, 면, 선택, 이슈 또는 결과가 없다는 뜻이며 저장이나 계산 실패를 뜻하지 않는다. null은 계약이 명시한 경우에만 그 의미를 갖는다.
+- 공유 I/O는 이름, 필드, 버전, 생산자와 소비자를 한 곳에 고정한다. 현재 공개 계약은 cuboid-application-public/2이다. 빈 배열은 해당 필드에 장소, 면, 선택, 이슈, 결과 또는 전시물이 없다는 뜻이며 계산이나 저장 실패, 오류를 뜻하지 않는다. null은 계약이 명시한 경우에만 그 의미를 갖는다.
 - 정본 writer만 상태를 쓴다. 진행 상태의 정본 writer는 src/progress/store.ts이고 src/progress/storage.ts는 앱 키의 localStorage 접근, 스키마 확인과 실패 반환을 맡는다. 전개도 접기는 src/geometry/netFold.ts의 foldNetLayout을 사용한다. 다른 파일은 정본 결과를 복사해 별도 상태를 만들지 않는다.
 - 생산자는 소비자가 실제로 읽는 출력과 확인 결과를 확인한 뒤 완료한다. 선언된 계약만 맞추고 소비 출력이 없는 결과는 완료로 보고하지 않는다.
 - 작업자는 소유 파일에 대해 관련 검사를 통과시킨 뒤 작은 로컬 커밋을 만든다. 다른 소유자의 변경, push, force-push, 브랜치 삭제와 원격 배포는 이 파일의 권한 밖이다. 통합은 상위 책임자가 한다.
 
 ## 3. 의존 방향
 
-- src/geometry는 src/lesson, src/scene, src/map, src/progress, src/app을 import하지 않는다. 순수 기하 모델은 렌더러, UI와 저장소를 참조하지 않는다.
+- src/geometry는 src/lesson, src/scene, src/workshop, src/map, src/progress, src/app을 import하지 않는다. 특히 src/geometry→src/workshop은 금지한다. 순수 기하 모델은 렌더러, UI와 저장소를 참조하지 않는다.
+- src/workshop은 공방 이동, 작업대, 캐릭터와 실내 화면을 담당하는 하위 UI 계층이다. src/app은 src/workshop을 조정해 소비할 수 있으나 src/workshop→src/app은 금지하며 src/workshop은 app 계층을 거꾸로 import하지 않는다. src/workshop/workshop.css는 공방 화면 스타일을 담당한다.
 - 하위 영역은 src/app을 거꾸로 import하지 않는다. src/app은 화면 전환과 진행 읽기를 조정하는 최상위 계층이다.
 - 순환 import는 금지한다. 3D 렌더러는 검증된 보기 모델과 입력을 연결하고 저장하거나 정답을 판정하지 않는다.
-- npm run check의 check:deps가 위 방향과 순환 금지를 검사한다.
+- npm run check의 check:deps가 geometry→(lesson|scene|workshop|map|progress|app), (geometry|lesson|scene|workshop|map|progress)→app의 두 위반 방향과 순환 import를 검사한다.
 
 ## 4. 파일 상한
 
