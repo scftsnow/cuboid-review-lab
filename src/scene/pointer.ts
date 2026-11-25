@@ -2,6 +2,7 @@ import * as THREE from "three";
 
 export type ScenePointerGesture =
   | { kind: "tap"; pickId: string | null }
+  // Deltas describe the movement since the last reported rotation.
   | { kind: "rotate"; deltaX: number; deltaY: number }
   | { kind: "cancel" };
 
@@ -41,8 +42,8 @@ export function attachScenePointer(
   const pointer = new THREE.Vector2();
 
   let activePointerId: number | null = null;
-  let startX = 0;
-  let startY = 0;
+  let lastX = 0;
+  let lastY = 0;
   let dragging = false;
 
   function pickAt(clientX: number, clientY: number): string | null {
@@ -73,30 +74,35 @@ export function attachScenePointer(
   }
 
   function onPointerDown(event: PointerEvent): void {
-    if (activePointerId !== null) {
+    if (activePointerId !== null || event.button !== 0) {
       return;
     }
     activePointerId = event.pointerId;
-    startX = event.clientX;
-    startY = event.clientY;
-    dragging = false;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    element.setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: PointerEvent): void {
     if (event.pointerId !== activePointerId) {
       return;
     }
-    const deltaX = event.clientX - startX;
-    const deltaY = event.clientY - startY;
-    if (Math.hypot(deltaX, deltaY) > threshold) {
-      dragging = true;
-    }
+    rotateTo(event);
+  }
+
+  function rotateTo(event: PointerEvent): void {
+    const deltaX = event.clientX - lastX;
+    const deltaY = event.clientY - lastY;
+    if (!dragging && Math.hypot(deltaX, deltaY) <= threshold) return;
+    if (deltaX === 0 && deltaY === 0) return;
+    dragging = true;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    onGesture({ kind: "rotate", deltaX, deltaY });
   }
 
   function finishPointer(): void {
     activePointerId = null;
-    startX = 0;
-    startY = 0;
     dragging = false;
   }
 
@@ -104,16 +110,13 @@ export function attachScenePointer(
     if (event.pointerId !== activePointerId) {
       return;
     }
-    const deltaX = event.clientX - startX;
-    const deltaY = event.clientY - startY;
-    const becameDrag = dragging || Math.hypot(deltaX, deltaY) > threshold;
+    rotateTo(event);
+    const wasDragging = dragging;
     finishPointer();
 
-    if (becameDrag) {
-      onGesture({ kind: "rotate", deltaX, deltaY });
-      return;
+    if (!wasDragging) {
+      onGesture({ kind: "tap", pickId: pickAt(event.clientX, event.clientY) });
     }
-    onGesture({ kind: "tap", pickId: pickAt(event.clientX, event.clientY) });
   }
 
   function onPointerCancel(event: PointerEvent): void {
@@ -128,11 +131,19 @@ export function attachScenePointer(
   element.addEventListener("pointermove", onPointerMove);
   element.addEventListener("pointerup", onPointerUp);
   element.addEventListener("pointercancel", onPointerCancel);
+  element.addEventListener("lostpointercapture", onPointerCancel);
 
   return () => {
     element.removeEventListener("pointerdown", onPointerDown);
     element.removeEventListener("pointermove", onPointerMove);
     element.removeEventListener("pointerup", onPointerUp);
     element.removeEventListener("pointercancel", onPointerCancel);
+    element.removeEventListener("lostpointercapture", onPointerCancel);
+    if (
+      activePointerId !== null &&
+      element.hasPointerCapture(activePointerId)
+    ) {
+      element.releasePointerCapture(activePointerId);
+    }
   };
 }
