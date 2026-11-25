@@ -65,8 +65,8 @@ export function Feedback({
       "section",
       {
         role: "alert",
-        "aria-label": "INVALID_QUIZ_ID",
-        "data-code": "INVALID_QUIZ_ID",
+        "aria-label": "문제 ID가 없습니다",
+        className: "feedback-panel",
       },
       createElement("h2", null, "문제 ID가 없습니다"),
       createElement(
@@ -81,7 +81,11 @@ export function Feedback({
   if (result === null || result === undefined) {
     return createElement(
       "section",
-      { role: "status", "aria-label": "결과 대기", "data-code": "NO_RESULT" },
+      {
+        role: "status",
+        "aria-label": "결과 대기",
+        className: "feedback-panel",
+      },
       createElement("h2", null, "결과를 기다리는 중입니다"),
       createElement(
         "p",
@@ -96,8 +100,8 @@ export function Feedback({
       "section",
       {
         role: "alert",
-        "aria-label": "INVALID_RESULT",
-        "data-code": "INVALID_RESULT",
+        "aria-label": "결과를 표시할 수 없습니다",
+        className: "feedback-panel",
       },
       createElement("h2", null, "결과를 표시할 수 없습니다"),
       createElement(
@@ -145,17 +149,9 @@ export function Feedback({
     if (acknowledge()) onReturnToMap();
   }
 
-  const outcomeStyle = result.correct
-    ? {
-        borderTopWidth: "4px",
-        borderTopStyle: "solid" as const,
-        borderTopColor: "#1b7f3a",
-      }
-    : {
-        borderTopWidth: "4px",
-        borderTopStyle: "dashed" as const,
-        borderTopColor: "#b3261e",
-      };
+  const panelClass = result.correct
+    ? "feedback-panel feedback-panel--success"
+    : "feedback-panel feedback-panel--retry";
 
   return createElement(
     "section",
@@ -163,11 +159,11 @@ export function Feedback({
       role: "status",
       "aria-live": "polite",
       "aria-label": "결과 확인",
-      "data-code": "",
+      className: panelClass,
     },
     createElement(
       "div",
-      { className: "feedback-outcome", style: outcomeStyle },
+      { className: "feedback-outcome" },
       createElement(
         "span",
         { "aria-hidden": "true" },
@@ -210,7 +206,7 @@ export function Feedback({
     storeRejected
       ? createElement(
           "p",
-          { role: "alert", "aria-label": "STORE_REJECTED" },
+          { role: "alert", "aria-label": "저장 실패" },
           "확인을 저장하지 못했습니다. 결과 화면을 유지합니다. 다시 시도해 주세요.",
         )
       : null,
