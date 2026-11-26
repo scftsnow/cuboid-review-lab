@@ -203,14 +203,15 @@ export function NetLesson({
       && result.reasons[0] === "INCOMPLETE_FACE_SET";
     const correct = result.ok && result.closed;
     const outcome: Outcome = correct ? "correct" : missingFace ? "partial" : "incorrect";
+    const blankExhibit = mode === "blank" && correct;
     const payload: NetSubmitPayload = {
       topicId, quizId: quiz.id, kind: quizKindOf(activeTopic, mode), layout,
       result: { ...result, outcome },
       correct,
       reason: result.reasons.join(", ") || undefined,
       hint: result.hints.map((item) => HINTS[item.code] ?? item.code).join(" ") || undefined,
-      netLayout: layout,
-      exhibit: mode === "blank" && correct ? { kind, layout } : undefined,
+      netLayout: blankExhibit ? layout : undefined,
+      exhibit: blankExhibit ? { kind, layout } : undefined,
     };
     onSubmit(payload);
   }
