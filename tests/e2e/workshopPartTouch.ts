@@ -21,14 +21,15 @@ type Touch = { page: Page; box: Box; rotation: Rotation; cdp: CDPSession };
 
 const RADIANS_PER_PIXEL = 0.008;
 const INITIAL_YAW = -0.54;
+const FOUND_SUFFIX = "개를 모두 찾았어요!";
+const COMPLETE_TEXT = "정답입니다! " + FOUND_SUFFIX;
 const scene = buildWorkshopSolid("solid-cuboid");
 const raycaster = new Raycaster();
 const pointer = new Vector2();
-
+const pageHeading = (page: Page, name: string) =>
+  page.getByRole("heading", { name, exact: true });
 export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
-  await expect(
-    page.getByRole("heading", { name: "구성 요소 알아보기", exact: true }),
-  ).toBeVisible();
+  await expect(pageHeading(page, "구성 요소 알아보기")).toBeVisible();
   const canvas = page.locator("canvas").first();
   await expect(canvas).toBeVisible();
   const box = (await canvas.boundingBox())!;
@@ -41,6 +42,9 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
   const touch: Touch = { page, box, rotation, cdp };
   await expectCounts(progress, counts);
   await expectActive(progress, "face", 0);
+  const blank = { x: box.x + 6, y: box.y + 6 };
+  await page.touchscreen.tap(blank.x, blank.y);
+  await expectCounts(progress, counts);
   for (const [groupIndex, kind] of workshopPartKinds.entries()) {
     const ids = workshopParts[kind];
     let lastStart: Point | undefined;
@@ -65,33 +69,34 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
       }
     }
     const nextKind = workshopPartKinds[groupIndex + 1];
-    if (!nextKind || !lastStart || !lastBefore) continue;
+    if (!nextKind) {
+      await expect(
+        page.getByRole("status").getByText(COMPLETE_TEXT, { exact: false }),
+      ).toBeVisible();
+      await expectCounts(progress, counts);
+      await expect(pageHeading(page, "구성 요소 찾아 세기")).toBeVisible();
+      await expect(progress).toHaveCount(0);
+      return;
+    }
     await expect(
       page.getByRole("status").getByText(foundText(kind)),
     ).toBeVisible();
     await expectActive(progress, nextKind, 0);
     await expectCounts(progress, counts);
+    if (!lastStart || !lastBefore) {
+      throw new Error("WORKSHOP_PART_LAST_POINT_MISSING:" + kind);
+    }
     const restored = await screenshotPixel(page, box, lastStart);
     expect(samePixel(lastBefore, restored)).toBe(true);
   }
-  await expect(
-    page.getByRole("heading", { name: "구성 요소 찾아 세기", exact: true }),
-  ).toBeVisible();
-  await expectCounts(progress, counts);
 }
 function countText(kind: WorkshopPartKind, count: number) {
   return (
     workshopPartLabels[kind] + " " + count + "/" + workshopParts[kind].length
   );
 }
-function foundText(kind: WorkshopPartKind) {
-  return (
-    workshopPartLabels[kind] +
-    " " +
-    workshopParts[kind].length +
-    "개를 모두 찾았어요!"
-  );
-}
+const foundText = (kind: WorkshopPartKind) =>
+  workshopPartLabels[kind] + " " + workshopParts[kind].length + FOUND_SUFFIX;
 async function expectCounts(progress: Progress, counts: Counts) {
   for (const kind of workshopPartKinds) {
     await expect(
@@ -108,7 +113,6 @@ async function expectActive(
   await expect(active).toHaveCount(1);
   await expect(active).toHaveText(new RegExp("^" + countText(kind, count)));
 }
-
 async function findTouchPoint(
   touch: Touch,
   kind: WorkshopPartKind,
@@ -126,7 +130,6 @@ async function findTouchPoint(
   }
   throw new Error("WORKSHOP_PART_NOT_TOUCHABLE:" + kind + ":" + id);
 }
-
 function projectPick(
   touch: Touch,
   kind: WorkshopPartKind,
@@ -142,13 +145,13 @@ function projectPick(
   display.position.copy(benchSurface);
   display.position.y += 0.91;
   display.rotation.set(rotation.x, rotation.y, 0);
+  display.add(...scene.pickables);
   display.updateMatrixWorld(true);
   const part = scene.pickables.find((node) => node.userData.pickId === id);
   if (!(part instanceof Mesh)) return undefined;
-  part.updateMatrix();
   part.geometry.computeBoundingBox();
   const center = part.geometry.boundingBox!.getCenter(new Vector3());
-  center.applyMatrix4(part.matrix).applyMatrix4(display.matrixWorld);
+  center.applyMatrix4(part.matrixWorld);
   const ndc = center.project(cameraModel.camera);
   if (Math.abs(ndc.x) > 0.94 || Math.abs(ndc.y) > 0.94) return undefined;
   const x = box.x + ((ndc.x + 1) / 2) * box.width;
@@ -166,7 +169,6 @@ function projectPick(
   const nearest = raycaster.intersectObjects(candidates, false)[0];
   return nearest?.object.userData.pickId === id ? { x, y } : undefined;
 }
-
 async function drag(touch: Touch, dx: number, dy: number) {
   const { page, box, rotation, cdp } = touch;
   const start = (await page.evaluate(
@@ -206,7 +208,6 @@ async function drag(touch: Touch, dx: number, dy: number) {
       new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
   );
 }
-
 async function screenshotPixel(
   page: Page,
   box: Box,
@@ -244,7 +245,6 @@ async function screenshotPixel(
     },
   );
 }
-
 function samePixel(a: Pixel, b: Pixel) {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
