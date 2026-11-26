@@ -1,0 +1,183 @@
+import { useEffect, useState, type ReactElement } from "react";
+import type { ClassroomSession } from "../classroom/classroomContract";
+import {
+  getClassroomWork,
+  listClassroomWorks,
+} from "../classroom/classroomClient";
+import type {
+  ClassroomWorkDetail,
+  ClassroomWorkSummary,
+} from "../classroom/classroomWorkContract";
+import { FountainAssemblyCanvas } from "./FountainAssemblyCanvas";
+import "./fountainAssembly.css";
+
+export const FOUNTAIN_HALL_TURN_RADIANS_PER_SECOND = 0.22;
+
+export function nextFountainHallIndex(
+  count: number,
+  current: number,
+  delta: -1 | 1,
+): number | null {
+  if (count <= 0) return null;
+  if (count === 1) return 0;
+  return (current + delta + count) % count;
+}
+
+type HallStatus = "loading" | "ready" | "empty" | "error";
+type FountainHallProps = {
+  session: ClassroomSession;
+  onClose: () => void;
+};
+
+export function FountainHall({
+  session,
+  onClose,
+}: FountainHallProps): ReactElement {
+  const [works, setWorks] = useState<readonly ClassroomWorkSummary[]>([]);
+  const [index, setIndex] = useState(0);
+  const [detail, setDetail] = useState<ClassroomWorkDetail | null>(null);
+  const [status, setStatus] = useState<HallStatus>("loading");
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setStatus("loading");
+    setDetail(null);
+    setDetailLoading(false);
+    void listClassroomWorks(session.token, controller.signal)
+      .then((response) => {
+        if (!active) return;
+        setWorks(response.works);
+        setIndex((current) =>
+          response.works.length === 0
+            ? 0
+            : Math.min(current, response.works.length - 1),
+        );
+        setStatus(response.works.length === 0 ? "empty" : "ready");
+      })
+      .catch(() => {
+        if (!active) return;
+        setWorks([]);
+        setIndex(0);
+        setDetail(null);
+        setStatus("error");
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [session.token, reloadToken]);
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    const selected = works[index];
+    if (!selected) return;
+    const controller = new AbortController();
+    let active = true;
+    setDetail(null);
+    setDetailLoading(true);
+    void getClassroomWork(session.token, selected.workId, controller.signal)
+      .then((response) => {
+        if (!active) return;
+        setDetail(response);
+        setDetailLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setDetail(null);
+        setDetailLoading(false);
+        setStatus("error");
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [session.token, works, index, status]);
+
+  const selected = status === "ready" ? (works[index] ?? null) : null;
+
+  function move(delta: -1 | 1) {
+    const next = nextFountainHallIndex(works.length, index, delta);
+    if (next === null || next === index) return;
+    setIndex(next);
+  }
+
+  return (
+    <section className="fountain-hall" data-testid="fountain-hall">
+      <button
+        type="button"
+        className="fountain-assembly__control"
+        style={{ justifySelf: "end" }}
+        onClick={onClose}
+      >
+        닫기
+      </button>
+      {status === "error" ? (
+        <>
+          <div role="alert" className="fountain-hall__error">
+            학급 작품을 불러오지 못했어요. 다시 시도해 주세요.
+          </div>
+          <button
+            type="button"
+            className="fountain-assembly__control"
+            onClick={() => setReloadToken((value) => value + 1)}
+          >
+            다시 시도
+          </button>
+        </>
+      ) : null}
+      {status === "loading" ? (
+        <p role="status" className="fountain-assembly__status">
+          학급 작품을 불러오는 중…
+        </p>
+      ) : null}
+      {status === "empty" ? (
+        <div className="fountain-hall__empty">
+          <strong>등록된 작품이 없어요.</strong>
+          <span>이 학급에 처음 작품을 등록해 보세요.</span>
+        </div>
+      ) : null}
+      {selected ? (
+        <>
+          <div className="fountain-hall__header" aria-live="polite">
+            <strong className="fountain-hall__title">{selected.title}</strong>
+            <span className="fountain-hall__author">{selected.authorName}</span>
+          </div>
+          <div className="fountain-hall__stage">
+            <button
+              type="button"
+              className="fountain-hall__arrow"
+              data-direction="previous"
+              aria-label="이전 작품"
+              onClick={() => move(-1)}
+            >
+              ‹
+            </button>
+            <div
+              className="fountain-hall__model"
+              data-turn-rate={FOUNTAIN_HALL_TURN_RADIANS_PER_SECOND}
+            >
+              <FountainAssemblyCanvas mode="hall" currentWork={detail} />
+              {detailLoading ? (
+                <p className="fountain-assembly__preview" data-state="valid">
+                  작품을 불러오는 중…
+                </p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="fountain-hall__arrow"
+              data-direction="next"
+              aria-label="다음 작품"
+              onClick={() => move(1)}
+            >
+              ›
+            </button>
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
+}
