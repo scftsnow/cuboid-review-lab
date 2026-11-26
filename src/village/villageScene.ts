@@ -195,7 +195,6 @@ export async function createVillageScene(
       phase = "walk";
       proximity = null;
       view.update(position, avatar.root.rotation.y, "outdoors", 1);
-      checkProximity();
       return true;
     }
     function enableStudy() {
