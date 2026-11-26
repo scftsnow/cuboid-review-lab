@@ -232,7 +232,7 @@ export function TopicPlayer({
     createElement("header", null,
       createElement("h2", null, topic.titleKo),
       createElement("p", null, "단계 " + (safeIndex + 1) + " / " + steps.length + (stepLabel ? ": " + stepLabel : ""))),
-    complete ? createElement("section", { role: "status", "aria-label": "완료 블록", "data-testid": "topic-complete", "data-reason": pending && alreadyAcknowledged ? "PREVIOUS_BLOCK_RETAINED" : undefined },
+    complete ? createElement("section", { role: "status", "aria-label": "완료 블록", "data-testid": "topic-complete", "data-reason": pending && alreadyAcknowledged ? "PREVIOUS_BLOCK_RETAINED" : undefined, "data-celebration": complete && required.some((quizId) => !initialAcknowledged.includes(quizId)) ? "complete" : undefined },
       createElement("h3", null, "완료 블록"),
       createElement("p", null, "필수 결과를 모두 확인했습니다.")) : null,
     notice ? createElement("p", { role: "alert", "data-code": notice.code }, notice.message) : null,
