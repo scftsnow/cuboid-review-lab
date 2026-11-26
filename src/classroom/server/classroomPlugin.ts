@@ -2,10 +2,20 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Plugin, ViteDevServer } from "vite";
+import {
+  CLASSROOM_WORK_BODY_LIMIT,
+  CLASSROOM_WORK_ROUTES,
+} from "../classroomWorkContract";
 import { ClassroomError, createClassroomDirectory } from "./classroomDirectory";
+import { openClassroomStore } from "./classroomStore";
 
 const apiRoot = "/api/classroom/";
 const maxBody = 12 * 1024;
+type Form = Record<string, unknown>;
+type Route = {
+  run: (form: Form) => unknown;
+  limit: number;
+};
 
 function answer(response: ServerResponse, status: number, payload: unknown) {
   response.writeHead(status, {
@@ -17,13 +27,19 @@ function answer(response: ServerResponse, status: number, payload: unknown) {
 
 async function fields(
   request: IncomingMessage,
+  limit: number,
 ): Promise<Record<string, unknown>> {
   let body = "";
   request.setEncoding("utf8");
   for await (const chunk of request) {
     body += chunk;
-    if (Buffer.byteLength(body) > maxBody)
-      throw new ClassroomError(413, "입력 내용이 너무 길어요.");
+    if (Buffer.byteLength(body) > limit) {
+      const message =
+        limit === CLASSROOM_WORK_BODY_LIMIT
+          ? "작품 내용이 너무 커요."
+          : "입력 내용이 너무 길어요.";
+      throw new ClassroomError(413, message);
+    }
   }
   let parsed: unknown;
   try {
@@ -40,16 +56,29 @@ async function fields(
 function classroomMiddleware(
   directory: ReturnType<typeof createClassroomDirectory>,
 ) {
-  const routes = {
-    find: (form: Record<string, unknown>) => directory.list(form.className),
-    create: directory.create,
-    join: directory.join,
-    presence: directory.present,
-    "progress-update": directory.updateProgress,
-    "progress-read": directory.readProgress,
+  const routes: Record<string, Route> = {
+    find: {
+      run: (form) => directory.list(form.className),
+      limit: maxBody,
+    },
+    create: { run: directory.create, limit: maxBody },
+    join: { run: directory.join, limit: maxBody },
+    presence: { run: directory.present, limit: maxBody },
+    "progress-update": { run: directory.updateProgress, limit: maxBody },
+    "progress-read": { run: directory.readProgress, limit: maxBody },
+    [CLASSROOM_WORK_ROUTES.list]: {
+      run: directory.listClassroomWorks,
+      limit: maxBody,
+    },
+    [CLASSROOM_WORK_ROUTES.register]: {
+      run: directory.registerClassroomWork,
+      limit: CLASSROOM_WORK_BODY_LIMIT,
+    },
+    [CLASSROOM_WORK_ROUTES.detail]: {
+      run: directory.getClassroomWork,
+      limit: maxBody,
+    },
   };
-  const isRoute = (path: string): path is keyof typeof routes =>
-    Object.hasOwn(routes, path);
 
   return function middleware(
     request: IncomingMessage,
@@ -67,13 +96,14 @@ function classroomMiddleware(
     }
     if (!path.startsWith(apiRoot)) return next();
     const route = path.slice(apiRoot.length);
-    if (request.method !== "POST" || !isRoute(route)) {
+    const selected = routes[route];
+    if (request.method !== "POST" || selected === undefined) {
       answer(response, 404, { message: "요청한 학급 기능을 찾을 수 없어요." });
       return;
     }
-    void fields(request)
+    void fields(request, selected.limit)
       .then((form) =>
-        answer(response, route === "create" ? 201 : 200, routes[route](form)),
+        answer(response, route === "create" ? 201 : 200, selected.run(form)),
       )
       .catch((error: unknown) => {
         if (error instanceof ClassroomError) {
@@ -95,8 +125,9 @@ export function classroomPlugin(): Plugin {
     const path =
       process.env.BOXCRAFT_CLASSROOM_DB_PATH ??
       join(dataHome, "Boxcraft", "classrooms.sqlite");
-    const directory = createClassroomDirectory(path);
-    server.httpServer?.once("close", directory.close);
+    const store = openClassroomStore(path);
+    const directory = createClassroomDirectory(store);
+    server.httpServer?.once("close", store.close);
     server.middlewares.use(classroomMiddleware(directory));
   }
   return {
