@@ -22,7 +22,7 @@ export type ProgressStore = {
   submit(result: LessonSubmission): StoreResult;
   acknowledgeFeedback(quizId: string): StoreResult;
   getPendingResult?(topicId: string, quizId: string): PendingResult | null;
-  getTopicSummary?(topicId: string): { complete?: boolean; completed?: boolean };
+  getTopicSummary?(topicId: string): { complete?: boolean; completed?: boolean }; getAcknowledgedQuizIds?(topicId: string): readonly string[];
   isComplete?(topicId: string): boolean;
   getNotice?(): string | null;
 };
@@ -55,9 +55,9 @@ function readAcknowledged(topicId: string, store: ProgressStore | null, required
   try {
     const summary = store?.getTopicSummary?.(topicId);
     if (summary?.complete === true || summary?.completed === true || store?.isComplete?.(topicId) === true) return [...required];
-  } catch {
-    return [];
-  }
+    const ids = store?.getAcknowledgedQuizIds?.(topicId);
+    if (ids) return required.filter((quizId) => ids.includes(quizId));
+  } catch { return []; }
   return [];
 }
 
