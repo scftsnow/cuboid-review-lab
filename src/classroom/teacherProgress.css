@@ -1,0 +1,149 @@
+.teacher-progress-trigger {
+  position: fixed;
+  top: max(0.75rem, env(safe-area-inset-top, 0px));
+  right: max(0.75rem, env(safe-area-inset-right, 0px));
+  z-index: 20;
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border: 2px solid #f4d299;
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.7rem;
+  color: #fff1d6;
+  background: #24453b;
+  box-shadow: 0 3px #122c2c66;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 850;
+  line-height: 1.15;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.teacher-progress-trigger:focus-visible {
+  outline: 3px solid #eeb966;
+  outline-offset: 3px;
+}
+.teacher-progress-trigger:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px #122c2c66;
+}
+.teacher-progress-dialog {
+  width: min(calc(100% - 1.4rem), 42rem);
+  max-height: min(88dvh, 44rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 3px solid #f4d299;
+  border-radius: 0.5rem;
+  padding: clamp(0.9rem, 3vw, 1.5rem);
+  color-scheme: light;
+  color: #392c23;
+  background: #fff1d6;
+  box-shadow:
+    0 6px #694b34,
+    0 12px 35px #122c2c75;
+}
+.teacher-progress-dialog::backdrop {
+  background: #15332dbd;
+}
+.teacher-progress-dialog header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.teacher-progress-dialog h2 {
+  margin: 0;
+  color: #265349;
+  font-size: clamp(1.25rem, 3vw, 1.7rem);
+  font-weight: 950;
+  letter-spacing: -0.035em;
+}
+.teacher-progress-dialog button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid #caab7a;
+  border-radius: 0.32rem;
+  padding: 0.4rem 0.7rem;
+  color: #392c23;
+  background: #f9e8c7;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.teacher-progress-dialog :is(button, a):focus-visible {
+  outline: 3px solid #2b7862;
+  outline-offset: 2px;
+}
+.teacher-progress-dialog p {
+  margin: 0.45rem 0 0;
+  color: #795641;
+  font-weight: 700;
+}
+.teacher-progress-dialog ul,
+.teacher-progress-dialog ol {
+  display: grid;
+  gap: 0.6rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.teacher-progress-dialog li {
+  border: 2px solid #e0bd83;
+  border-radius: 0.4rem;
+  padding: 0.7rem 0.8rem;
+  background: #fffaf0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.teacher-progress-dialog li h3 {
+  margin: 0 0 0.35rem;
+  color: #24453b;
+  font-size: 1rem;
+  font-weight: 900;
+}
+.teacher-progress-dialog li p {
+  margin-top: 0.25rem;
+  color: #5d4636;
+  font-size: 0.9rem;
+}
+.teacher-progress-dialog progress {
+  width: 100%;
+  max-width: 22rem;
+  accent-color: #2b7862;
+}
+.teacher-progress-dialog table {
+  width: 100%;
+  margin-top: 0.85rem;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+.teacher-progress-dialog :is(th, td) {
+  border-bottom: 1px solid #ddc19a;
+  padding: 0.45rem 0.35rem;
+  text-align: left;
+  vertical-align: top;
+}
+.teacher-progress-dialog [role="status"] {
+  color: #265349;
+}
+.teacher-progress-dialog [role="alert"] {
+  color: #932d21;
+  font-weight: 800;
+}
+@media (max-width: 590px) {
+  .teacher-progress-trigger {
+    top: max(0.5rem, env(safe-area-inset-top, 0px));
+    right: max(0.5rem, env(safe-area-inset-right, 0px));
+    padding: 0.4rem 0.55rem;
+    font-size: 0.84rem;
+  }
+  .teacher-progress-dialog {
+    width: min(calc(100% - 0.9rem), 42rem);
+    max-height: calc(100dvh - 1rem);
+    padding: 0.85rem;
+  }
+}
