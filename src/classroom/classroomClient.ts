@@ -4,6 +4,10 @@ import type {
   PlayerPose,
   Profile,
 } from "./classroomContract";
+import type {
+  ClassroomProgressResponse,
+  WorkshopProgress,
+} from "./classroomProgressContract";
 
 async function post<T>(
   action: string,
@@ -54,4 +58,23 @@ export function syncClassroom(
     { token, ...pose },
     signal,
   );
+}
+
+export function publishStudentProgress(
+  token: string,
+  workshops: WorkshopProgress[],
+  signal?: AbortSignal,
+): Promise<{ updated: boolean }> {
+  return post<{ updated: boolean }>(
+    "progress-update",
+    { token, workshops },
+    signal,
+  );
+}
+
+export function readClassroomProgress(
+  token: string,
+  signal?: AbortSignal,
+): Promise<ClassroomProgressResponse> {
+  return post<ClassroomProgressResponse>("progress-read", { token }, signal);
 }
