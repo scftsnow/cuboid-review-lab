@@ -58,13 +58,26 @@ async function readDoor(page: Page): Promise<string | null> {
   );
 }
 
+export async function finishStudentWelcome(page: Page): Promise<void> {
+  const next = button(page, "다음 안내");
+  const joystick = page.getByRole("group", { name: "이동 조이스틱" });
+  for (let i = 0; i < 175; i += 1) {
+    if (await next.isVisible()) {
+      await next.tap();
+      await button(page, "마을 둘러보기").tap();
+      return;
+    }
+    if (await joystick.isVisible()) return;
+    await page.waitForTimeout(SAMPLE_MS);
+  }
+  throw new Error("Welcome notices or joystick did not appear");
+}
 export async function createVillageTouchStudent(
   page: Page,
 ): Promise<VillageTouchStudent> {
   page.setDefaultTimeout(45_000);
   let pose: Pose | null = null;
   const className = `검${Date.now().toString(36).slice(-7)}`;
-
   page.on("request", (request) => {
     if (
       request.method() !== "POST" ||
@@ -80,7 +93,6 @@ export async function createVillageTouchStudent(
       return;
     }
   });
-
   let joystick: Locator;
   try {
     const fixture = await page.request.post("/api/classroom/create", {
@@ -93,6 +105,7 @@ export async function createVillageTouchStudent(
     await button(page, "다음").tap();
     await page.getByLabel("이름", { exact: true }).fill("나래");
     await button(page, "선택").tap();
+    await finishStudentWelcome(page);
     joystick = page.getByRole("group", { name: "이동 조이스틱" });
     await joystick.waitFor({ timeout: 35_000 });
     for (let i = 0; i < 28 && !pose; i += 1)
@@ -101,19 +114,16 @@ export async function createVillageTouchStudent(
   } catch (error) {
     wrap("fixture-entry", undefined, error);
   }
-
   let cdp: CDPSession;
   try {
     cdp = await page.context().newCDPSession(page);
   } catch (error) {
     wrap("fixture-entry", undefined, error);
   }
-
   function requirePose(stage: string, topic?: WorkshopTopic): Pose {
     if (!pose) fail(stage, topic, "no live village presence");
     return pose;
   }
-
   async function touch(
     dx: number,
     dy: number,
@@ -141,13 +151,11 @@ export async function createVillageTouchStudent(
     }
     await page.waitForTimeout(SAMPLE_MS);
   }
-
   async function go(x: number, z: number, topic: WorkshopTopic, near = 0.92) {
     for (let i = 0; i < 26; i += 1) {
       if ((await readDoor(page)) === doorInfo(topic).title) return;
       const here = requirePose("walk", topic);
-      const dx = x - here.x,
-        dz = z - here.z;
+      const [dx, dz] = [x - here.x, z - here.z];
       const distance = Math.hypot(dx, dz);
       if (distance < near) return;
       const heading = Math.atan2(dx, dz);
@@ -170,13 +178,9 @@ export async function createVillageTouchStudent(
         await touch(0, -42, wait, "walk");
       }
     }
-    fail(
-      "walk",
-      topic,
-      `could not reach ${x}, ${z} from ${JSON.stringify(pose)}`,
-    );
+    const at = JSON.stringify(pose);
+    fail("walk", topic, `could not reach ${x}, ${z} from ${at}`);
   }
-
   async function waitForDoor(step: string, topic: WorkshopTopic) {
     const expected = doorInfo(topic).title;
     let observed: string | null = null;
@@ -187,7 +191,6 @@ export async function createVillageTouchStudent(
     }
     fail(step, topic, `expected ${expected}, observed ${observed ?? "none"}`);
   }
-
   async function enterBench(topic: WorkshopTopic): Promise<void> {
     await button(page, "들어가기").tap({ timeout: 35_000 });
     const bench = button(page, "작업대 열기");
@@ -197,7 +200,6 @@ export async function createVillageTouchStudent(
     await bench.tap({ timeout: 14_000 });
     await region(page, topic).waitFor({ state: "visible", timeout: 25_000 });
   }
-
   async function walkToDoor(topic: WorkshopTopic): Promise<void> {
     const info = doorInfo(topic);
     const here = requirePose("walk", topic);
