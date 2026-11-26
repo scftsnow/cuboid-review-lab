@@ -9,8 +9,8 @@ import {
   saveClassroomEntry,
 } from "./classroomEntryStorage";
 import {
-  CLASS_NAME_LIMIT,
-  PLAYER_NAME_LIMIT,
+  CLASSROOM_NAME_LIMIT,
+  classroomNameLength,
   type ClassroomRole,
   type ClassroomSession,
 } from "./classroomContract";
@@ -54,6 +54,10 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
       if (!choosing) {
         const classNameInput = className.trim();
         if (!classNameInput) throw new Error("학급 이름을 입력해 주세요.");
+        if (classroomNameLength(classNameInput) > CLASSROOM_NAME_LIMIT)
+          throw new Error(
+            `학급 이름은 ${CLASSROOM_NAME_LIMIT}자까지 입력할 수 있어요.`,
+          );
         const classroom = teacher
           ? { className: classNameInput }
           : await findClassroom(classNameInput);
@@ -61,10 +65,16 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
         setStep("avatar");
         return;
       }
+      const nameInput = name.trim();
+      if (!nameInput) throw new Error("이름을 입력해 주세요.");
+      if (classroomNameLength(nameInput) > CLASSROOM_NAME_LIMIT)
+        throw new Error(
+          `이름은 ${CLASSROOM_NAME_LIMIT}자까지 입력할 수 있어요.`,
+        );
       const next = await enterClassroom(
         role,
         className,
-        { name, avatarId },
+        { name: nameInput, avatarId },
         saved?.token,
       );
       setSaveFailed(!saveClassroomEntry(next));
@@ -147,7 +157,7 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
                     <input
                       name="playerName"
                       required
-                      maxLength={PLAYER_NAME_LIMIT}
+                      title={`최대 ${CLASSROOM_NAME_LIMIT}자`}
                       value={name}
                       onChange={(event) => setName(event.target.value)}
                     />
@@ -164,7 +174,7 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
                   <input
                     name="className"
                     required
-                    maxLength={CLASS_NAME_LIMIT}
+                    title={`최대 ${CLASSROOM_NAME_LIMIT}자`}
                     value={className}
                     onChange={(event) => setClassName(event.target.value)}
                     placeholder={
