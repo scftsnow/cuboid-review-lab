@@ -10,6 +10,7 @@ import {
   type VillageWorld,
 } from "./villageScene";
 import "./village.css";
+import "./workshopCelebrations.css";
 
 type Stage =
   | "loading"
@@ -137,6 +138,11 @@ export function VillageScreen({
     setStage("walk");
   }
 
+  const workshopProps =
+    stage === "study" && world.current
+      ? { model: world.current.model, onClose: closeBench }
+      : null;
+
   return (
     <main className="village" data-stage={stage}>
       <canvas ref={canvas} className="village-canvas" aria-hidden="true" />
@@ -167,13 +173,13 @@ export function VillageScreen({
           ) : null}
         </>
       ) : null}
-      {stage === "study" && world.current ? (
+      {workshopProps && activeTopic ? (
         activeTopic === "SOLID" ? (
-          <WorkshopActivity model={world.current.model} onClose={closeBench} />
+          <WorkshopActivity {...workshopProps} />
         ) : activeTopic ? (
           <WorkshopTopicActivity
+            {...workshopProps}
             topicId={activeTopic}
-            onClose={closeBench}
             onReturnToVillage={leaveRoom}
           />
         ) : null
