@@ -6,7 +6,13 @@ import {
   type TopicSpec,
 } from "../lesson/TopicPlayer";
 import { TOPICS, type TopicId } from "../lesson/topics";
-import { getExhibit, getTopicSummary, isComplete } from "../progress/store";
+import {
+  getExhibit,
+  getState,
+  getTopicSummary,
+  isComplete,
+} from "../progress/store";
+import { applyWorkshopQuizReward } from "../progress/workshopRewardInventory";
 import { WorkshopBuild } from "./WorkshopBuild";
 import { WorkshopNetEditor } from "./WorkshopNetEditor";
 import type { VillageWorld } from "./villageScene";
@@ -56,9 +62,44 @@ export function WorkshopTopicActivity({
     () => ({
       ...progressStore,
       acknowledgeFeedback(quizId) {
-        const result = progressStore.acknowledgeFeedback(quizId);
+        const savedResult =
+          getState().topicStates[topicId]?.results[quizId]?.lastResult;
+        const correct = savedResult?.outcome === "correct";
+        let acknowledgement: ReturnType<ProgressStore["acknowledgeFeedback"]>;
+        try {
+          acknowledgement = progressStore.acknowledgeFeedback(quizId);
+        } catch {
+          return {
+            ok: false,
+            message: "WORKSHOP_REWARDS_WRITE_FAILED, 다시 시도해 주세요.",
+          };
+        }
+        if (
+          !acknowledgement ||
+          (typeof acknowledgement === "object" &&
+            "ok" in acknowledgement &&
+            acknowledgement.ok === false)
+        )
+          return acknowledgement;
+        try {
+          const reward = applyWorkshopQuizReward({
+            topicId,
+            quizId,
+            correct,
+          });
+          if (!reward.ok)
+            return {
+              ok: false,
+              message: "WORKSHOP_REWARDS_WRITE_FAILED, 다시 시도해 주세요.",
+            };
+        } catch {
+          return {
+            ok: false,
+            message: "WORKSHOP_REWARDS_WRITE_FAILED, 다시 시도해 주세요.",
+          };
+        }
         setCompleted(isComplete(topicId));
-        return result;
+        return acknowledgement;
       },
     }),
     [topicId],
