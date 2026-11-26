@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
 import { TOPICS, type TopicId } from "../lesson/topics";
+import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
+import { FountainAssembly } from "./FountainAssembly";
+import { FountainHall } from "./FountainHall";
+import { readFountainGuidance } from "./VillageFountainGuide";
 import { VillageJoystick } from "./VillageJoystick";
 import { VillageWelcome } from "./VillageWelcome";
 import { WorkshopActivity } from "./WorkshopActivity";
@@ -21,6 +25,8 @@ type Stage =
   | "room"
   | "bench-travel"
   | "study"
+  | "assembly"
+  | "hall"
   | "error";
 
 export function VillageScreen({
@@ -33,7 +39,8 @@ export function VillageScreen({
   const [approach, setApproach] = useState<WorkshopApproach>(null);
   const [activeTopic, setActiveTopic] = useState<TopicId | null>(null);
   const [welcomeDone, setWelcomeDone] = useState(false);
-
+  const memberId = session?.role === "student" ? session.id : undefined;
+  const rewards = readWorkshopRewardLedger(memberId);
   useEffect(() => {
     let active = true;
     const surface = canvas.current;
@@ -81,23 +88,27 @@ export function VillageScreen({
         setStage("error");
       });
   }, [session, stage]);
-
   const walking = stage === "walk" || stage === "room";
   const showWelcome =
     stage === "walk" && session?.role === "student" && !welcomeDone;
-  const title =
-    stage === "overview" ||
-    stage === "loading" ||
-    stage === "error" ||
-    stage === "travel";
+  const guidance = readFountainGuidance({
+    rewardCount: rewards.count,
+    acquiredRewardIds: rewards.rewardIds,
+    approach: approach?.kind === "fountain" ? { kind: "fountain" } : null,
+    viewerRole: session?.role ?? "solo",
+  });
+  const fountainButton = stage === "walk" ? guidance.action : null;
+  const fountainLabel =
+    fountainButton === "assembly" ? "조립 시작" : "명예의 전당 열기";
+  const title = ["overview", "loading", "error", "travel"].includes(stage);
   const reducedMotion = () =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const doorAction = stage === "walk" && approach?.kind === "door";
   const benchAction = stage === "room" && approach?.kind === "bench";
   const actionTitle =
-    stage === "walk" && approach?.kind === "door"
+    doorAction && approach?.kind === "door"
       ? `${TOPICS[approach.topicId].order}번 · ${TOPICS[approach.topicId].titleKo}`
-      : stage === "room" && approach?.kind === "bench"
+      : benchAction
         ? "작업대"
         : null;
   function start() {
@@ -109,7 +120,13 @@ export function VillageScreen({
     setStage("travel");
     world.current.start(reducedMotion());
   }
-
+  function openFountain() {
+    if (!session || !fountainButton) return;
+    setStage(fountainButton === "assembly" ? "assembly" : "hall");
+  }
+  function closeFountain() {
+    setStage("walk");
+  }
   function openNearby() {
     const current = world.current;
     if (!current) return;
@@ -131,7 +148,6 @@ export function VillageScreen({
     world.current?.closeBench();
     setStage("room");
   }
-
   function leaveRoom() {
     const current = world.current;
     if (!current) return;
@@ -141,12 +157,12 @@ export function VillageScreen({
     setActiveTopic(null);
     setStage("walk");
   }
-
   const workshopProps =
     stage === "study" && world.current
       ? { model: world.current.model, onClose: closeBench }
       : null;
-
+  const fountainProps =
+    session === undefined ? null : { session, onClose: closeFountain };
   return (
     <main className="village" data-stage={stage}>
       <canvas ref={canvas} className="village-canvas" aria-hidden="true" />
@@ -154,18 +170,28 @@ export function VillageScreen({
         <>
           <VillageJoystick onChange={(x, z) => world.current?.move(x, z)} />
           {!doorAction && !benchAction ? (
-            <p className="village-entry-hint">
-              {stage === "walk"
-                ? "가운데 길 끝의 공방 문 앞으로 가세요."
-                : "안쪽 작업대 앞으로 가세요."}
+            <p className="village-entry-hint" data-testid="fountain-guide">
+              {stage === "walk" && session?.role === "student"
+                ? `파츠 ${rewards.count}/7 · ${rewards.rewardIds.join(" ")} · `
+                : ""}
+              {stage === "walk" && guidance.label
+                ? guidance.label
+                : stage === "walk"
+                  ? "가운데 길 끝의 공방 문 앞으로 가세요."
+                  : "안쪽 작업대 앞으로 가세요."}
             </p>
           ) : null}
-          {actionTitle || stage === "room" ? (
+          {actionTitle || stage === "room" || fountainButton ? (
             <div className="village-action">
               {actionTitle ? <span>{actionTitle}</span> : null}
               {actionTitle ? (
                 <button type="button" onClick={openNearby}>
                   {doorAction ? "들어가기" : "작업대 열기"}
+                </button>
+              ) : null}
+              {fountainButton ? (
+                <button type="button" onClick={openFountain}>
+                  {fountainLabel}
                 </button>
               ) : null}
               {stage === "room" ? (
@@ -190,6 +216,11 @@ export function VillageScreen({
             onReturnToVillage={leaveRoom}
           />
         ) : null
+      ) : null}
+      {stage === "assembly" && fountainProps ? (
+        <FountainAssembly parts={rewards.parts} {...fountainProps} />
+      ) : stage === "hall" && fountainProps ? (
+        <FountainHall {...fountainProps} />
       ) : null}
       {title ? (
         <div className="village-hero">
