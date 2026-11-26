@@ -150,19 +150,19 @@ export function VillageScreen({
                 : "안쪽 작업대 앞으로 가세요."}
             </p>
           ) : null}
-          {actionTitle ? (
+          {actionTitle || stage === "room" ? (
             <div className="village-action">
-              <span>{actionTitle}</span>
-              <button type="button" onClick={openNearby}>
-                {doorAction ? "들어가기" : "작업대 열기"}
-              </button>
-            </div>
-          ) : null}
-          {stage === "room" ? (
-            <div className="village-action">
-              <button type="button" onClick={leaveRoom}>
-                방 나가기
-              </button>
+              {actionTitle ? <span>{actionTitle}</span> : null}
+              {actionTitle ? (
+                <button type="button" onClick={openNearby}>
+                  {doorAction ? "들어가기" : "작업대 열기"}
+                </button>
+              ) : null}
+              {stage === "room" ? (
+                <button type="button" onClick={leaveRoom}>
+                  방 나가기
+                </button>
+              ) : null}
             </div>
           ) : null}
         </>
