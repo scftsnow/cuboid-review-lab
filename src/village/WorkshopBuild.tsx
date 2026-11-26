@@ -6,11 +6,10 @@ import {
   MIN_LENGTH,
   readWorkshopParts,
   type BoxDimensions,
-  type WorkshopFaces,
   type WorkshopPart,
 } from "../progress/workshopParts";
 import { WorkshopFaceEditor } from "./WorkshopFaceEditor";
-import { createWorkshopPartPreview } from "./workshopPartPreview";
+import { useWorkshopPartEditor } from "./useWorkshopPartEditor";
 import type { VillageWorld } from "./villageScene";
 
 const axes = [
@@ -19,6 +18,11 @@ const axes = [
   { id: "height", label: "높이" },
 ] as const;
 const kindName = { cube: "정육면체", cuboid: "직육면체" } as const;
+const gesture = {
+  rotate: "도형을 잡고 밀어 돌려 보세요.",
+  draw: "도형 면을 잡고 선을 그어 보세요.",
+  fill: "도형 면을 눌러 색을 칠해 보세요.",
+} as const;
 
 type Stored = { parts: WorkshopPart[]; message: string; success: boolean };
 
@@ -57,7 +61,10 @@ export function WorkshopBuild({
     height: 3,
     depth: 3,
   });
-  const [faces, setFaces] = useState<WorkshopFaces>({});
+  const { faces, replaceFaces, toolbar } = useWorkshopPartEditor(
+    model,
+    lengths,
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [stored, setStored] = useState<Stored>(loadStored);
   const [celebrated, setCelebrated] = useState(false);
@@ -69,26 +76,13 @@ export function WorkshopBuild({
   const hasSavedParts = stored.parts.length > 0;
 
   useEffect(() => {
-    const preview = createWorkshopPartPreview(lengths, faces);
-    const remove = model.show({
-      source: preview.source,
-      pickables: [],
-      onPick: () => undefined,
-    });
-    return () => {
-      remove();
-      preview.dispose();
-    };
-  }, [model, lengths, faces]);
-
-  useEffect(() => {
-    setFaces(savedForKind?.faces ?? {});
+    replaceFaces(savedForKind?.faces ?? {});
     setSelectedId(savedForKind?.id ?? null);
   }, [kind, savedForKind]);
 
   function openPart(part: WorkshopPart): void {
     setLengths({ ...part.dimensions });
-    setFaces({ ...(part.faces ?? {}) });
+    replaceFaces({ ...(part.faces ?? {}) });
     setSelectedId(part.id);
   }
 
@@ -100,7 +94,7 @@ export function WorkshopBuild({
       setStored({
         parts,
         success: true,
-        message: `${kindName[kind]} 부품을 ${savedForKind ? "수정했어요" : "만들었어요"}. 정육면체 ${next.cube}개 · 직육면체 ${next.cuboid}개`,
+        message: `${kindName[kind]} 부품을 ${savedForKind ? "수정했어요" : "저장했어요"}. 정육면체 ${next.cube}개 · 직육면체 ${next.cuboid}개`,
       });
       if (!wasComplete && next.cube > 0 && next.cuboid > 0) {
         setCelebrated(true);
@@ -117,7 +111,7 @@ export function WorkshopBuild({
 
   return (
     <>
-      <span className="workbench-gesture">도형을 밀어서 돌리기</span>
+      <span className="workbench-gesture">{gesture[toolbar.mode]}</span>
       <aside
         className="workbench-panel"
         aria-label={
@@ -192,9 +186,9 @@ export function WorkshopBuild({
         <p>
           현재 도형 <strong>{kindName[kind]}</strong>
         </p>
-        <WorkshopFaceEditor value={faces} onChange={setFaces} />
+        <WorkshopFaceEditor {...toolbar} />
         <button type="button" className="workbench-primary" onClick={save}>
-          {savedForKind ? "부품 수정 저장" : "부품 만들기"}
+          {savedForKind ? "수정 저장" : "저장"}
         </button>
         <div className="workbench-stock">
           <p>
@@ -206,6 +200,7 @@ export function WorkshopBuild({
           {stored.message ? (
             <p
               role="status"
+              aria-live="polite"
               data-outcome={stored.success ? "correct" : undefined}
             >
               {stored.message}
