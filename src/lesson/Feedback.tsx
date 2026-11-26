@@ -1,4 +1,4 @@
-import { createElement, useEffect, useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 
 export type QuizFeedbackResult = {
   quizId: string;
@@ -18,6 +18,27 @@ export type FeedbackProps = {
   onContinue?: ((quizId: string) => void) | null;
   continueLabelKo?: string;
   onReturnToMap?: (() => void) | null;
+};
+
+const CORRECT_EXPLANATIONS: Readonly<Record<string, string>> = {
+  "solid-classify-check":
+    "면과 모서리가 모두 평평하고 곧아서 직육면체와 정육면체로 나눌 수 있어요.",
+  "solid-count-check": "직육면체는 면 6개, 모서리 12개, 꼭짓점 8개가 있어요.",
+  "sketch-partial-check":
+    "겨냥도에서는 보이는 선은 진하게, 가려진 선은 점선으로 그려요.",
+  "sketch-full-check":
+    "앞뒤와 위아래를 함께 보면 보이는 선과 가려진 선이 모두 맞게 그려져 있어요.",
+  "faces-base-check":
+    "밑면을 기준으로 잡으면 옆면이 서로 마주 보거나 나란히 놓여요.",
+  "faces-relation-check":
+    "마주 보는 면은 평행하고, 이웃한 면은 수직으로 만나요.",
+  "net-c-partial-check":
+    "정육면체의 면 6개를 접으면 겹치지 않고 정육면체가 닫혀요.",
+  "net-c-full-check":
+    "면 6개가 모두 제자리에서 접혀 겹치지 않고 정육면체를 만들어요.",
+  "net-r-partial-check":
+    "직육면체의 면 6개를 접으면 겹치지 않고 직육면체가 닫혀요.",
+  "net-r-full-check": "면 6개가 차례대로 접혀 겹치지 않고 직육면체를 만들어요.",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -43,6 +64,13 @@ function readableLines(value: unknown): string[] {
   );
 }
 
+function correctExplanation(quizId: string): string | null {
+  if (!Object.prototype.hasOwnProperty.call(CORRECT_EXPLANATIONS, quizId)) {
+    return null;
+  }
+  return CORRECT_EXPLANATIONS[quizId] ?? null;
+}
+
 export function Feedback({
   quizId,
   result,
@@ -63,59 +91,44 @@ export function Feedback({
   const validQuizId =
     typeof quizId === "string" && quizId.trim().length > 0 ? quizId : null;
   if (validQuizId === null) {
-    return createElement(
-      "section",
-      {
-        role: "alert",
-        "aria-label": "문제 ID가 없습니다",
-        className: "feedback-panel",
-      },
-      createElement("h2", null, "문제 ID가 없습니다"),
-      createElement(
-        "p",
-        null,
-        "결과를 표시할 수 없습니다. 문제를 다시 열어 주세요.",
-      ),
+    return (
+      <section
+        role="alert"
+        aria-label="문제 ID가 없습니다"
+        className="feedback-panel"
+      >
+        <h2>문제 ID가 없습니다</h2>
+        <p>결과를 표시할 수 없습니다. 문제를 다시 열어 주세요.</p>
+      </section>
     );
   }
   const activeQuizId: string = validQuizId;
 
   if (result === null || result === undefined) {
-    return createElement(
-      "section",
-      {
-        role: "status",
-        "aria-label": "결과 대기",
-        className: "feedback-panel",
-      },
-      createElement("h2", null, "결과를 기다리는 중입니다"),
-      createElement(
-        "p",
-        null,
-        "조작을 마치면 결과와 힌트가 여기에 표시됩니다.",
-      ),
+    return (
+      <section role="status" aria-label="결과 대기" className="feedback-panel">
+        <h2>결과를 기다리는 중입니다</h2>
+        <p>조작을 마치면 결과와 힌트가 여기에 표시됩니다.</p>
+      </section>
     );
   }
 
   if (!isQuizFeedbackResult(result) || result.quizId !== validQuizId) {
-    return createElement(
-      "section",
-      {
-        role: "alert",
-        "aria-label": "결과를 표시할 수 없습니다",
-        className: "feedback-panel",
-      },
-      createElement("h2", null, "결과를 표시할 수 없습니다"),
-      createElement(
-        "p",
-        null,
-        "문제와 결과가 일치하지 않습니다. 다시 제출해 주세요.",
-      ),
+    return (
+      <section
+        role="alert"
+        aria-label="결과를 표시할 수 없습니다"
+        className="feedback-panel"
+      >
+        <h2>결과를 표시할 수 없습니다</h2>
+        <p>문제와 결과가 일치하지 않습니다. 다시 제출해 주세요.</p>
+      </section>
     );
   }
 
   const hints = readableLines(result.hints);
   const displayLines = readableLines(result.displayLines);
+  const explanation = result.correct ? correctExplanation(activeQuizId) : null;
   const retryEnabled = canRetry !== false && typeof onRetry === "function";
   const acknowledgementAvailable = typeof onAcknowledge === "function";
 
@@ -155,94 +168,72 @@ export function Feedback({
     ? "feedback-panel feedback-panel--success"
     : "feedback-panel feedback-panel--retry";
 
-  return createElement(
-    "section",
-    {
-      role: "status",
-      "aria-live": "polite",
-      "aria-label": "결과 확인",
-      className: panelClass,
-    },
-    createElement(
-      "div",
-      { className: "feedback-outcome" },
-      createElement(
-        "span",
-        { "aria-hidden": "true" },
-        result.correct ? "✓" : "✗",
-      ),
-      createElement(
-        "strong",
-        null,
-        result.correct ? "정답입니다" : "다시 생각해 보세요",
-      ),
-    ),
-    hints.length > 0
-      ? createElement(
-          "ul",
-          { "aria-label": "수정 힌트" },
-          hints.map((hint, index) =>
-            createElement("li", { key: `${index}:${hint}` }, hint),
-          ),
-        )
-      : null,
-    displayLines.length > 0
-      ? createElement(
-          "ul",
-          { "aria-label": "전시 안내" },
-          displayLines.map((line, index) =>
-            createElement("li", { key: `${index}:${line}` }, line),
-          ),
-        )
-      : null,
-    result.exhibitUpdated === true
-      ? createElement("p", null, "전시가 갱신되었습니다.")
-      : null,
-    acknowledged === true
-      ? createElement(
-          "p",
-          { role: "status", "aria-label": "확인됨" },
-          "확인됨 결과입니다.",
-        )
-      : null,
-    storeRejected
-      ? createElement(
-          "p",
-          { role: "alert", "aria-label": "저장 실패" },
-          "확인을 저장하지 못했습니다. 결과 화면을 유지합니다. 다시 시도해 주세요.",
-        )
-      : null,
-    createElement(
-      "div",
-      { role: "group", "aria-label": "결과 조작" },
-      createElement(
-        "button",
-        { type: "button", disabled: !retryEnabled, onClick: handleRetry },
-        "다시 하기",
-      ),
-      typeof onContinue === "function"
-        ? createElement(
-            "button",
-            {
-              type: "button",
-              disabled: !acknowledgementAvailable,
-              onClick: handleContinue,
-            },
-            continueLabelKo,
-          )
-        : null,
-      typeof onReturnToMap === "function"
-        ? createElement(
-            "button",
-            {
-              type: "button",
-              disabled: !acknowledgementAvailable,
-              onClick: handleReturnToMap,
-            },
-            "목록",
-          )
-        : null,
-    ),
+  return (
+    <section
+      role="status"
+      aria-live="polite"
+      aria-label="결과 확인"
+      className={panelClass}
+    >
+      <div className="feedback-outcome">
+        <span aria-hidden="true">{result.correct ? "✓" : "✗"}</span>
+        <strong>{result.correct ? "정답입니다" : "다시 생각해 보세요"}</strong>
+      </div>
+      {explanation !== null ? (
+        <p className="feedback-explanation" style={{ textAlign: "center" }}>
+          {explanation}
+        </p>
+      ) : null}
+      {hints.length > 0 ? (
+        <ul aria-label="수정 힌트">
+          {hints.map((hint, index) => (
+            <li key={index + ":" + hint}>{hint}</li>
+          ))}
+        </ul>
+      ) : null}
+      {displayLines.length > 0 ? (
+        <ul aria-label="전시 안내">
+          {displayLines.map((line, index) => (
+            <li key={index + ":" + line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+      {result.exhibitUpdated === true ? <p>전시가 갱신되었습니다.</p> : null}
+      {acknowledged === true ? (
+        <p role="status" aria-label="확인됨">
+          확인됨 결과입니다.
+        </p>
+      ) : null}
+      {storeRejected ? (
+        <p role="alert" aria-label="저장 실패">
+          확인을 저장하지 못했습니다. 결과 화면을 유지합니다. 다시 시도해
+          주세요.
+        </p>
+      ) : null}
+      <div role="group" aria-label="결과 조작">
+        <button type="button" disabled={!retryEnabled} onClick={handleRetry}>
+          다시 하기
+        </button>
+        {typeof onContinue === "function" ? (
+          <button
+            type="button"
+            disabled={!acknowledgementAvailable}
+            onClick={handleContinue}
+          >
+            {continueLabelKo}
+          </button>
+        ) : null}
+        {typeof onReturnToMap === "function" ? (
+          <button
+            type="button"
+            disabled={!acknowledgementAvailable}
+            onClick={handleReturnToMap}
+          >
+            목록
+          </button>
+        ) : null}
+      </div>
+    </section>
   );
 }
 export default Feedback;
