@@ -109,6 +109,17 @@ function isPart(value: unknown): value is WorkshopPart {
   return value.faces === undefined || isFaces(value.faces);
 }
 
+export function isWorkshopPart(value: unknown): value is WorkshopPart {
+  return isPart(value) && value.id.length > 0;
+}
+
+export function findWorkshopPart(
+  parts: readonly WorkshopPart[],
+  id: string,
+): WorkshopPart | null {
+  return parts.find((part) => part.id === id) ?? null;
+}
+
 export function readWorkshopParts(): WorkshopPart[] {
   const stored = window.localStorage.getItem(storageKey);
   if (stored === null) return [];
