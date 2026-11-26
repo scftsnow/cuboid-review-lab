@@ -1,5 +1,5 @@
 import type { NetLayout, SolidKind as NetKind } from "../geometry/netLayout";
-import { findTopic, type TopicId } from "../lesson/topics";
+import { findTopic, requiredQuizIds, type TopicId } from "../lesson/topics";
 import type {
   ProgressSnapshotV1,
   QuizResultRecord as StoredQuizRecord,
@@ -23,8 +23,87 @@ export type PersistedState = {
   topicStates: Partial<Record<TopicId, TopicState>>;
   exhibits: Record<NetKind, NetLayout | null>;
 };
+export type QuizValidationResult =
+  | { ok: true; value: QuizResult }
+  | { ok: false; reason: "INVALID_QUIZ_RESULT" };
+export type TopicQuizValidation =
+  | {
+      ok: true;
+      topicId: TopicId;
+      correctAcknowledgedQuizIds: readonly QuizId[];
+      missingRequiredQuizIds: readonly QuizId[];
+      firstMissingQuizId: QuizId | null;
+      eligible: boolean;
+    }
+  | { ok: false; reason: "UNKNOWN_TOPIC" };
 
 const OUTCOMES: readonly QuizOutcome[] = ["correct", "partial", "incorrect"];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function validateQuizResult(input: unknown): QuizValidationResult {
+  if (!isRecord(input)) return { ok: false, reason: "INVALID_QUIZ_RESULT" };
+  const { outcome, reasons } = input;
+  if (
+    !OUTCOMES.some((candidate) => candidate === outcome) ||
+    !Array.isArray(reasons) ||
+    !reasons.every((reason) => typeof reason === "string")
+  ) {
+    return { ok: false, reason: "INVALID_QUIZ_RESULT" };
+  }
+  return {
+    ok: true,
+    value: { outcome: outcome as QuizOutcome, reasons: [...reasons] },
+  };
+}
+
+export function isAcknowledgedCorrect(
+  record: QuizRecord | null | undefined,
+): boolean {
+  return (
+    record !== null &&
+    record !== undefined &&
+    !record.awaitingAck &&
+    record.firstAcknowledged &&
+    record.lastResult.outcome === "correct"
+  );
+}
+
+export function validateTopicQuizzes(
+  state: PersistedState,
+  topicId: unknown,
+): TopicQuizValidation {
+  const topic = findTopic(topicId);
+  if (topic === null) return { ok: false, reason: "UNKNOWN_TOPIC" };
+  const topicState = state.topicStates[topic.id];
+  const correctAcknowledgedQuizIds: QuizId[] = [];
+  const missingRequiredQuizIds: QuizId[] = [];
+  for (const quizId of requiredQuizIds(topic.id)) {
+    if (isAcknowledgedCorrect(topicState?.results[quizId])) {
+      correctAcknowledgedQuizIds.push(quizId);
+    } else {
+      missingRequiredQuizIds.push(quizId);
+    }
+  }
+  return {
+    ok: true,
+    topicId: topic.id,
+    correctAcknowledgedQuizIds,
+    missingRequiredQuizIds,
+    firstMissingQuizId: missingRequiredQuizIds[0] ?? null,
+    eligible: missingRequiredQuizIds.length === 0,
+  };
+}
+
+export function isTopicQuizEligible(
+  state: PersistedState,
+  topicId: unknown,
+): boolean {
+  const validation = validateTopicQuizzes(state, topicId);
+  return validation.ok && validation.eligible;
+}
 
 export function emptyState(): PersistedState {
   return {
