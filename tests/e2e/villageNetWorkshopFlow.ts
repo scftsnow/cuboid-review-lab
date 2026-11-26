@@ -1,5 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 import {
+  isValidProgressMemberId,
+  progressStorageKey,
+} from "../../src/progress/progressStorageKey";
+import {
   acknowledge,
   buildAndSubmit,
   checkCorrespondence,
@@ -15,12 +19,22 @@ import {
 } from "./netBrowserActions";
 
 type Exhibits = Record<string, unknown>;
+type ClassroomEntry = {
+  className: string;
+  token: string;
+  name: string;
+  avatarId: string;
+};
 type Flow = {
   layouts: readonly (readonly Placement[])[];
   vertexMinimum: number;
   move: readonly [number, number];
   placement: Placement;
 };
+
+const CLASSROOM_STUDENT_ENTRY_KEY = "boxcraft.classroom.student.v1";
+const NET_MEMBER_ID_INVALID = "NET_MEMBER_ID_INVALID";
+const NET_MEMBER_SESSION_UNAVAILABLE = "NET_MEMBER_SESSION_UNAVAILABLE";
 
 const CUBE_A: readonly Placement[] = [
   [1, 1, 1],
@@ -70,9 +84,60 @@ const FLOWS: Record<Topic, Flow> = {
   },
 };
 
-async function readExhibits(page: Page): Promise<Exhibits> {
+function requireMemberId(value: unknown): string {
+  if (!isValidProgressMemberId(value)) throw new Error(NET_MEMBER_ID_INVALID);
+  return value;
+}
+
+async function readClassroomEntry(page: Page): Promise<ClassroomEntry | null> {
+  return page.evaluate((key) => {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return null;
+    try {
+      const value: unknown = JSON.parse(raw);
+      if (!value || typeof value !== "object") return null;
+      const entry = value as Partial<ClassroomEntry>;
+      if (
+        typeof entry.className !== "string" ||
+        typeof entry.token !== "string" ||
+        typeof entry.name !== "string" ||
+        typeof entry.avatarId !== "string"
+      )
+        return null;
+      return {
+        className: entry.className,
+        token: entry.token,
+        name: entry.name,
+        avatarId: entry.avatarId,
+      };
+    } catch {
+      return null;
+    }
+  }, CLASSROOM_STUDENT_ENTRY_KEY);
+}
+
+export async function activeMemberId(page: Page): Promise<string> {
+  const entry = await readClassroomEntry(page);
+  if (!entry) throw new Error(NET_MEMBER_SESSION_UNAVAILABLE);
+  const response = await page.request.post("/api/classroom/join", {
+    data: entry,
+  });
+  if (!response.ok()) throw new Error(NET_MEMBER_SESSION_UNAVAILABLE);
+  const session = (await response.json()) as { id?: unknown; token?: unknown };
+  const id = session.id;
+  if (session.token !== entry.token || !isValidProgressMemberId(id))
+    throw new Error(NET_MEMBER_SESSION_UNAVAILABLE);
+  return id;
+}
+
+export async function readExhibits(
+  page: Page,
+  memberId?: string,
+): Promise<Exhibits> {
+  const member = requireMemberId(memberId ?? (await activeMemberId(page)));
   const raw = await page.evaluate(
-    () => localStorage.getItem("cuboid-review-lab.progress.v1") ?? "",
+    (key) => localStorage.getItem(key) ?? "",
+    progressStorageKey(member),
   );
   if (!raw) return {};
   return (JSON.parse(raw) as { exhibits?: Exhibits }).exhibits ?? {};
@@ -81,13 +146,17 @@ async function readExhibits(page: Page): Promise<Exhibits> {
 export async function verifyNetWorkshopFlow(
   page: Page,
   topic: Topic,
+  memberId?: string,
 ): Promise<void> {
   const flow = FLOWS[topic];
   const prefix = topic.toLowerCase();
   const activity = page.locator(
     `section[aria-label="주제 학습"][data-topic="${topic}"]`,
   );
-  const exhibits = await readExhibits(page);
+  const accepted = await activeMemberId(page);
+  if (memberId !== undefined && memberId !== accepted)
+    throw new Error(NET_MEMBER_ID_INVALID);
+  const exhibits = await readExhibits(page, accepted);
 
   if (topic === "NET-C") {
     await setFold(page, false);
@@ -114,12 +183,12 @@ export async function verifyNetWorkshopFlow(
   await setFold(page, true);
   await submit(page, true);
   await acknowledge(page);
-  expect(await readExhibits(page)).toEqual(exhibits);
+  expect(await readExhibits(page, accepted)).toEqual(exhibits);
 
   await gotoStep(page, `${prefix}-build`);
   await buildAndSubmit(page, flow.layouts);
   await expect(activity.getByTestId("topic-complete")).toBeVisible();
-  const saved = await readExhibits(page);
+  const saved = await readExhibits(page, accepted);
   const other = topic === "NET-C" ? "NET-R" : "NET-C";
   expect(saved[topic]).toBeTruthy();
   expect(saved[other]).toEqual(exhibits[other]);
