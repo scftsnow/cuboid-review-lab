@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { progressStorageKey } from "../../src/progress/progressStorageKey";
-import { selectProgressMember } from "../../src/progress/store";
-import { readWorkshopParts } from "../../src/progress/workshopParts";
+import { findRewardRuleByTopic } from "../../src/progress/workshopRewardRules";
 import {
   activeMemberId,
   verifyNetWorkshopFlow,
@@ -44,12 +43,18 @@ function quizIds(topic: WorkshopTopic): string[] {
   const prefix = topic.toLowerCase();
   return [prefix + "-partial-check", prefix + "-full-check"];
 }
-async function expectRewards(page: Page, memberId: string, count: number) {
-  selectProgressMember(memberId);
-  const parts = await readWorkshopParts();
-  const ids = parts.map((part) => part.id);
-  expect(ids, "reward count").toHaveLength(count);
-  expect(new Set(ids).size, "duplicate workshop reward").toBe(count);
+const MEMBER_REWARD_KEY = "boxcraft.workshop.rewards.v1.member.";
+const rewardIds = (topic: WorkshopTopic) =>
+  findRewardRuleByTopic(topic)?.parts.map((part) => part.id) ?? [];
+async function expectRewards(page: Page, id: string, want: readonly string[]) {
+  const ids = await page.evaluate((k) => {
+    const v: unknown = JSON.parse(localStorage.getItem(k) ?? "[]")?.rewardIds;
+    return Array.isArray(v)
+      ? v.filter((reward): reward is string => typeof reward === "string")
+      : [];
+  }, MEMBER_REWARD_KEY + id);
+  expect(ids, "reward count").toHaveLength(want.length);
+  expect([...new Set(ids)].sort(), "reward IDs").toEqual([...want].sort());
 }
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -70,7 +75,6 @@ async function expectResumed(
   student: Student,
   topic: WorkshopTopic,
   memberId: string,
-  rewardCount: number,
 ): Promise<void> {
   await page.reload({ waitUntil: "domcontentloaded" });
   await button(page, "시작하기").tap();
@@ -99,22 +103,21 @@ async function expectResumed(
   );
   expect(saved.includes(topic), "topic").toBe(true);
   for (const q of quizIds(topic)) expect(saved.includes(q), q).toBe(true);
-  await expectRewards(page, memberId, rewardCount);
+  await expectRewards(page, memberId, rewardIds(topic));
 }
 async function scenario(page: Page, topic: WorkshopTopic, run: Run) {
   const student = await createVillageTouchStudent(page);
   const memberId = await activeMemberId(page);
-  await expectRewards(page, memberId, 0);
+  await expectRewards(page, memberId, []);
   await openWorkshop(student, topic);
   await expect(region(page, topic)).toBeVisible();
   await run(page, memberId);
-  const rewardCount = topic === "NET-C" || topic === "NET-R" ? 2 : 1;
-  await expectRewards(page, memberId, rewardCount);
+  await expectRewards(page, memberId, rewardIds(topic));
   await student.returnToDoor(topic);
   await student.reopenWorkshop(topic);
   const step = DOORS[topic].step;
   await expect(region(page, topic)).toHaveAttribute("data-step", step);
-  await expectResumed(page, student, topic, memberId, rewardCount);
+  await expectResumed(page, student, topic, memberId);
 }
 const sketch = (page: Page) => region(page, "SKETCH");
 const edgeKey = (a: string, b: string) => [a, b].sort().join("|");
@@ -163,7 +166,7 @@ async function sketchFlow(page: Page, memberId: string): Promise<void> {
   await next();
   await submit();
   await expect(sketchStatus(page)).toContainText("SKETCH_MISSING_EDGE");
-  await expectRewards(page, memberId, 0);
+  await expectRewards(page, memberId, []);
   await feedback("다시 하기").tap();
   await sketchStyle(page, "solid");
   await sketchDraw(page, "p4-p1");
@@ -201,7 +204,7 @@ async function answerFaces(
   if (wrongFirst) {
     await activity.getByTestId("faces-submit").tap();
     await expect(status).toContainText("다시 생각해 보세요");
-    await expectRewards(page, memberId, 0);
+    await expectRewards(page, memberId, []);
     await status.getByRole("button", { name: "다시 하기" }).tap();
     await baseButton.tap();
   }
