@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { getNotice, selectProgressMember } from "../progress/store";
+import { isValidProgressMemberId } from "../progress/progressStorageKey";
 import { VillageScreen } from "../village/VillageScreen";
 import { AvatarPicker } from "./AvatarPicker";
 import { AvatarPreview } from "./AvatarPreview";
@@ -18,6 +20,20 @@ import "./classroom.css";
 
 type Step = "closed" | "classroom" | "avatar";
 
+export function selectProgressMemberBeforeRender(
+  session: ClassroomSession | undefined,
+  role: ClassroomRole,
+): void {
+  if (role !== "student") {
+    selectProgressMember(null);
+    return;
+  }
+  if (!session || !isValidProgressMemberId(session.id)) {
+    throw new Error("학급 세션을 확인하지 못했어요.");
+  }
+  selectProgressMember(session.id);
+}
+
 export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   const teacher = role === "teacher";
   const [saved] = useState(() => loadClassroomEntry(role));
@@ -27,6 +43,7 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   const [avatarId, setAvatarId] = useState<AvatarId>(saved?.avatarId ?? "hero");
   const [session, setSession] = useState<ClassroomSession>();
   const [saveFailed, setSaveFailed] = useState(false);
+  const [progressNotice, setProgressNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -77,7 +94,9 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
         { name: nameInput, avatarId },
         saved?.token,
       );
+      selectProgressMemberBeforeRender(next, role);
       setSaveFailed(!saveClassroomEntry(next));
+      setProgressNotice(getNotice());
       setSession(next);
       setStep("closed");
     } catch (failure) {
@@ -131,6 +150,11 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
       {saveFailed ? (
         <p className="classroom-storage-notice" role="status">
           입장 정보를 브라우저에 저장하지 못했어요.
+        </p>
+      ) : null}
+      {progressNotice ? (
+        <p className="classroom-storage-notice" role="status">
+          {progressNotice}
         </p>
       ) : null}
       {step !== "closed" ? (
