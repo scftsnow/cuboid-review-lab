@@ -71,6 +71,7 @@ export function openClassroomStore(path: string) {
   }
 
   return {
+    connection: db,
     transact,
     progress,
     close: () => db.close(),
