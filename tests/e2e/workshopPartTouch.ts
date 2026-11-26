@@ -32,10 +32,11 @@ const pageHeading = (page: Page, name: string) =>
 export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
   await expect(pageHeading(page, "구성 요소 알아보기")).toBeVisible();
   const canvas = page.locator("canvas").first();
-  await expect(canvas).toBeVisible();
   const box = (await canvas.boundingBox())!;
   const progress = page.getByRole("group", { name: "구성 요소 진행" });
   const status = page.getByRole("status");
+  const armStatus = (text: string, exact: boolean) =>
+    expect(status.getByText(text, { exact })).toBeVisible();
   await expect(progress).toBeVisible();
   await expect(progress.getByRole("button")).toHaveCount(0);
   const counts: Counts = { face: 0, edge: 0, vertex: 0 };
@@ -44,47 +45,46 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
   const touch: Touch = { page, box, rotation, cdp };
   await expectCounts(progress, counts);
   await expectActive(progress, "face", 0);
-  const blank = { x: box.x + 6, y: box.y + 6 };
-  await page.touchscreen.tap(blank.x, blank.y);
+  await page.touchscreen.tap(box.x + 6, box.y + 6);
   await expectCounts(progress, counts);
   for (const [groupIndex, kind] of workshopPartKinds.entries()) {
     const ids = workshopParts[kind];
-    let lastStart: Point | undefined;
-    let activeColor: Pixel | undefined;
+    const nextKind = workshopPartKinds[groupIndex + 1];
+    let lastHighlight: { point: Point; color: Pixel } | undefined;
     for (const [index, id] of ids.entries()) {
+      const last = index === ids.length - 1;
       await expectActive(progress, kind, index);
       const point = await findTouchPoint(touch, kind, id);
       const before = await screenshotPixel(page, box, point);
-      if (index === ids.length - 1) lastStart = point;
-      await page.touchscreen.tap(point.x, point.y);
       counts[kind] = index + 1;
-      await expectCounts(progress, counts);
-      await expectActive(progress, kind, counts[kind]);
-      if (index === 0 || index === ids.length - 1) {
+      const shown = expectCounts(progress, counts);
+      const active = last ? undefined : expectActive(progress, kind, index + 1);
+      const feedback = last
+        ? armStatus(nextKind ? foundText(kind) : COMPLETE_TEXT, !nextKind)
+        : undefined;
+      const pixel = feedback?.then(() => screenshotPixel(page, box, point));
+      await page.touchscreen.tap(point.x, point.y);
+      await Promise.all([shown, last ? pixel : active]);
+      if (feedback) {
+        const after = (await pixel)!;
+        expect(samePixel(before, after)).toBe(false);
+        lastHighlight = { point, color: after };
+      } else if (index === 0) {
         const after = await screenshotPixel(page, box, point);
         expect(samePixel(before, after)).toBe(false);
-        if (index === ids.length - 1) activeColor = after;
-        if (index === 0) await page.touchscreen.tap(point.x, point.y);
-        if (index === 0) await expectCounts(progress, counts);
+        await page.touchscreen.tap(point.x, point.y);
+        await expectCounts(progress, counts);
       }
     }
-    const nextKind = workshopPartKinds[groupIndex + 1];
     if (!nextKind) {
-      await expect(
-        status.getByText(COMPLETE_TEXT, { exact: true }),
-      ).toBeVisible();
-      await expectCounts(progress, counts);
       await expect(pageHeading(page, "구성 요소 찾아 세기")).toBeVisible();
       await expect(progress).toHaveCount(0);
       return;
     }
-    await expect(status.getByText(foundText(kind))).toBeVisible();
     await expectActive(progress, nextKind, 0);
-    await expectCounts(progress, counts);
-    if (!lastStart || !activeColor)
-      throw new Error("WORKSHOP_PART_LAST_POINT_MISSING:" + kind);
-    const restored = await screenshotPixel(page, box, lastStart);
-    expect(samePixel(activeColor, restored)).toBe(false);
+    if (!lastHighlight) throw new Error("WORKSHOP_PART_LAST_POINT_MISSING");
+    const restored = await screenshotPixel(page, box, lastHighlight.point);
+    expect(samePixel(lastHighlight.color, restored)).toBe(false);
   }
 }
 const countText = (kind: WorkshopPartKind, count: number) =>
