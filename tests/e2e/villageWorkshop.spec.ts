@@ -48,16 +48,27 @@ async function walkTo(page: Page, cdp: CDPSession, action: string) {
 }
 
 async function openStudentWorkshop(page: Page) {
-  const className = `공방 시험 ${Date.now()}`;
+  const className = `공${Date.now().toString(36).slice(-7)}`;
   const classroom = await page.request.post("/api/classroom/create", {
     data: { className, name: "모래", avatarId: "robot" },
   });
   await expect(classroom).toBeOK();
   await page.goto("/student/");
   await button(page, "시작하기").tap({ timeout: 35_000 });
-  await page.getByLabel("학급 이름", { exact: true }).fill(className);
+  const classroomInput = page.getByLabel("학급 이름", { exact: true });
+  await classroomInput.fill("가나다라마바사아자");
   await button(page, "다음").tap();
-  await page.getByLabel("이름", { exact: true }).fill("별빛");
+  await expect(page.getByRole("alert")).toContainText("8자까지");
+  await classroomInput.fill(className);
+  await button(page, "다음").tap();
+  const nameInput = page.getByLabel("이름", { exact: true });
+  await nameInput.fill("가나다라마바사아자");
+  await button(page, "선택").tap();
+  await expect(page.getByRole("alert")).toContainText("8자까지");
+  await nameInput.fill("모래");
+  await button(page, "선택").tap();
+  await expect(page.getByRole("alert")).toContainText("같은 이름");
+  await nameInput.fill("별빛");
   await button(page, "선택").tap();
   const cdp = await page.context().newCDPSession(page);
   await walkTo(page, cdp, "들어가기");
