@@ -5,11 +5,17 @@ import {
   saveClassifiedCount,
 } from "../progress/workshopPractice";
 import { useWorkshopSolid, type WorkshopModel } from "./useWorkshopSolid";
-import { workshopFigures } from "./workshopSolids";
+import { workshopFigures, type WorkshopFigureId } from "./workshopSolids";
 
 const answers: readonly SolidLabel[] = ["직육면체", "정육면체", "그 외"];
 const cubeAnswers: readonly SolidLabel[] = ["직육면체", "정육면체"];
 const total = workshopFigures.length;
+const correctExplanations: Record<WorkshopFigureId, string> = {
+  "solid-cuboid": "직사각형 여섯 면이에요.",
+  "solid-cube": "모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.",
+  "workshop-hexahedron": "직사각형 여섯 면이 아니에요.",
+  "solid-triangular-prism": "삼각형 면이 있는 기둥이에요.",
+};
 
 export function WorkshopClassification({
   model,
@@ -46,7 +52,7 @@ export function WorkshopClassification({
       }
       setSolved(solved + 1);
       setOutcome(null);
-    }, 750);
+    }, 2300);
     return () => window.clearTimeout(timer);
   }, [onComplete, outcome, solved]);
 
@@ -97,13 +103,23 @@ export function WorkshopClassification({
       </div>
       <div role="status" aria-live="polite">
         {outcome || needsAnotherName ? (
-          <p className="workshop-feedback" data-outcome={outcome}>
-            {outcome === "correct"
-              ? "✓ 정답입니다!"
-              : outcome === "incorrect"
-                ? "도형을 다시 살펴보고 골라 보세요."
-                : "알맞은 이름을 하나 더 골라요."}
-          </p>
+          <div className="workshop-feedback" data-outcome={outcome}>
+            <p className="feedback-title">
+              {outcome === "correct"
+                ? "✓ 정답입니다!"
+                : outcome === "incorrect"
+                  ? "도형을 다시 살펴보고 골라 보세요."
+                  : "알맞은 이름을 하나 더 골라요."}
+            </p>
+            {outcome === "correct" ? (
+              <p
+                className="feedback-explanation"
+                style={{ textAlign: "center" }}
+              >
+                {correctExplanations[figure.id]}
+              </p>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>
