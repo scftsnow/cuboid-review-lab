@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   createVillageTouchStudent,
+  finishStudentWelcome,
   type VillageTouchStudent,
   type WorkshopTopic,
 } from "./villageTouchStudent";
@@ -24,7 +25,6 @@ type Student = VillageTouchStudent;
 function door(order: number, title: string, step: string) {
   return { label: order + "번 · " + title, title, step };
 }
-
 const DOORS = {
   SOLID: door(1, "직육면체와 정육면체", "solid-intro"),
   SKETCH: door(2, "겨냥도", "sketch-full"),
@@ -32,7 +32,6 @@ const DOORS = {
   "NET-C": door(4, "정육면체 전개도", "net-c-build"),
   "NET-R": door(5, "직육면체 전개도", "net-r-build"),
 } as const;
-
 function quizIds(topic: WorkshopTopic): string[] {
   if (topic === "FACES") return ["faces-base-check", "faces-relation-check"];
   const prefix = topic.toLowerCase();
@@ -79,6 +78,7 @@ async function expectResumed(
     { timeout: 35_000 },
   );
   await button(page, "선택").tap();
+  await finishStudentWelcome(page);
   await page
     .getByRole("group", { name: "이동 조이스틱" })
     .waitFor({ timeout: 35_000 });
