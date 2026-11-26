@@ -1,5 +1,5 @@
 const classificationKey = "boxcraft.workshop.classified.v1";
-const partsKey = "boxcraft.workshop.found-parts.v1";
+const partsKey = "boxcraft.workshop.found-parts.v2";
 
 function read(key: string): unknown {
   try {
