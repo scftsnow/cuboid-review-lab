@@ -66,16 +66,11 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
     }
     const nextKind = workshopPartKinds[groupIndex + 1];
     if (!nextKind || !lastStart || !lastBefore) continue;
+    await expect(
+      page.getByRole("status").getByText(foundText(kind)),
+    ).toBeVisible();
     await expectActive(progress, nextKind, 0);
     await expectCounts(progress, counts);
-    await expect(
-      progress.getByText(
-        workshopPartLabels[kind] +
-          " " +
-          workshopParts[kind].length +
-          "개를 모두 찾았어요!",
-      ),
-    ).toBeVisible();
     const restored = await screenshotPixel(page, box, lastStart);
     expect(samePixel(lastBefore, restored)).toBe(true);
   }
@@ -84,13 +79,19 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
   ).toBeVisible();
   await expectCounts(progress, counts);
 }
-
 function countText(kind: WorkshopPartKind, count: number) {
   return (
     workshopPartLabels[kind] + " " + count + "/" + workshopParts[kind].length
   );
 }
-
+function foundText(kind: WorkshopPartKind) {
+  return (
+    workshopPartLabels[kind] +
+    " " +
+    workshopParts[kind].length +
+    "개를 모두 찾았어요!"
+  );
+}
 async function expectCounts(progress: Progress, counts: Counts) {
   for (const kind of workshopPartKinds) {
     await expect(
@@ -98,7 +99,6 @@ async function expectCounts(progress: Progress, counts: Counts) {
     ).toBeVisible();
   }
 }
-
 async function expectActive(
   progress: Progress,
   kind: WorkshopPartKind,
