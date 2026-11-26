@@ -23,5 +23,11 @@ export type PlayerPose = {
 
 export type ClassroomPeer = Profile & PlayerPose & { id: string };
 
-export const CLASS_NAME_LIMIT = 36;
-export const PLAYER_NAME_LIMIT = 16;
+export const CLASSROOM_NAME_LIMIT = 8;
+export const CLASSROOM_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
+
+const segments = new Intl.Segmenter("ko");
+
+export function classroomNameLength(name: string) {
+  return [...segments.segment(name.trim())].length;
+}
