@@ -16,6 +16,8 @@ import {
   type ClassroomRole,
   type ClassroomSession,
 } from "./classroomContract";
+import { StudentProgressPublisher } from "./StudentProgressPublisher";
+import { TeacherProgress } from "./TeacherProgress";
 import "./classroom.css";
 
 type Step = "closed" | "classroom" | "avatar";
@@ -147,6 +149,12 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
         session={session}
         onRequestStart={() => setStep("classroom")}
       />
+      {session?.role === "teacher" ? (
+        <TeacherProgress session={session} />
+      ) : null}
+      {session?.role === "student" ? (
+        <StudentProgressPublisher session={session} />
+      ) : null}
       {saveFailed ? (
         <p className="classroom-storage-notice" role="status">
           입장 정보를 브라우저에 저장하지 못했어요.
