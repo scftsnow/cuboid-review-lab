@@ -33,7 +33,13 @@ const houses: House[] = [
   firstWorkshop,
 ];
 
-export function workshopDoors() {
+export type WorkshopDoor = {
+  topicId: TopicId;
+  x: number;
+  z: number;
+};
+
+export function workshopDoors(): WorkshopDoor[] {
   return houses.map(({ x, z, depth, topicId }) => ({
     x,
     z: z + depth / 2,
@@ -41,9 +47,19 @@ export function workshopDoors() {
   }));
 }
 
-export function nearWorkshopDoor(x: number, z: number) {
-  const doorZ = firstWorkshop.z + firstWorkshop.depth / 2;
-  return Math.abs(x - firstWorkshop.x) < 2.15 && z > doorZ && z < doorZ + 3.75;
+export function nearWorkshopDoor(x: number, z: number): WorkshopDoor | null {
+  let nearest: WorkshopDoor | null = null;
+  let nearestDistance = Infinity;
+  for (const door of workshopDoors()) {
+    if (Math.abs(x - door.x) >= 2.15 || z <= door.z || z >= door.z + 3.75)
+      continue;
+    const distance = (x - door.x) ** 2 + (z - door.z) ** 2;
+    if (distance < nearestDistance) {
+      nearest = door;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
 }
 
 export function isWalkable(x: number, z: number) {
