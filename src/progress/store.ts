@@ -16,9 +16,13 @@ import {
   type TopicState,
 } from "./progressSnapshot";
 import { loadProgress, saveProgress } from "./storage";
+import {
+  isValidProgressMemberId,
+  progressStorageKey,
+} from "./progressStorageKey";
 
 export type * from "./progressSnapshot";
-
+export type ProgressMemberId = string | null;
 export type TopicSummary = {
   topicId: TopicId;
   id: TopicId;
@@ -41,7 +45,6 @@ export type SubmitInput = {
   netLayout?: NetLayout;
   exhibit?: { kind: NetKind; layout: NetLayout };
 };
-
 const RESTORE_NOTICE = "저장된 진행을 복원할 수 없어 새로 시작합니다.";
 const SAVE_NOTICE =
   "진행을 저장하지 못했습니다. 다음 접속에 복원할 수 없습니다.";
@@ -53,7 +56,6 @@ const isQuizResult = (value: unknown): value is QuizResult =>
   OUTCOMES.includes(value.outcome as QuizOutcome) &&
   Array.isArray(value.reasons) &&
   value.reasons.every((reason) => typeof reason === "string");
-
 function topicForQuizId(quizId: string): TopicId | null {
   return (
     TOPIC_ORDER.find((id) =>
@@ -61,16 +63,15 @@ function topicForQuizId(quizId: string): TopicId | null {
     ) ?? null
   );
 }
-
 let state: PersistedState = emptyState();
 let loaded = false;
 let notice: string | null = null;
-
+let memberId: ProgressMemberId = null;
 function ensureLoaded(): void {
   if (loaded) return;
   loaded = true;
   try {
-    const result = loadProgress();
+    const result = loadProgress(progressStorageKey(memberId));
     if (!result.ok) {
       notice = RESTORE_NOTICE;
     } else if (result.value !== null) {
@@ -80,16 +81,25 @@ function ensureLoaded(): void {
     notice = RESTORE_NOTICE;
   }
 }
-
 function write(next: PersistedState): void {
   state = next;
   try {
-    notice = saveProgress(toStoredState(next)).ok ? null : SAVE_NOTICE;
+    const key = progressStorageKey(memberId);
+    notice = saveProgress(toStoredState(next), key).ok ? null : SAVE_NOTICE;
   } catch {
     notice = SAVE_NOTICE;
   }
 }
 
+export function selectProgressMember(next: ProgressMemberId): void {
+  if (next !== null && !isValidProgressMemberId(next)) return;
+  if (next === memberId) return;
+  memberId = next;
+  state = emptyState();
+  loaded = false;
+  notice = null;
+}
+export const getProgressMemberId = (): ProgressMemberId => memberId;
 function writeTopic(
   topicId: TopicId,
   next: TopicState,
@@ -101,12 +111,10 @@ function writeTopic(
     exhibits,
   });
 }
-
 export function getState(): PersistedState {
   ensureLoaded();
   return state;
 }
-
 export function setStep(topicId: string, stepId: string): void {
   ensureLoaded();
   const topic = findTopic(topicId);
@@ -115,7 +123,6 @@ export function setStep(topicId: string, stepId: string): void {
   if (previous?.stepId === stepId) return;
   writeTopic(topic.id, { stepId, results: previous?.results ?? {} });
 }
-
 export function submit(input: SubmitInput): void {
   ensureLoaded();
   const topic = findTopic(input.topicId ?? topicForQuizId(input.quizId));
@@ -170,7 +177,6 @@ export function submit(input: SubmitInput): void {
     exhibits,
   );
 }
-
 export function acknowledgeFeedback(
   topicIdOrQuizId: string,
   quizId?: QuizId,
@@ -192,7 +198,6 @@ export function acknowledgeFeedback(
     },
   });
 }
-
 export function getTopicSummary(topicId: string): TopicSummary {
   ensureLoaded();
   const topic = findTopic(topicId);
@@ -227,22 +232,18 @@ export function getTopicSummary(topicId: string): TopicSummary {
     awaitingAck: latest?.awaitingAck ?? false,
   };
 }
-
 export function getTopicSummaries(): TopicSummary[] {
   ensureLoaded();
   return TOPIC_ORDER.map((topicId) => getTopicSummary(topicId));
 }
-
 export function getExhibit(kind: NetKind): NetLayout | null {
   ensureLoaded();
   if (kind !== "cube" && kind !== "cuboid") return null;
   return state.exhibits[kind] ?? null;
 }
-
 export function isComplete(topicId: string): boolean {
   return getTopicSummary(topicId).complete;
 }
-
 export function getNotice(): string | null {
   ensureLoaded();
   return notice;
