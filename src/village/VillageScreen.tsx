@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
+import { TOPICS, type TopicId } from "../lesson/topics";
 import { VillageJoystick } from "./VillageJoystick";
 import { WorkshopActivity } from "./WorkshopActivity";
-import { createVillageScene, type VillageWorld } from "./villageScene";
+import { WorkshopTopicActivity } from "./WorkshopTopicActivity";
+import {
+  createVillageScene,
+  type WorkshopApproach,
+  type VillageWorld,
+} from "./villageScene";
 import "./village.css";
 
 type Stage =
@@ -22,7 +28,8 @@ export function VillageScreen({
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<VillageWorld | null>(null);
   const [stage, setStage] = useState<Stage>("loading");
-  const [nearby, setNearby] = useState(false);
+  const [approach, setApproach] = useState<WorkshopApproach>(null);
+  const [activeTopic, setActiveTopic] = useState<TopicId | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -30,7 +37,7 @@ export function VillageScreen({
     if (!surface) return;
     void createVillageScene(surface, {
       onWalk: () => setStage("walk"),
-      onApproach: setNearby,
+      onApproach: setApproach,
       onStudy: () => setStage("study"),
     })
       .then((scene) => {
@@ -80,6 +87,14 @@ export function VillageScreen({
     stage === "travel";
   const reducedMotion = () =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const doorAction = stage === "walk" && approach?.kind === "door";
+  const benchAction = stage === "room" && approach?.kind === "bench";
+  const actionTitle =
+    stage === "walk" && approach?.kind === "door"
+      ? `${TOPICS[approach.topicId].order}번 · ${TOPICS[approach.topicId].titleKo}`
+      : stage === "room" && approach?.kind === "bench"
+        ? "작업대"
+        : null;
   function start() {
     if (stage !== "overview" || !world.current || session) return;
     if (onRequestStart) {
@@ -91,13 +106,19 @@ export function VillageScreen({
   }
 
   function openNearby() {
-    if (stage === "walk" && world.current?.enterRoom()) {
-      setNearby(false);
+    const current = world.current;
+    if (!current) return;
+    if (doorAction && approach?.kind === "door") {
+      const entered = current.enterRoom();
+      if (!entered) return;
+      setApproach(null);
+      setActiveTopic(entered);
       setStage("room");
+      return;
     }
-    if (stage === "room") {
+    if (benchAction) {
       setStage("bench-travel");
-      if (!world.current?.openBench(reducedMotion())) setStage("room");
+      if (!current.openBench(reducedMotion())) setStage("room");
     }
   }
 
@@ -106,31 +127,56 @@ export function VillageScreen({
     setStage("room");
   }
 
+  function leaveRoom() {
+    const current = world.current;
+    if (!current) return;
+    if (stage === "study") current.closeBench();
+    if (!current.leaveRoom()) return;
+    setApproach(null);
+    setActiveTopic(null);
+    setStage("walk");
+  }
+
   return (
     <main className="village" data-stage={stage}>
       <canvas ref={canvas} className="village-canvas" aria-hidden="true" />
       {walking ? (
         <>
           <VillageJoystick onChange={(x, z) => world.current?.move(x, z)} />
-          {!nearby ? (
+          {!doorAction && !benchAction ? (
             <p className="village-entry-hint">
               {stage === "walk"
-                ? "가운데 길 끝의 1번 공방 문 앞으로 가세요."
+                ? "가운데 길 끝의 공방 문 앞으로 가세요."
                 : "안쪽 작업대 앞으로 가세요."}
             </p>
           ) : null}
-          {nearby ? (
+          {actionTitle ? (
             <div className="village-action">
-              {stage === "walk" ? <span>1번 · 직육면체와 정육면체</span> : null}
+              <span>{actionTitle}</span>
               <button type="button" onClick={openNearby}>
-                {stage === "walk" ? "들어가기" : "작업대 열기"}
+                {doorAction ? "들어가기" : "작업대 열기"}
+              </button>
+            </div>
+          ) : null}
+          {stage === "room" ? (
+            <div className="village-action">
+              <button type="button" onClick={leaveRoom}>
+                방 나가기
               </button>
             </div>
           ) : null}
         </>
       ) : null}
       {stage === "study" && world.current ? (
-        <WorkshopActivity model={world.current.model} onClose={closeBench} />
+        activeTopic === "SOLID" ? (
+          <WorkshopActivity model={world.current.model} onClose={closeBench} />
+        ) : activeTopic ? (
+          <WorkshopTopicActivity
+            topicId={activeTopic}
+            onClose={closeBench}
+            onReturnToVillage={leaveRoom}
+          />
+        ) : null
       ) : null}
       {title ? (
         <div className="village-hero">
