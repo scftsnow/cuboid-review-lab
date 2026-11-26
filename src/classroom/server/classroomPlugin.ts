@@ -71,7 +71,11 @@ function classroomMiddleware(
       limit: maxBody,
     },
     [CLASSROOM_WORK_ROUTES.register]: {
-      run: directory.registerClassroomWork,
+      run: (form) => {
+        const { workId, title, authorName } =
+          directory.registerClassroomWork(form);
+        return { workId, title, authorName };
+      },
       limit: CLASSROOM_WORK_BODY_LIMIT,
     },
     [CLASSROOM_WORK_ROUTES.detail]: {
