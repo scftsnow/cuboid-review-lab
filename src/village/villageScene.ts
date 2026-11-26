@@ -1,5 +1,6 @@
 import { Color, Fog, Scene, SRGBColorSpace, WebGLRenderer } from "three";
 import type { ClassroomSession } from "../classroom/classroomContract";
+import type { TopicId } from "../lesson/topics";
 import { createClassroomPeers } from "./classroomPeers";
 import { addVillageSigns } from "./villageSigns";
 import { createBlocks } from "./villageBlocks";
@@ -21,15 +22,16 @@ import {
   nearBench,
   workshopSpawn,
 } from "./workshopRoom";
-
+import { createWorkshopVisit } from "./workshopVisit";
 type VillagePhase =
   "overview" | "travel" | "walk" | "room" | "bench-travel" | "study";
+export type WorkshopApproach =
+  { kind: "door"; topicId: TopicId } | { kind: "bench" } | null;
 type Callbacks = {
   onWalk: () => void;
-  onApproach: (inRange: boolean) => void;
+  onApproach: (approach: WorkshopApproach) => void;
   onStudy: () => void;
 };
-
 export async function createVillageScene(
   canvas: HTMLCanvasElement,
   callbacks: Callbacks,
@@ -44,7 +46,6 @@ export async function createVillageScene(
   });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-
   try {
     const [blocks, avatar, room] = await Promise.all([
       createBlocks(village),
@@ -59,14 +60,13 @@ export async function createVillageScene(
     village.add(avatar.root);
     addLighting(village);
     addLighting(room.scene);
-
     const view = createVillageCamera();
     const model = createWorkshopModel(room.scene, canvas, view.camera);
     const position = avatar.root.position;
     let spawnX = 0;
     let disposed = false;
     let classmates: ReturnType<typeof createClassroomPeers> | undefined;
-
+    const visit = createWorkshopVisit();
     async function join(session: ClassroomSession) {
       await avatar.select(session.profile.avatarId);
       if (disposed) return;
@@ -78,7 +78,7 @@ export async function createVillageScene(
     }
     let location = village;
     let phase: VillagePhase = "overview";
-    let nearby = false;
+    let proximity: WorkshopApproach = null;
     let elapsed = 0;
     let lastTime = 0;
     let frame = 0;
@@ -92,7 +92,6 @@ export async function createVillageScene(
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     resize();
-
     function tick(time: number) {
       const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.085) : 0;
       lastTime = time;
@@ -111,19 +110,11 @@ export async function createVillageScene(
       }
       if (phase === "study")
         view.update(position, avatar.root.rotation.y, "study", 1);
-      classmates?.tick(
-        dt,
-        location === room.scene
-          ? "workshop"
-          : phase === "walk"
-            ? "village"
-            : null,
-      );
+      classmates?.tick(dt, peerArea());
       avatar.animate(moving, dt);
       renderer.render(location, view.camera);
       frame = requestAnimationFrame(tick);
     }
-
     function animateCamera(dt: number) {
       elapsed += dt;
       const toEntrance = phase === "travel";
@@ -140,37 +131,47 @@ export async function createVillageScene(
         );
       }
     }
-
     function checkProximity() {
-      const inRange =
-        phase === "walk"
-          ? nearWorkshopDoor(position.x, position.z)
-          : nearBench(position.x, position.z);
-      if (nearby === inRange) return;
-      nearby = inRange;
-      callbacks.onApproach(nearby);
+      const door =
+        phase === "walk" ? nearWorkshopDoor(position.x, position.z) : null;
+      const next: WorkshopApproach = door
+        ? { kind: "door", topicId: door.topicId }
+        : phase === "room" && nearBench(position.x, position.z)
+          ? { kind: "bench" }
+          : null;
+      const key = (a: WorkshopApproach) =>
+        a?.kind === "door" ? `door:${a.topicId}` : (a?.kind ?? "none");
+      if (key(proximity) === key(next)) return;
+      proximity = next;
+      callbacks.onApproach(next);
     }
-
+    function peerArea() {
+      if (location === room.scene) {
+        return visit.getTopic() === "SOLID" ? "workshop" : null;
+      }
+      return phase === "walk" ? "village" : null;
+    }
     function enableWalking() {
       phase = "walk";
       view.update(position, avatar.root.rotation.y, "outdoors", 1);
       callbacks.onWalk();
     }
-
     function beginTransition(next: "travel" | "bench-travel") {
       elapsed = 0;
       phase = next;
       view.begin();
     }
-
     function start(reducedMotion: boolean) {
       if (phase !== "overview") return;
       if (reducedMotion) enableWalking();
       else beginTransition("travel");
     }
-
-    function enterRoom() {
-      if (phase !== "walk" || !nearby) return false;
+    function enterRoom(): TopicId | null {
+      if (phase !== "walk") return null;
+      const door = nearWorkshopDoor(position.x, position.z);
+      if (!door) return null;
+      visit.enter(door);
+      room.setTopic(door.topicId);
       room.scene.add(avatar.root);
       location = room.scene;
       position.copy(workshopSpawn);
@@ -178,39 +179,51 @@ export async function createVillageScene(
       avatar.root.rotation.y = Math.PI;
       motion.input(0, 0);
       phase = "room";
-      nearby = false;
+      proximity = null;
       view.update(position, avatar.root.rotation.y, "room", 1);
+      return door.topicId;
+    }
+    function leaveRoom(): boolean {
+      if (phase !== "room") return false;
+      const door = visit.leave();
+      if (!door) return false;
+      village.add(avatar.root);
+      location = village;
+      position.set(door.x, 0, door.z + 1.8);
+      avatar.root.rotation.y = Math.PI;
+      motion.input(0, 0);
+      phase = "walk";
+      proximity = null;
+      view.update(position, avatar.root.rotation.y, "outdoors", 1);
+      checkProximity();
       return true;
     }
-
     function enableStudy() {
       phase = "study";
       avatar.root.visible = false;
       view.update(position, avatar.root.rotation.y, "study", 1);
       callbacks.onStudy();
     }
-
     function openBench(reducedMotion: boolean) {
-      if (phase !== "room" || !nearby) return false;
+      if (phase !== "room" || !nearBench(position.x, position.z)) return false;
       motion.input(0, 0);
       if (reducedMotion) enableStudy();
       else beginTransition("bench-travel");
       return true;
     }
-
     function closeBench() {
       model.clear();
       phase = "room";
       avatar.root.visible = true;
       view.update(position, avatar.root.rotation.y, "room", 1);
     }
-
     frame = requestAnimationFrame(tick);
     return {
       start,
       join,
       move: motion.input,
       enterRoom,
+      leaveRoom,
       openBench,
       closeBench,
       model,
@@ -232,5 +245,4 @@ export async function createVillageScene(
     throw error;
   }
 }
-
 export type VillageWorld = Awaited<ReturnType<typeof createVillageScene>>;
