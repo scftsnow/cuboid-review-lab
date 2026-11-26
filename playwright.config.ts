@@ -1,7 +1,11 @@
+import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 const previewUrl = "http://127.0.0.1:4173";
 const isCi = Boolean(process.env.CI);
+const classroomDbPath = join(tmpdir(), `boxcraft-e2e-${randomUUID()}.sqlite`);
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -36,8 +40,9 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
+    env: { BOXCRAFT_CLASSROOM_DB_PATH: classroomDbPath },
     url: previewUrl,
-    reuseExistingServer: !isCi,
+    reuseExistingServer: false,
     timeout: 120_000,
     stdout: "pipe",
     stderr: "pipe",
