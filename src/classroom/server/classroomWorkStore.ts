@@ -11,7 +11,6 @@ import {
   type ClassroomWorkListResponse,
   type ClassroomWorkRegistration,
 } from "../classroomWorkContract";
-import { ClassroomError } from "./classroomDirectory";
 
 type Form = Record<string, unknown>;
 type Member = {
@@ -28,12 +27,15 @@ type StoreSource = {
   close?: () => void;
 };
 
-class WorkError extends ClassroomError {
+export class ClassroomWorkStoreError extends Error {
   readonly code: ClassroomWorkErrorCode;
+  readonly status: number;
 
   constructor(code: ClassroomWorkErrorCode, message: string, status?: number) {
-    super(status ?? classroomWorkErrorStatus(code), message);
+    super(message);
+    this.name = "ClassroomWorkStoreError";
     this.code = code;
+    this.status = status ?? classroomWorkErrorStatus(code);
   }
 }
 
@@ -50,7 +52,7 @@ function databaseOf(source: DatabaseSync | StoreSource): DatabaseSync {
     return source as DatabaseSync;
   }
   if (source.db === undefined)
-    throw new WorkError(
+    throw new ClassroomWorkStoreError(
       "WORK_STORAGE_FAILED",
       "학급 작품 저장소에 연결할 수 없어요.",
     );
@@ -105,12 +107,18 @@ export function createClassroomWorkStore(
   function activeMember(form: Form): Member {
     const token = form.token;
     if (typeof token !== "string" || token.length === 0)
-      throw new WorkError("CLASSROOM_FORBIDDEN", "학급에 다시 접속해 주세요.");
+      throw new ClassroomWorkStoreError(
+        "CLASSROOM_FORBIDDEN",
+        "학급에 다시 접속해 주세요.",
+      );
     const time = now();
     expire.run(time);
     const member = findToken.get(tokenHash(token), time) as Member | undefined;
     if (member === undefined)
-      throw new WorkError("CLASSROOM_FORBIDDEN", "학급에 다시 접속해 주세요.");
+      throw new ClassroomWorkStoreError(
+        "CLASSROOM_FORBIDDEN",
+        "학급에 다시 접속해 주세요.",
+      );
     return member;
   }
 
@@ -119,14 +127,14 @@ export function createClassroomWorkStore(
     try {
       parsed = JSON.parse(row.snapshot);
     } catch {
-      throw new WorkError(
+      throw new ClassroomWorkStoreError(
         "WORK_STORAGE_FAILED",
         "저장된 작품을 읽을 수 없어요.",
       );
     }
     const detail = parseClassroomWorkDetailResponse(parsed);
     if (detail === null || detail.workId !== row.work_id)
-      throw new WorkError(
+      throw new ClassroomWorkStoreError(
         "WORK_STORAGE_FAILED",
         "저장된 작품을 읽을 수 없어요.",
       );
@@ -137,12 +145,18 @@ export function createClassroomWorkStore(
     const body = { ...form };
     delete body.token;
     if (Buffer.byteLength(JSON.stringify(body)) > CLASSROOM_WORK_BODY_LIMIT)
-      throw new WorkError("PAYLOAD_TOO_LARGE", "작품 내용이 너무 커요.");
+      throw new ClassroomWorkStoreError(
+        "PAYLOAD_TOO_LARGE",
+        "작품 내용이 너무 커요.",
+      );
     if (normalizeClassroomWorkTitle(form.title) === null)
-      throw new WorkError("INVALID_TITLE", "작품 이름을 확인해 주세요.");
+      throw new ClassroomWorkStoreError(
+        "INVALID_TITLE",
+        "작품 이름을 확인해 주세요.",
+      );
     const registration = parseRegisterClassroomWorkRequest(body);
     if (registration === null)
-      throw new WorkError(
+      throw new ClassroomWorkStoreError(
         "INVALID_PARTS",
         "작품에 사용한 파츠와 배치를 확인해 주세요.",
       );
@@ -152,7 +166,7 @@ export function createClassroomWorkStore(
   function registerClassroomWork(form: Form): ClassroomWorkDetail {
     const member = activeMember(form);
     if (member.role !== "student")
-      throw new WorkError(
+      throw new ClassroomWorkStoreError(
         "CLASSROOM_FORBIDDEN",
         "학생만 작품을 등록할 수 있어요.",
         403,
@@ -181,7 +195,7 @@ export function createClassroomWorkStore(
       db.exec("COMMIT");
     } catch {
       if (started) db.exec("ROLLBACK");
-      throw new WorkError(
+      throw new ClassroomWorkStoreError(
         "WORK_STORAGE_FAILED",
         "작품을 저장하지 못했어요. 다시 시도해 주세요.",
       );
@@ -208,10 +222,13 @@ export function createClassroomWorkStore(
     const member = activeMember(form);
     const workId = workIdOf(form.workId);
     if (workId === null)
-      throw new WorkError("INVALID_PARTS", "작품을 확인할 수 없어요.");
+      throw new ClassroomWorkStoreError(
+        "INVALID_PARTS",
+        "작품을 확인할 수 없어요.",
+      );
     const row = findWork.get(workId) as WorkRow | undefined;
     if (row === undefined || row.roomKey !== member.roomKey)
-      throw new WorkError(
+      throw new ClassroomWorkStoreError(
         "CLASSROOM_FORBIDDEN",
         "이 학급의 작품이 아니에요.",
         403,
