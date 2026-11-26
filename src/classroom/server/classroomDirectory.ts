@@ -1,21 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { getAvatar } from "../avatarChoices";
 import {
-  CLASS_NAME_LIMIT,
-  PLAYER_NAME_LIMIT,
+  CLASSROOM_LIFETIME_MS,
+  CLASSROOM_NAME_LIMIT,
+  classroomNameLength,
   type ClassroomPeer,
   type ClassroomRole,
   type ClassroomSession,
   type PlayerPose,
   type Profile,
 } from "../classroomContract";
+import {
+  openClassroomStore,
+  type ClassroomMember,
+  type ClassroomRoom,
+} from "./classroomStore";
 
-type Member = {
-  session: ClassroomSession;
-  pose?: PlayerPose;
-  lastSeen: number;
-};
-type Room = { name: string; members: Map<string, Member> };
 type Form = Record<string, unknown>;
 const PRESENT_FOR_MS = 8000;
 
@@ -28,23 +28,22 @@ export class ClassroomError extends Error {
   }
 }
 
-function text(value: unknown, limit: number, message: string) {
-  const clean = typeof value === "string" ? value.trim() : "";
-  if (clean.length < 1 || clean.length > limit)
-    throw new ClassroomError(400, message);
+function readName(value: unknown, label: string) {
+  const clean = typeof value === "string" ? value.trim().normalize("NFC") : "";
+  if (!clean || classroomNameLength(clean) > CLASSROOM_NAME_LIMIT)
+    throw new ClassroomError(
+      400,
+      `${label}은 1~${CLASSROOM_NAME_LIMIT}자로 입력해 주세요.`,
+    );
   return clean;
 }
 
-function className(value: unknown) {
-  return text(value, CLASS_NAME_LIMIT, "학급 이름을 확인해 주세요.");
+function nameKey(name: string) {
+  return name.normalize("NFKC").toLocaleLowerCase("ko");
 }
 
 function profileOf(form: Form): Profile {
-  const name = text(
-    form.name,
-    PLAYER_NAME_LIMIT,
-    "마을에서 사용할 이름을 확인해 주세요.",
-  );
+  const name = readName(form.name, "사용자 이름");
   const avatar = getAvatar(form.avatarId);
   if (!avatar) throw new ClassroomError(400, "캐릭터를 골라 주세요.");
   return { name, avatarId: avatar.id };
@@ -69,99 +68,117 @@ function poseOf(form: Form): PlayerPose {
   return { area, x, z, yaw };
 }
 
-export function createClassroomDirectory() {
-  const rooms = new Map<string, Room>();
-  const memberRooms = new Map<string, Room>();
-  const key = (name: string) => name.normalize("NFKC").toLocaleLowerCase("ko");
+export function createClassroomDirectory(path: string, now = Date.now) {
+  const store = openClassroomStore(path);
+  const presence = new Map<string, { pose: PlayerPose; lastSeen: number }>();
+  store.expire(now());
 
-  function find(name: unknown) {
-    const room = rooms.get(key(className(name)));
+  function find(name: unknown, time: number) {
+    const room = store.findRoom(nameKey(readName(name, "학급 이름")), time);
     if (!room)
       throw new ClassroomError(404, "그 이름의 학급을 찾을 수 없어요.");
     return room;
   }
 
   function list(name: unknown) {
-    return { className: find(name).name };
+    return { className: find(name, now()).name };
   }
 
-  function findMember(room: Room, token: unknown, role: ClassroomRole) {
+  function findMember(
+    room: ClassroomRoom,
+    token: unknown,
+    role: ClassroomRole,
+    time: number,
+  ) {
     if (typeof token !== "string") return undefined;
-    const member = room.members.get(token)?.session;
-    return member?.role === role ? member : undefined;
+    const member = store.findToken(token, time);
+    return member?.role === role && member.roomKey === room.key
+      ? { ...member, token }
+      : undefined;
   }
 
   function enter(
-    room: Room,
+    room: ClassroomRoom,
     role: ClassroomRole,
     profile: Profile,
-    previous?: ClassroomSession,
+    previous?: ClassroomMember & { token: string },
   ) {
-    if (
-      previous?.profile.name === profile.name &&
-      previous.profile.avatarId === profile.avatarId
-    ) {
-      return previous;
+    const key = nameKey(profile.name);
+    const sameName = store.findName(room.key, key);
+    if (sameName && sameName.id !== previous?.id) {
+      throw new ClassroomError(
+        409,
+        "이 학급에 같은 이름을 쓰는 사람이 있어요.",
+      );
     }
+    const unchanged =
+      previous?.name === profile.name && previous.avatarId === profile.avatarId;
     const session: ClassroomSession = {
-      id: randomUUID(),
-      token: randomUUID(),
+      id: unchanged ? previous.id : randomUUID(),
+      token: unchanged ? previous.token : randomUUID(),
       className: room.name,
-      spawnIndex: previous?.spawnIndex ?? room.members.size,
+      spawnIndex: previous?.spawnIndex ?? store.memberCount(room.key),
       role,
       profile,
     };
-    if (previous) {
-      room.members.delete(previous.token);
-      memberRooms.delete(previous.token);
+    if (!unchanged) {
+      if (previous) store.removeMember(previous.id);
+      store.insertMember(room.key, key, session);
     }
-    room.members.set(session.token, { session, lastSeen: Date.now() });
-    memberRooms.set(session.token, room);
     return session;
   }
 
   function create(form: Form) {
-    const name = className(form.className);
-    const roomKey = key(name);
+    const name = readName(form.className, "학급 이름");
+    const key = nameKey(name);
     const profile = profileOf(form);
-    const existing = rooms.get(roomKey);
-    if (existing) {
-      const previous = findMember(existing, form.token, "teacher");
-      if (!previous)
-        throw new ClassroomError(409, "같은 이름의 학급이 이미 열려 있어요.");
-      return enter(existing, "teacher", profile, previous);
-    }
-    const room = { name, members: new Map<string, Member>() };
-    rooms.set(roomKey, room);
-    return enter(room, "teacher", profile);
+    return store.transact(() => {
+      const time = now();
+      store.expire(time);
+      const existing = store.findRoom(key, time);
+      if (existing) {
+        const previous = findMember(existing, form.token, "teacher", time);
+        if (!previous)
+          throw new ClassroomError(409, "같은 이름의 학급이 이미 열려 있어요.");
+        return enter(existing, "teacher", profile, previous);
+      }
+      const room = { key, name, expiresAt: time + CLASSROOM_LIFETIME_MS };
+      store.createRoom(room);
+      return enter(room, "teacher", profile);
+    });
   }
 
   function join(form: Form) {
-    const room = find(form.className);
-    const previous = findMember(room, form.token, "student");
-    return enter(room, "student", profileOf(form), previous);
+    return store.transact(() => {
+      const time = now();
+      const room = find(form.className, time);
+      const previous = findMember(room, form.token, "student", time);
+      return enter(room, "student", profileOf(form), previous);
+    });
   }
 
   function present(form: Form) {
     const token = typeof form.token === "string" ? form.token : "";
-    const room = memberRooms.get(token);
-    const member = room?.members.get(token);
-    if (!room || !member)
-      throw new ClassroomError(401, "학급에 다시 접속해 주세요.");
-    member.pose = poseOf(form);
-    const cutoff = Date.now() - PRESENT_FOR_MS;
-    member.lastSeen = Date.now();
+    const time = now();
+    const member = store.findToken(token, time);
+    if (!member) throw new ClassroomError(401, "학급에 다시 접속해 주세요.");
+    presence.set(member.id, { pose: poseOf(form), lastSeen: time });
+    const cutoff = time - PRESENT_FOR_MS;
+    for (const [id, state] of presence)
+      if (state.lastSeen < cutoff) presence.delete(id);
     const peers: ClassroomPeer[] = [];
-    for (const peer of room.members.values()) {
-      if (peer === member || peer.lastSeen < cutoff || !peer.pose) continue;
+    for (const peer of store.members(member.roomKey)) {
+      const state = presence.get(peer.id);
+      if (peer.id === member.id || !state) continue;
       peers.push({
-        id: peer.session.id,
-        ...peer.session.profile,
-        ...peer.pose,
+        id: peer.id,
+        name: peer.name,
+        avatarId: peer.avatarId,
+        ...state.pose,
       });
     }
     return { peers };
   }
 
-  return { list, create, join, present };
+  return { list, create, join, present, close: store.close };
 }
