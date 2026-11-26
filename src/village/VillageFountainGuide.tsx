@@ -9,7 +9,7 @@ export type FountainGuidance = {
   label: string | null;
 };
 
-export type FountainGuidanceInput = {
+type FountainGuidanceInput = {
   rewardCount: number;
   acquiredRewardIds: readonly string[];
   approach: FountainApproach;
