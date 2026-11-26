@@ -22,7 +22,7 @@ type Touch = { page: Page; box: Box; rotation: Rotation; cdp: CDPSession };
 const RADIANS_PER_PIXEL = 0.008;
 const INITIAL_YAW = -0.54;
 const FOUND_SUFFIX = "개를 모두 찾았어요!";
-const COMPLETE_TEXT = "정답입니다! " + FOUND_SUFFIX;
+const COMPLETE_TEXT = "✓ 정답입니다! 구성 요소를 모두 찾았어요.";
 const scene = buildWorkshopSolid("solid-cuboid");
 const raycaster = new Raycaster();
 const pointer = new Vector2();
@@ -71,7 +71,7 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
     const nextKind = workshopPartKinds[groupIndex + 1];
     if (!nextKind) {
       await expect(
-        page.getByRole("status").getByText(COMPLETE_TEXT, { exact: false }),
+        page.getByRole("status").getByText(COMPLETE_TEXT, { exact: true }),
       ).toBeVisible();
       await expectCounts(progress, counts);
       await expect(pageHeading(page, "구성 요소 찾아 세기")).toBeVisible();
