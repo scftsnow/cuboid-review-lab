@@ -70,8 +70,7 @@ async function walkTo(page: Page, cdp: CDPSession, action: string) {
 // prettier-ignore
 async function readMemberId(response: APIResponse | Response): Promise<string> {
   expect(response.ok()).toBe(true); const body: unknown = await response.json();
-  const id = (body as { id?: unknown }).id;
-  if (!isValidProgressMemberId(id)) throw new Error("SOLID_MEMBER_ID_INVALID");
+  const id = (body as { id?: unknown }).id; if (!isValidProgressMemberId(id)) throw new Error("SOLID_MEMBER_ID_INVALID");
   return id;
 }
 // prettier-ignore
@@ -234,7 +233,8 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   await expectRequiredQuizzes(page, memberId);
   await expectSolidReward(page, memberId, 1);
   await expect(page.locator(`[data-reward-id="${solidRewardId}"]`)).toHaveCount(1);
-  await button(page, "공방으로 돌아가기").tap();
+  await button(page, "작업대 닫기").tap();
+  await button(page, "방 나가기").tap();
   await walkTo(page, cdp, "들어가기");
   await walkTo(page, cdp, "작업대 열기");
   await expect(heading(page, "도형 부품 만들기")).toBeVisible();
