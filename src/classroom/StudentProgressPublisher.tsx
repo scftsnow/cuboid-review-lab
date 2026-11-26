@@ -18,19 +18,20 @@ export function StudentProgressPublisher({
   session: ClassroomSession;
 }) {
   const lastSent = useRef<string | null>(null);
-  const sending = useRef(false);
 
   useEffect(() => {
     if (session.role !== "student" || !session.token) return;
+    lastSent.current = null;
+    let sending = false;
     const controller = new AbortController();
 
     const publish = async () => {
-      if (sending.current || controller.signal.aborted) return;
+      if (sending || controller.signal.aborted) return;
       const workshops = projectWorkshopProgress(getState());
       const next = signature(workshops);
       if (next === lastSent.current) return;
 
-      sending.current = true;
+      sending = true;
       try {
         await publishStudentProgress(
           session.token,
@@ -41,7 +42,7 @@ export function StudentProgressPublisher({
       } catch {
         // 다음 주기에 같은 서명으로 다시 시도한다.
       } finally {
-        sending.current = false;
+        sending = false;
       }
     };
 
