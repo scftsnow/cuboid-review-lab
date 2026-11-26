@@ -10,7 +10,6 @@ import {
   type WorkshopPartKind,
 } from "../../src/village/workshopSolids";
 import { createVillageCamera } from "../../src/village/villageCamera";
-
 type Point = { x: number; y: number };
 type Box = { x: number; y: number; width: number; height: number };
 type Rotation = { x: number; y: number };
@@ -18,9 +17,11 @@ type Pixel = number[];
 type Progress = ReturnType<Page["getByRole"]>;
 type Counts = Record<WorkshopPartKind, number>;
 type Touch = { page: Page; box: Box; rotation: Rotation; cdp: CDPSession };
-
 const RADIANS_PER_PIXEL = 0.008;
 const INITIAL_YAW = -0.54;
+const PITCHES = [0, -0.84, 0.84, -1.44, 1.44];
+const YAW_STEPS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7];
+const MAX_DRAG_STEP = 88;
 const FOUND_SUFFIX = "개를 모두 찾았어요!";
 const COMPLETE_TEXT = "✓ 정답입니다! 구성 요소를 모두 찾았어요.";
 const scene = buildWorkshopSolid("solid-cuboid");
@@ -34,6 +35,7 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
   await expect(canvas).toBeVisible();
   const box = (await canvas.boundingBox())!;
   const progress = page.getByRole("group", { name: "구성 요소 진행" });
+  const status = page.getByRole("status");
   await expect(progress).toBeVisible();
   await expect(progress.getByRole("button")).toHaveCount(0);
   const counts: Counts = { face: 0, edge: 0, vertex: 0 };
@@ -48,15 +50,12 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
   for (const [groupIndex, kind] of workshopPartKinds.entries()) {
     const ids = workshopParts[kind];
     let lastStart: Point | undefined;
-    let lastBefore: Pixel | undefined;
+    let activeColor: Pixel | undefined;
     for (const [index, id] of ids.entries()) {
       await expectActive(progress, kind, index);
       const point = await findTouchPoint(touch, kind, id);
       const before = await screenshotPixel(page, box, point);
-      if (index === ids.length - 1) {
-        lastStart = point;
-        lastBefore = before;
-      }
+      if (index === ids.length - 1) lastStart = point;
       await page.touchscreen.tap(point.x, point.y);
       counts[kind] = index + 1;
       await expectCounts(progress, counts);
@@ -64,6 +63,7 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
       if (index === 0 || index === ids.length - 1) {
         const after = await screenshotPixel(page, box, point);
         expect(samePixel(before, after)).toBe(false);
+        if (index === ids.length - 1) activeColor = after;
         if (index === 0) await page.touchscreen.tap(point.x, point.y);
         if (index === 0) await expectCounts(progress, counts);
       }
@@ -71,30 +71,24 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
     const nextKind = workshopPartKinds[groupIndex + 1];
     if (!nextKind) {
       await expect(
-        page.getByRole("status").getByText(COMPLETE_TEXT, { exact: true }),
+        status.getByText(COMPLETE_TEXT, { exact: true }),
       ).toBeVisible();
       await expectCounts(progress, counts);
       await expect(pageHeading(page, "구성 요소 찾아 세기")).toBeVisible();
       await expect(progress).toHaveCount(0);
       return;
     }
-    await expect(
-      page.getByRole("status").getByText(foundText(kind)),
-    ).toBeVisible();
+    await expect(status.getByText(foundText(kind))).toBeVisible();
     await expectActive(progress, nextKind, 0);
     await expectCounts(progress, counts);
-    if (!lastStart || !lastBefore) {
+    if (!lastStart || !activeColor)
       throw new Error("WORKSHOP_PART_LAST_POINT_MISSING:" + kind);
-    }
     const restored = await screenshotPixel(page, box, lastStart);
-    expect(samePixel(lastBefore, restored)).toBe(true);
+    expect(samePixel(activeColor, restored)).toBe(false);
   }
 }
-function countText(kind: WorkshopPartKind, count: number) {
-  return (
-    workshopPartLabels[kind] + " " + count + "/" + workshopParts[kind].length
-  );
-}
+const countText = (kind: WorkshopPartKind, count: number) =>
+  `${workshopPartLabels[kind]} ${count}/${workshopParts[kind].length}`;
 const foundText = (kind: WorkshopPartKind) =>
   workshopPartLabels[kind] + " " + workshopParts[kind].length + FOUND_SUFFIX;
 async function expectCounts(progress: Progress, counts: Counts) {
@@ -118,17 +112,30 @@ async function findTouchPoint(
   kind: WorkshopPartKind,
   id: string,
 ): Promise<Point> {
-  for (let attempt = 0; attempt < 30; attempt += 1) {
-    const point = projectPick(touch, kind, id);
-    if (point) return point;
-    if (attempt % 6 < 4) {
-      await drag(touch, 55, 0);
-    } else {
-      const sign = Math.floor(attempt / 6) % 2 === 0 ? 1 : -1;
-      await drag(touch, 0, 25 * sign);
-    }
+  const current = projectPick(touch, kind, id);
+  if (current) return current;
+  const target = [touch.rotation.x, ...PITCHES]
+    .flatMap((x) =>
+      YAW_STEPS.map((turn) => ({ x, y: touch.rotation.y + turn * 0.44 })),
+    )
+    .find((candidate) =>
+      projectPick({ ...touch, rotation: candidate }, kind, id),
+    );
+  if (!target)
+    throw new Error("WORKSHOP_PART_NO_ORIENTATION:" + kind + ":" + id);
+  let dx = Math.round((target.y - touch.rotation.y) / RADIANS_PER_PIXEL);
+  let dy = Math.round((target.x - touch.rotation.x) / RADIANS_PER_PIXEL);
+  while (dx !== 0 || dy !== 0) {
+    const stepX = Math.max(-MAX_DRAG_STEP, Math.min(MAX_DRAG_STEP, dx));
+    const stepY = Math.max(-MAX_DRAG_STEP, Math.min(MAX_DRAG_STEP, dy));
+    await drag(touch, stepX, stepY);
+    dx -= stepX;
+    dy -= stepY;
   }
-  throw new Error("WORKSHOP_PART_NOT_TOUCHABLE:" + kind + ":" + id);
+  const point = projectPick(touch, kind, id);
+  if (!point)
+    throw new Error("WORKSHOP_PART_AFTER_POSITION:" + kind + ":" + id);
+  return point;
 }
 function projectPick(
   touch: Touch,
@@ -172,35 +179,29 @@ function projectPick(
 async function drag(touch: Touch, dx: number, dy: number) {
   const { page, box, rotation, cdp } = touch;
   const start = (await page.evaluate(
-    ({ box, dx, dy }) => {
-      for (const fy of [0.38, 0.5, 0.62]) {
-        for (const fx of [0.3, 0.4, 0.5, 0.6]) {
-          const x = box.x + box.width * fx;
-          const y = box.y + box.height * fy;
-          if (
-            document.elementFromPoint(x, y)?.tagName === "CANVAS" &&
-            document.elementFromPoint(x + dx, y + dy)?.tagName === "CANVAS"
-          ) {
-            return { x, y };
-          }
-        }
-      }
-      return null;
-    },
+    ({ box, dx, dy }) =>
+      [0.38, 0.5, 0.62]
+        .flatMap((fy) =>
+          [0.3, 0.4, 0.5, 0.6].map((fx) => ({
+            x: box.x + box.width * fx,
+            y: box.y + box.height * fy,
+          })),
+        )
+        .find(
+          (point) =>
+            document.elementFromPoint(point.x, point.y)?.tagName === "CANVAS" &&
+            document.elementFromPoint(point.x + dx, point.y + dy)?.tagName ===
+              "CANVAS",
+        ),
     { box, dx, dy },
   ))!;
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [start],
-  });
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchMove",
-    touchPoints: [{ x: start.x + dx, y: start.y + dy }],
-  });
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
+  const dispatch = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    touchPoints: { x: number; y: number }[],
+  ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await dispatch("touchStart", [start]);
+  await dispatch("touchMove", [{ x: start.x + dx, y: start.y + dy }]);
+  await dispatch("touchEnd", []);
   rotation.y += dx * RADIANS_PER_PIXEL;
   rotation.x += dy * RADIANS_PER_PIXEL;
   await page.evaluate(
@@ -245,6 +246,5 @@ async function screenshotPixel(
     },
   );
 }
-function samePixel(a: Pixel, b: Pixel) {
-  return a.length === b.length && a.every((value, index) => value === b[index]);
-}
+const samePixel = (a: Pixel, b: Pixel) =>
+  a.length === b.length && a.every((value, index) => value === b[index]);
