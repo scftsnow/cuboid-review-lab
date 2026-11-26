@@ -11,6 +11,10 @@ import {
   type Profile,
 } from "../classroomContract";
 import {
+  parseWorkshopProgress,
+  type ClassroomProgressResponse,
+} from "../classroomProgressContract";
+import {
   openClassroomStore,
   type ClassroomMember,
   type ClassroomRoom,
@@ -180,5 +184,46 @@ export function createClassroomDirectory(path: string, now = Date.now) {
     return { peers };
   }
 
-  return { list, create, join, present, close: store.close };
+  function activeMember(form: Form) {
+    const token = typeof form.token === "string" ? form.token : "";
+    const member = store.findToken(token, now());
+    if (!member) throw new ClassroomError(401, "학급에 다시 접속해 주세요.");
+    return member;
+  }
+
+  function updateProgress(form: Form) {
+    const member = activeMember(form);
+    if (member.role !== "student")
+      throw new ClassroomError(403, "학생만 진행도를 기록할 수 있어요.");
+    const workshops = parseWorkshopProgress(form);
+    if (workshops === null)
+      throw new ClassroomError(400, "학습 진행도를 확인할 수 없어요.");
+    store.progress.write(member.id, workshops);
+    return { updated: true };
+  }
+
+  function readProgress(form: Form): ClassroomProgressResponse {
+    const member = activeMember(form);
+    if (member.role !== "teacher")
+      throw new ClassroomError(403, "교사만 진행도를 볼 수 있어요.");
+    const students = [...store.members(member.roomKey)]
+      .filter((peer) => peer.role === "student")
+      .sort((a, b) => a.spawnIndex - b.spawnIndex || a.id.localeCompare(b.id))
+      .map((peer) => ({
+        id: peer.id,
+        name: peer.name,
+        workshops: parseWorkshopProgress(store.progress.read(peer.id)) ?? [],
+      }));
+    return { students };
+  }
+
+  return {
+    list,
+    create,
+    join,
+    present,
+    updateProgress,
+    readProgress,
+    close: store.close,
+  };
 }
