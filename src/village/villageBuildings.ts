@@ -1,6 +1,9 @@
 import type { TopicId } from "../lesson/topics";
 import type { BlockMaterial, Blocks } from "./villageBlocks";
 
+export const FOUNTAIN_CENTER: Readonly<{ x: number; z: number }> =
+  Object.freeze({ x: 3.2, z: 0.3 });
+
 type House = {
   x: number;
   z: number;
@@ -66,12 +69,25 @@ export function isWalkable(x: number, z: number) {
   if (z < -20.7 || z > 22 || (z > 21.3 && Math.abs(x) > 1.35)) return false;
   if ((Math.abs(x) / 24.4) ** 3.2 + (Math.abs(z) / 22.2) ** 3.2 > 1)
     return false;
-  if (Math.abs(x - 3.2) < 1.55 && Math.abs(z - 0.3) < 1.5) return false;
+  if (
+    Math.abs(x - FOUNTAIN_CENTER.x) < 1.55 &&
+    Math.abs(z - FOUNTAIN_CENTER.z) < 1.5
+  ) {
+    return false;
+  }
   return houses.every(
     (house) =>
       Math.abs(x - house.x) > house.width / 2 + 0.34 ||
       Math.abs(z - house.z) > house.depth / 2 + 0.53,
   );
+}
+
+export function nearFountain(x: number, z: number) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+  if (!isWalkable(x, z)) return false;
+  const dx = x - FOUNTAIN_CENTER.x;
+  const dz = z - FOUNTAIN_CENTER.z;
+  return dx * dx + dz * dz <= 2.2 ** 2;
 }
 
 export function drawBuildings(blocks: Blocks) {
@@ -89,16 +105,31 @@ export function drawBuildings(blocks: Blocks) {
     blocks.box("cream", x, x === 0 ? 3.43 : 3.33, 17.5, 0.23, 0.24, 0.06);
   }
 
-  const wellX = 3.2;
-  const wellZ = 0.3;
-  blocks.box("stone", wellX, 0.18, wellZ, 2.6, 0.36, 2.6);
-  blocks.box("wellWater", wellX, 0.37, wellZ, 1.97, 0.08, 1.97);
+  const { x: fountainX, z: fountainZ } = FOUNTAIN_CENTER;
+  blocks.box("stone", fountainX, 0.18, fountainZ, 2.6, 0.36, 2.6);
+  blocks.box("wellWater", fountainX, 0.37, fountainZ, 1.97, 0.08, 1.97);
   for (const sign of [-1, 1]) {
-    blocks.box("stone", wellX + sign * 1.04, 0.43, wellZ, 0.26, 0.42, 2.3);
-    blocks.box("stone", wellX, 0.43, wellZ + sign * 1.04, 2.08, 0.42, 0.26);
+    blocks.box(
+      "stone",
+      fountainX + sign * 1.04,
+      0.43,
+      fountainZ,
+      0.26,
+      0.42,
+      2.3,
+    );
+    blocks.box(
+      "stone",
+      fountainX,
+      0.43,
+      fountainZ + sign * 1.04,
+      2.08,
+      0.42,
+      0.26,
+    );
   }
-  blocks.box("stone", wellX, 0.75, wellZ, 0.42, 0.78, 0.42);
-  blocks.box("wellWater", wellX, 1.18, wellZ, 0.66, 0.14, 0.66);
+  blocks.box("stone", fountainX, 0.75, fountainZ, 0.42, 0.78, 0.42);
+  blocks.box("wellWater", fountainX, 1.18, fountainZ, 0.66, 0.14, 0.66);
 }
 
 function drawHouse(blocks: Blocks, { x, z, width, depth, roof }: House) {
