@@ -193,14 +193,14 @@ function isProgressSnapshotV1(value: unknown): value is ProgressSnapshotV1 {
   );
 }
 
-export function loadProgress(): LoadResult {
+export function loadProgress(storageKey?: string): LoadResult {
   const storage = getStorage();
   if (storage === null) {
     return { ok: false, error: accessFailure() };
   }
   let stored: string | null;
   try {
-    stored = storage.getItem(PROGRESS_STORAGE_KEY);
+    stored = storage.getItem(storageKey ?? PROGRESS_STORAGE_KEY);
   } catch {
     return { ok: false, error: accessFailure() };
   }
@@ -219,7 +219,10 @@ export function loadProgress(): LoadResult {
   return { ok: true, value: parsed };
 }
 
-export function saveProgress(snapshot: ProgressSnapshotV1): SaveResult {
+export function saveProgress(
+  snapshot: ProgressSnapshotV1,
+  storageKey?: string,
+): SaveResult {
   if (!isProgressSnapshotV1(snapshot)) {
     return {
       ok: false,
@@ -237,7 +240,7 @@ export function saveProgress(snapshot: ProgressSnapshotV1): SaveResult {
     return { ok: false, error: schemaFailure(1) };
   }
   try {
-    storage.setItem(PROGRESS_STORAGE_KEY, serialized);
+    storage.setItem(storageKey ?? PROGRESS_STORAGE_KEY, serialized);
   } catch {
     return { ok: false, error: writeFailure(1) };
   }
