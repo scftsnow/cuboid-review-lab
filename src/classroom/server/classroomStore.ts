@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { ClassroomSession, Profile } from "../classroomContract";
+import { createClassroomProgressStore } from "./classroomProgressStore";
 
 export type ClassroomRoom = { key: string; name: string; expiresAt: number };
 export type ClassroomMember = Omit<ClassroomSession, "profile" | "token"> &
@@ -55,6 +56,7 @@ export function openClassroomStore(path: string) {
   const countMembers = db.prepare(
     "SELECT COUNT(*) AS size FROM members WHERE room_key = ?",
   );
+  const progress = createClassroomProgressStore(db);
 
   function transact<T>(work: () => T) {
     db.exec("BEGIN IMMEDIATE");
@@ -70,6 +72,7 @@ export function openClassroomStore(path: string) {
 
   return {
     transact,
+    progress,
     close: () => db.close(),
     findRoom: (key: string, now: number) =>
       findRoom.get(key, now) as ClassroomRoom | undefined,
