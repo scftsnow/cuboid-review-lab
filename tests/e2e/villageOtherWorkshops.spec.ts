@@ -1,12 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
+import { progressStorageKey } from "../../src/progress/progressStorageKey";
+import { selectProgressMember } from "../../src/progress/store";
+import { readWorkshopParts } from "../../src/progress/workshopParts";
+import {
+  activeMemberId,
+  verifyNetWorkshopFlow,
+} from "./villageNetWorkshopFlow";
 import {
   createVillageTouchStudent,
   finishStudentWelcome,
   type VillageTouchStudent,
   type WorkshopTopic,
 } from "./villageTouchStudent";
-import { verifyNetWorkshopFlow } from "./villageNetWorkshopFlow";
-
 test.use({
   reducedMotion: "reduce",
   viewport: { width: 820, height: 1180 },
@@ -22,6 +27,8 @@ test.use({
 test.skip(({ browserName }) => browserName !== "chromium", "CDP only");
 test.setTimeout(300_000);
 type Student = VillageTouchStudent;
+type Run = (page: Page, memberId: string) => Promise<void>;
+type Pair = readonly [string, string];
 function door(order: number, title: string, step: string) {
   return { label: order + "번 · " + title, title, step };
 }
@@ -37,79 +44,78 @@ function quizIds(topic: WorkshopTopic): string[] {
   const prefix = topic.toLowerCase();
   return [prefix + "-partial-check", prefix + "-full-check"];
 }
-
+async function expectRewards(page: Page, memberId: string, count: number) {
+  selectProgressMember(memberId);
+  const parts = await readWorkshopParts();
+  const ids = parts.map((part) => part.id);
+  expect(ids, "reward count").toHaveLength(count);
+  expect(new Set(ids).size, "duplicate workshop reward").toBe(count);
+}
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const region = (page: Page, topic: WorkshopTopic) =>
-  topic === "SOLID"
-    ? page.locator("aside.workbench-panel")
-    : page.locator(
-        'section[aria-label="주제 학습"][data-topic="' + topic + '"]',
-      );
-
-async function openWorkshop(
-  student: Student,
-  topic: WorkshopTopic,
-): Promise<void> {
+  page.locator(
+    topic === "SOLID"
+      ? "aside.workbench-panel"
+      : `section[aria-label="주제 학습"][data-topic="${topic}"]`,
+  );
+async function openWorkshop(student: Student, topic: WorkshopTopic) {
   await expect(async () => student.openWorkshop(topic)).toPass({
     timeout: 150_000,
     intervals: [1000, 2000, 5000],
   });
 }
-
 async function expectResumed(
   page: Page,
   student: Student,
   topic: WorkshopTopic,
+  memberId: string,
+  rewardCount: number,
 ): Promise<void> {
   await page.reload({ waitUntil: "domcontentloaded" });
   await button(page, "시작하기").tap();
-  expect(
-    await page.getByLabel("학급 이름", { exact: true }).inputValue(),
-  ).toBeTruthy();
+  const className = page.getByLabel("학급 이름", { exact: true });
+  expect(await className.inputValue()).toBeTruthy();
   await button(page, "다음").tap();
-  expect(
-    await page.getByLabel("이름", { exact: true }).inputValue(),
-  ).toBeTruthy();
+  const name = page.getByLabel("이름", { exact: true });
+  expect(await name.inputValue()).toBeTruthy();
   const presence = page.waitForRequest(
-    (request) =>
-      request.method() === "POST" &&
-      request.url().endsWith("/api/classroom/presence"),
+    (r) => r.method() === "POST" && r.url().endsWith("/api/classroom/presence"),
     { timeout: 35_000 },
   );
   await button(page, "선택").tap();
   await finishStudentWelcome(page);
-  await page
-    .getByRole("group", { name: "이동 조이스틱" })
-    .waitFor({ timeout: 35_000 });
+  expect((await activeMemberId(page)) === memberId, "member").toBe(true);
+  const joystick = page.getByRole("group", { name: "이동 조이스틱" });
+  await joystick.waitFor({ timeout: 35_000 });
   await presence;
   await openWorkshop(student, topic);
   const activity = region(page, topic);
   await expect(activity).toHaveAttribute("data-step", DOORS[topic].step);
   await expect(activity.getByTestId("topic-complete")).toBeVisible();
   const saved = await page.evaluate(
-    () => localStorage.getItem("cuboid-review-lab.progress.v1") ?? "",
+    (key) => localStorage.getItem(key) ?? "",
+    progressStorageKey(memberId),
   );
-  expect(saved).toContain(topic);
-  for (const quiz of quizIds(topic)) expect(saved).toContain(quiz);
+  expect(saved.includes(topic), "topic").toBe(true);
+  for (const q of quizIds(topic)) expect(saved.includes(q), q).toBe(true);
+  await expectRewards(page, memberId, rewardCount);
 }
-
-async function scenario(
-  page: Page,
-  topic: WorkshopTopic,
-  run: () => Promise<void>,
-): Promise<void> {
+async function scenario(page: Page, topic: WorkshopTopic, run: Run) {
   const student = await createVillageTouchStudent(page);
+  const memberId = await activeMemberId(page);
+  await expectRewards(page, memberId, 0);
   await openWorkshop(student, topic);
   await expect(region(page, topic)).toBeVisible();
-  await run();
+  await run(page, memberId);
+  const rewardCount = topic === "NET-C" || topic === "NET-R" ? 2 : 1;
+  await expectRewards(page, memberId, rewardCount);
   await student.returnToDoor(topic);
   await student.reopenWorkshop(topic);
   const step = DOORS[topic].step;
   await expect(region(page, topic)).toHaveAttribute("data-step", step);
-  await expectResumed(page, student, topic);
+  await expectResumed(page, student, topic, memberId, rewardCount);
 }
-
 const sketch = (page: Page) => region(page, "SKETCH");
 const edgeKey = (a: string, b: string) => [a, b].sort().join("|");
 const sketchEdge = (page: Page, a: string, b: string) =>
@@ -130,8 +136,7 @@ async function sketchDraw(page: Page, pair: string): Promise<void> {
       .dispatchEvent("click");
   await expect(sketchEdge(page, from, to)).toHaveCount(1);
 }
-
-async function sketchFlow(page: Page): Promise<void> {
+async function sketchFlow(page: Page, memberId: string): Promise<void> {
   const activity = sketch(page);
   const canvas = activity.locator("canvas");
   const submit = () => activity.getByTestId("sketch-submit").tap();
@@ -148,10 +153,9 @@ async function sketchFlow(page: Page): Promise<void> {
     .poll(async () => !(await canvas.screenshot()).equals(before))
     .toBe(true);
   await next();
-  await activity.locator('[data-testid="sketch-reveal"]').tap();
-  await expect(
-    activity.locator('[data-testid="sketch-reveal"]'),
-  ).toHaveAttribute("aria-pressed", "true");
+  const reveal = activity.locator('[data-testid="sketch-reveal"]');
+  await reveal.tap();
+  await expect(reveal).toHaveAttribute("aria-pressed", "true");
   await next();
   await expect(activity).toHaveAttribute("data-step", "sketch-fix");
   await sketchEdge(page, "p2", "p3").dispatchEvent("click");
@@ -159,6 +163,7 @@ async function sketchFlow(page: Page): Promise<void> {
   await next();
   await submit();
   await expect(sketchStatus(page)).toContainText("SKETCH_MISSING_EDGE");
+  await expectRewards(page, memberId, 0);
   await feedback("다시 하기").tap();
   await sketchStyle(page, "solid");
   await sketchDraw(page, "p4-p1");
@@ -173,31 +178,30 @@ async function sketchFlow(page: Page): Promise<void> {
   await sketchStyle(page, "dashed");
   const dashed = "p6-p7 p7-p8 p8-p5 p4-p8".split(" ");
   for (const pair of dashed) await sketchDraw(page, pair);
-  await expect(sketch(page).locator('[data-testid="sketch-edge"]')).toHaveCount(
-    12,
-  );
+  const edges = sketch(page).locator('[data-testid="sketch-edge"]');
+  await expect(edges).toHaveCount(12);
   await submit();
   await expect(sketchStatus(page)).toContainText("SKETCH_OK");
   await feedback("계속").tap();
   await expect(activity.getByTestId("topic-complete")).toBeVisible();
 }
-
 const FACES = ["fBack", "fFront", "fBottom", "fTop", "fLeft", "fRight"];
 const opposite = (face: string) => FACES[FACES.indexOf(face) ^ 1] ?? face;
-
 async function answerFaces(
   page: Page,
+  memberId: string,
   base: string,
-  pair: readonly [string, string],
-  wrongFirst: boolean,
-): Promise<void> {
+  pair: Pair,
+) {
   const activity = region(page, "FACES");
   const baseButton = activity.getByTestId("base-face-" + base);
   const status = activity.getByRole("status", { name: "결과 확인" });
+  const wrongFirst = base === "fTop";
   await baseButton.tap();
   if (wrongFirst) {
     await activity.getByTestId("faces-submit").tap();
     await expect(status).toContainText("다시 생각해 보세요");
+    await expectRewards(page, memberId, 0);
     await status.getByRole("button", { name: "다시 하기" }).tap();
     await baseButton.tap();
   }
@@ -208,8 +212,7 @@ async function answerFaces(
   await expect(status).toContainText("정답입니다");
   await status.getByRole("button", { name: "계속" }).tap();
 }
-
-async function facesFlow(page: Page): Promise<void> {
+async function facesFlow(page: Page, memberId: string): Promise<void> {
   const activity = region(page, "FACES");
   const rows = [
     ["faces-find", "fTop", "opposite", "side"],
@@ -220,24 +223,18 @@ async function facesFlow(page: Page): Promise<void> {
     while (attempt++ < 8 && (await activity.getAttribute("data-step")) !== step)
       await button(page, "다음 단계").tap();
     await expect(activity).toHaveAttribute("data-step", step);
-    await answerFaces(page, base, [first, second], step === "faces-find");
+    await answerFaces(page, memberId, base, [first, second]);
   }
   await expect(activity.getByTestId("topic-complete")).toBeVisible();
 }
-
-const workshopTest = (
-  title: string,
-  topic: WorkshopTopic,
-  run: (page: Page) => Promise<void>,
-) => test(title, async ({ page }) => scenario(page, topic, () => run(page)));
-const netC = (page: Page) => verifyNetWorkshopFlow(page, "NET-C");
-const netR = (page: Page) => verifyNetWorkshopFlow(page, "NET-R");
-
+const workshopTest = (title: string, topic: WorkshopTopic, run: Run) =>
+  test(title, async ({ page }) => scenario(page, topic, run));
+const netC: Run = (page, id) => verifyNetWorkshopFlow(page, "NET-C", id);
+const netR: Run = (page, id) => verifyNetWorkshopFlow(page, "NET-R", id);
 workshopTest("W2: 겨냥도 공방 경로와 부분·전체 제출", "SKETCH", sketchFlow);
 workshopTest("W3: 면의 성질 공방 경로와 두 퀴즈", "FACES", facesFlow);
 workshopTest("W4: 정육면체 전개도 공방 경로와 전체 제작", "NET-C", netC);
 workshopTest("W5: 직육면체 전개도 공방 경로와 전체 제작", "NET-R", netR);
-
 test("WV: 다섯 문 접근과 공방 복귀", async ({ page }) => {
   const student = await createVillageTouchStudent(page);
   for (const topic of Object.keys(DOORS) as WorkshopTopic[]) {
