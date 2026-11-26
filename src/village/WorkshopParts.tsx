@@ -10,6 +10,14 @@ import {
   type WorkshopPartKind,
 } from "./workshopSolids";
 
+function activeKind(found: readonly string[]): WorkshopPartKind {
+  return (
+    workshopPartKinds.find(
+      (kind) => !workshopParts[kind].every((part) => found.includes(part)),
+    ) ?? "vertex"
+  );
+}
+
 export function WorkshopParts({
   model,
   onComplete,
@@ -17,12 +25,14 @@ export function WorkshopParts({
   model: WorkshopModel;
   onComplete: () => void;
 }) {
-  const [selected, setSelected] = useState(() =>
-    readFoundParts(workshopPartIds),
-  );
-  const [kind, setKind] = useState<WorkshopPartKind>("face");
+  const [{ found, kind }, setProgress] = useState(() => {
+    const saved = readFoundParts(workshopPartIds);
+    return { found: saved, kind: activeKind(saved) };
+  });
   const [notice, setNotice] = useState<string>();
-  const complete = selected.length === workshopPartIds.length;
+  const [firstCompletion, setFirstCompletion] = useState(false);
+  const complete = found.length === workshopPartIds.length;
+  const selected = found.filter((id) => isWorkshopPart(kind, id));
 
   useWorkshopSolid(model, "solid-cuboid", {
     selected,
@@ -39,50 +49,58 @@ export function WorkshopParts({
     return () => window.clearTimeout(timer);
   }, [complete, onComplete]);
 
+  useEffect(() => {
+    if (!notice || activeKind(found) === kind) return;
+    const timer = window.setTimeout(() => {
+      setProgress((current) => ({ ...current, kind: activeKind(found) }));
+      setNotice(undefined);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [found, kind, notice]);
+
   function pick(id: string) {
-    if (complete || selected.includes(id) || !isWorkshopPart(kind, id)) return;
-    const next = [...selected, id];
+    if (complete || found.includes(id) || !isWorkshopPart(kind, id)) return;
+    const next = [...found, id];
     saveFoundParts(next);
-    setSelected(next);
+    setProgress({ found: next, kind });
     if (workshopParts[kind].every((part) => next.includes(part))) {
       setNotice(
         `✓ ${workshopPartLabels[kind]} ${workshopParts[kind].length}개를 모두 찾았어요!`,
       );
+      if (next.length === workshopPartIds.length) setFirstCompletion(true);
     }
   }
 
   return (
     <div className="workbench-controls">
-      <p>도형을 돌리며 면, 모서리, 꼭짓점을 하나씩 찾아 눌러 보세요.</p>
-      <div className="workbench-row" role="group" aria-label="구성 요소 고르기">
+      <p>도형을 돌리며 면, 모서리, 꼭짓점 순서로 하나씩 찾아 눌러 보세요.</p>
+      <div className="workbench-row" role="group" aria-label="구성 요소 진행">
         {workshopPartKinds.map((partKind) => (
-          <button
+          <span
             key={partKind}
-            type="button"
-            aria-pressed={partKind === kind}
-            disabled={complete}
-            onClick={() => {
-              setKind(partKind);
-              setNotice(undefined);
-            }}
+            aria-current={partKind === kind ? "step" : undefined}
           >
             {workshopPartLabels[partKind]}{" "}
             {
-              workshopParts[partKind].filter((part) => selected.includes(part))
+              workshopParts[partKind].filter((part) => found.includes(part))
                 .length
             }
             /{workshopParts[partKind].length}
-          </button>
+          </span>
         ))}
       </div>
       <div role="status" aria-live="polite">
-        {complete || notice ? (
+        {complete && firstCompletion ? (
           <p
             className="workshop-feedback"
-            key={complete ? "complete" : notice}
+            key="complete"
             data-outcome="correct"
           >
-            {complete ? "✓ 정답입니다! 구성 요소를 모두 찾았어요." : notice}
+            ✓ 정답입니다! 구성 요소를 모두 찾았어요.
+          </p>
+        ) : notice ? (
+          <p className="workshop-feedback" key={notice} data-outcome="correct">
+            {notice}
           </p>
         ) : null}
       </div>
