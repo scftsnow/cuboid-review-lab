@@ -66,6 +66,7 @@ export function WorkshopBuild({
   const savedForKind = stored.parts.find(
     (part) => kindOf(part.dimensions) === kind,
   );
+  const hasSavedParts = stored.parts.length > 0;
 
   useEffect(() => {
     const preview = createWorkshopPartPreview(lengths, faces);
@@ -131,26 +132,22 @@ export function WorkshopBuild({
         </header>
         <h2>{mode === "edit" ? "저장한 부품 편집" : "도형 부품 만들기"}</h2>
         <p>가로, 세로, 높이를 정하고 여섯 면을 색칠하거나 그려 보세요.</p>
-        {mode === "edit" ? (
+        {hasSavedParts ? (
           <div className="workbench-stock">
             <p>저장한 부품 열기</p>
-            {stored.parts.length === 0 ? (
-              <p>저장한 부품이 없어요.</p>
-            ) : (
-              stored.parts.map((part) => {
-                const { width, height, depth } = part.dimensions;
-                return (
-                  <button
-                    key={part.id}
-                    type="button"
-                    aria-pressed={selectedId === part.id}
-                    onClick={() => openPart(part)}
-                  >
-                    {kindName[kindOf(part.dimensions)]} {width}×{height}×{depth}
-                  </button>
-                );
-              })
-            )}
+            {stored.parts.map((part) => {
+              const { width, height, depth } = part.dimensions;
+              return (
+                <button
+                  key={part.id}
+                  type="button"
+                  aria-pressed={selectedId === part.id}
+                  onClick={() => openPart(part)}
+                >
+                  {kindName[kindOf(part.dimensions)]} {width}×{height}×{depth}
+                </button>
+              );
+            })}
           </div>
         ) : null}
         <div className="workbench-dimensions">
