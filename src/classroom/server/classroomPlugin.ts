@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Plugin } from "vite";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { Plugin, ViteDevServer } from "vite";
 import { ClassroomError, createClassroomDirectory } from "./classroomDirectory";
 
 const apiRoot = "/api/classroom/";
@@ -35,8 +37,9 @@ async function fields(
   return parsed as Record<string, unknown>;
 }
 
-export function classroomPlugin(): Plugin {
-  const directory = createClassroomDirectory();
+function classroomMiddleware(
+  directory: ReturnType<typeof createClassroomDirectory>,
+) {
   const routes = {
     find: (form: Record<string, unknown>) => directory.list(form.className),
     create: directory.create,
@@ -46,7 +49,7 @@ export function classroomPlugin(): Plugin {
   const isRoute = (path: string): path is keyof typeof routes =>
     Object.hasOwn(routes, path);
 
-  function middleware(
+  return function middleware(
     request: IncomingMessage,
     response: ServerResponse,
     next: () => void,
@@ -78,15 +81,25 @@ export function classroomPlugin(): Plugin {
           answer(response, 500, { message: "학급에 연결하지 못했어요." });
         }
       });
-  }
+  };
+}
 
+export function classroomPlugin(): Plugin {
+  function install(server: Pick<ViteDevServer, "httpServer" | "middlewares">) {
+    const dataHome =
+      process.env.LOCALAPPDATA ??
+      process.env.XDG_DATA_HOME ??
+      join(homedir(), ".local", "share");
+    const path =
+      process.env.BOXCRAFT_CLASSROOM_DB_PATH ??
+      join(dataHome, "Boxcraft", "classrooms.sqlite");
+    const directory = createClassroomDirectory(path);
+    server.httpServer?.once("close", directory.close);
+    server.middlewares.use(classroomMiddleware(directory));
+  }
   return {
     name: "boxcraft-classroom",
-    configureServer(server) {
-      server.middlewares.use(middleware);
-    },
-    configurePreviewServer(server) {
-      server.middlewares.use(middleware);
-    },
+    configureServer: install,
+    configurePreviewServer: install,
   };
 }
