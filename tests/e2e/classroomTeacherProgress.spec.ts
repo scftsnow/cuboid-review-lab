@@ -1,0 +1,243 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { CDPSession } from "@playwright/test";
+import { finishStudentWelcome } from "./villageTouchStudent";
+
+type Pose = { x: number; z: number; yaw: number };
+type Session = { token: string; className: string };
+type ProgressRow = {
+  name: string;
+  workshops: Array<{ topicId: string; confirmedQuizIds: string[] }>;
+};
+
+const SAMPLE_MS = 260;
+const SOLID_DOOR = "1번 · 직육면체와 정육면체";
+const TOPIC_TITLES = [
+  "직육면체와 정육면체",
+  "겨냥도",
+  "면의 성질",
+  "정육면체 전개도",
+  "직육면체 전개도",
+];
+
+async function readDoor(page: Page): Promise<string | null> {
+  return await page
+    .locator(".village-action span")
+    .evaluateAll(
+      (nodes) =>
+        nodes.map((node) => node.textContent?.trim()).find(Boolean) ?? null,
+    );
+}
+
+async function touch(
+  page: Page,
+  cdp: CDPSession,
+  joystick: Locator,
+  dx: number,
+  dy: number,
+  wait: number,
+): Promise<void> {
+  const box = await joystick.boundingBox();
+  if (!box) throw new Error("이동 조이스틱을 찾지 못했어요.");
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  try {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [center],
+    });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: center.x + dx, y: center.y + dy }],
+    });
+    await page.waitForTimeout(wait);
+  } finally {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  }
+  await page.waitForTimeout(SAMPLE_MS);
+}
+
+async function enterSolidWorkshop(
+  page: Page,
+  pose: { current: Pose | null },
+): Promise<Locator> {
+  const joystick = page.getByRole("group", { name: "이동 조이스틱" });
+  const cdp = await page.context().newCDPSession(page);
+  for (let i = 0; i < 26; i += 1) {
+    if ((await readDoor(page)) === SOLID_DOOR) break;
+    const here = pose.current;
+    if (!here) throw new Error("실제 마을 위치를 확인하지 못했어요.");
+    const [dx, dz] = [0 - here.x, -11.85 - here.z];
+    const distance = Math.hypot(dx, dz);
+    if (distance < 0.92) break;
+    const heading = Math.atan2(dx, dz);
+    const error = Math.atan2(
+      Math.sin(heading - here.yaw),
+      Math.cos(heading - here.yaw),
+    );
+    if (Math.abs(error) > 0.15) {
+      const strength = Math.abs(error) < 0.35 ? 16 : 37;
+      const wait = Math.min(
+        630,
+        Math.max(100, (Math.abs(error) / 2.7) * 1000 + 65),
+      );
+      await touch(
+        page,
+        cdp,
+        joystick,
+        error > 0 ? -strength : strength,
+        0,
+        wait,
+      );
+    } else {
+      const wait = Math.min(
+        1050,
+        Math.max(210, ((distance - 0.18) / 4) * 1000 + 45),
+      );
+      await touch(page, cdp, joystick, 0, -42, wait);
+    }
+  }
+  await expect(page.locator(".village-action span")).toContainText(SOLID_DOOR);
+  await page.getByRole("button", { name: "들어가기" }).tap();
+  const bench = page.getByRole("button", { name: "작업대 열기" });
+  for (let i = 0; i < 16 && !(await bench.isVisible()); i += 1)
+    await touch(page, cdp, joystick, 0, -42, 560);
+  await bench.tap();
+  const panel = page.locator("aside.workbench-panel");
+  await panel.waitFor({ state: "visible" });
+  return panel;
+}
+
+test.describe("교사 진행도 팝업", () => {
+  test.skip(({ browserName }) => browserName !== "chromium");
+
+  test("같은 학급 학생의 실제 공방 progress를 터치로 확인한다", async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({
+      hasTouch: true,
+      viewport: { width: 1180, height: 820 },
+    });
+    const teacherPage = await context.newPage();
+    const studentPage = await context.newPage();
+    teacherPage.setDefaultTimeout(45_000);
+    studentPage.setDefaultTimeout(45_000);
+    const className = "검" + Date.now().toString(36).slice(-6);
+    const teacherCreate = teacherPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/classroom/create") &&
+        response.request().method() === "POST",
+    );
+    await teacherPage.goto("/teacher/");
+    await teacherPage.getByRole("button", { name: "시작하기" }).tap();
+    await teacherPage.getByLabel("학급 이름", { exact: true }).fill(className);
+    await teacherPage.getByRole("button", { name: "다음", exact: true }).tap();
+    await teacherPage.getByLabel("이름", { exact: true }).fill("선생");
+    await teacherPage.getByRole("button", { name: "선택", exact: true }).tap();
+    const teacherSession = (await (await teacherCreate).json()) as Session;
+    expect(teacherSession.className).toBe(className);
+    const trigger = teacherPage.getByRole("button", { name: "학생 진행도" });
+    await expect(trigger).toBeVisible();
+    const box = await trigger.boundingBox();
+    expect(box?.y).toBeLessThan(160);
+    expect(box!.x + box!.width).toBeGreaterThan(900);
+    await trigger.tap();
+    const dialog = teacherPage.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText("같은 학급에 학생이 아직 없어요."),
+    ).toBeVisible();
+    const pose = { current: null as Pose | null };
+    studentPage.on("request", (request) => {
+      if (
+        request.method() !== "POST" ||
+        !request.url().endsWith("/api/classroom/presence")
+      )
+        return;
+      try {
+        const body = request.postDataJSON() as
+          (Pose & { area?: string }) | null;
+        if (
+          body?.area === "village" &&
+          [body.x, body.z, body.yaw].every(Number.isFinite)
+        ) {
+          pose.current = { x: body.x, z: body.z, yaw: body.yaw };
+        }
+      } catch {
+        return;
+      }
+    });
+    const studentJoin = studentPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/classroom/join") &&
+        response.request().method() === "POST",
+    );
+    await studentPage.goto("/student/");
+    await studentPage.getByRole("button", { name: "시작하기" }).tap();
+    await studentPage.getByLabel("학급 이름", { exact: true }).fill(className);
+    await studentPage.getByRole("button", { name: "다음", exact: true }).tap();
+    await studentPage.getByLabel("이름", { exact: true }).fill("나래");
+    await studentPage.getByRole("button", { name: "선택", exact: true }).tap();
+    const studentSession = (await (await studentJoin).json()) as Session;
+    expect(studentSession.token).not.toBe(teacherSession.token);
+    expect(
+      studentPage.getByRole("button", { name: "학생 진행도" }),
+    ).toHaveCount(0);
+    await finishStudentWelcome(studentPage);
+    for (let i = 0; i < 28 && !pose.current; i += 1)
+      await studentPage.waitForTimeout(SAMPLE_MS);
+    expect(pose.current).not.toBeNull();
+    const panel = await enterSolidWorkshop(studentPage, pose);
+    const row = dialog.locator("li", { has: teacherPage.getByText("나래") });
+    await expect(row).toBeVisible();
+    await row.getByText("세부 단계 보기").tap();
+    await expect(row.locator("tbody tr")).toHaveCount(5);
+    await expect(row.locator("tbody tr").first()).toContainText(
+      TOPIC_TITLES[0],
+    );
+    await expect(row).toContainText(TOPIC_TITLES[4]);
+    await panel.getByRole("button", { name: "다음 활동" }).tap();
+    await expect(panel).toContainText("새 도형 분류하기");
+    await expect(row).toContainText("직육면체와 정육면체 구분하기", {
+      timeout: 15_000,
+    });
+    const read = await teacherPage.request.post(
+      "/api/classroom/progress-read",
+      { data: { token: teacherSession.token } },
+    );
+    expect(read.ok()).toBeTruthy();
+    const progress = (await read.json()) as { students: ProgressRow[] };
+    const student = progress.students.find((item) => item.name === "나래");
+    const solid = student?.workshops.find((item) => item.topicId === "SOLID");
+    expect(solid).toBeDefined();
+    const solidText = await row.innerText();
+    const check = /확인 (\d+)\/(\d+)/.exec(solidText);
+    expect(check).not.toBeNull();
+    expect(Number(check![1])).toBe(solid!.confirmedQuizIds.length);
+    await expect(row).toContainText(
+      "확인 " + solid!.confirmedQuizIds.length + "/" + check![2],
+    );
+    const otherName = "다른" + Date.now().toString(36).slice(-5);
+    const otherCreate = await teacherPage.request.post(
+      "/api/classroom/create",
+      { data: { className: otherName, name: "다른 선생", avatarId: "hero" } },
+    );
+    expect(otherCreate.ok()).toBeTruthy();
+    const otherSession = (await otherCreate.json()) as Session;
+    const otherRead = await teacherPage.request.post(
+      "/api/classroom/progress-read",
+      { data: { token: otherSession.token } },
+    );
+    expect(otherRead.ok()).toBeTruthy();
+    const otherProgress = (await otherRead.json()) as {
+      students: ProgressRow[];
+    };
+    expect(otherProgress.students.map((item) => item.name)).not.toContain(
+      "나래",
+    );
+    await dialog.getByRole("button", { name: "닫기" }).tap();
+    await expect(dialog).toBeHidden();
+  });
+});
