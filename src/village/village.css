@@ -188,6 +188,35 @@ button {
   left: 50%;
   transform: translateX(-50%);
 }
+.village-welcome {
+  position: absolute;
+  inset: auto 1rem max(1rem, env(safe-area-inset-bottom)) 1rem;
+  width: min(42rem, calc(100% - 2rem));
+  max-height: 58dvh;
+  overflow: auto;
+  padding: clamp(1rem, 2.5dvh, 1.6rem);
+  border: 2px solid #ffdf91;
+  background: #123f3ef2;
+  color: #fff3d0;
+  font: inherit;
+  font-size: clamp(1rem, 2.3dvh, 1.25rem);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  & button {
+    font: inherit;
+    min-height: 44px;
+    padding: 0.7rem 1.2rem;
+    border: 2px solid #ffdf91;
+    background: #f4bf65;
+    color: #3e2c23;
+  }
+  @media (orientation: landscape) {
+    inset: auto 1.2rem max(1rem, env(safe-area-inset-bottom)) auto;
+    width: min(32rem, 54vw);
+    max-height: 64dvh;
+  }
+}
 .village button:focus-visible {
   outline: 3px solid white;
   outline-offset: 4px;
