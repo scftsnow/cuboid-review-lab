@@ -8,6 +8,7 @@ import { useWorkshopSolid, type WorkshopModel } from "./useWorkshopSolid";
 import { workshopFigures } from "./workshopSolids";
 
 const answers: readonly SolidLabel[] = ["직육면체", "정육면체", "그 외"];
+const cubeAnswers: readonly SolidLabel[] = ["직육면체", "정육면체"];
 const total = workshopFigures.length;
 
 export function WorkshopClassification({
@@ -18,12 +19,22 @@ export function WorkshopClassification({
   onComplete: () => void;
 }) {
   const [solved, setSolved] = useState(() => readClassifiedCount(total));
+  const [selectedCubeAnswers, setSelectedCubeAnswers] = useState<
+    readonly SolidLabel[]
+  >([]);
   const [outcome, setOutcome] = useState<"correct" | "incorrect" | null>(
     solved === total ? "correct" : null,
   );
   const question = Math.min(solved, total - 1);
   const figure = workshopFigures[question];
+  const isCubeQuestion = figure.id === "solid-cube";
+  const needsAnotherName =
+    isCubeQuestion && selectedCubeAnswers.length === 1 && outcome !== "correct";
   useWorkshopSolid(model, figure.id);
+
+  useEffect(() => {
+    setSelectedCubeAnswers([]);
+  }, [solved]);
 
   useEffect(() => {
     if (outcome !== "correct") return;
@@ -41,7 +52,21 @@ export function WorkshopClassification({
 
   function answer(choice: SolidLabel) {
     if (outcome === "correct") return;
-    if (choice !== figure.answer) {
+
+    if (isCubeQuestion) {
+      if (!cubeAnswers.includes(choice)) {
+        setOutcome("incorrect");
+        return;
+      }
+      if (selectedCubeAnswers.includes(choice)) return;
+
+      const nextAnswers = [...selectedCubeAnswers, choice];
+      setSelectedCubeAnswers(nextAnswers);
+      if (nextAnswers.length < cubeAnswers.length) {
+        setOutcome(null);
+        return;
+      }
+    } else if (choice !== figure.answer) {
       setOutcome("incorrect");
       return;
     }
@@ -62,17 +87,22 @@ export function WorkshopClassification({
             type="button"
             disabled={outcome === "correct"}
             onClick={() => answer(choice)}
+            aria-pressed={
+              isCubeQuestion ? selectedCubeAnswers.includes(choice) : undefined
+            }
           >
             {choice}
           </button>
         ))}
       </div>
       <div role="status" aria-live="polite">
-        {outcome ? (
+        {outcome || needsAnotherName ? (
           <p className="workshop-feedback" data-outcome={outcome}>
             {outcome === "correct"
               ? "✓ 정답입니다!"
-              : "도형을 다시 살펴보고 골라 보세요."}
+              : outcome === "incorrect"
+                ? "도형을 다시 살펴보고 골라 보세요."
+                : "알맞은 이름을 하나 더 골라요."}
           </p>
         ) : null}
       </div>
