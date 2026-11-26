@@ -1,7 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Feedback, { type QuizFeedbackResult } from "../lesson/Feedback";
 import { TOPICS } from "../lesson/topics";
 import * as progress from "../progress/store";
+import {
+  applyWorkshopQuizReward,
+  type WorkshopRewardResult,
+} from "../progress/workshopRewardInventory";
 import { WorkshopBuild } from "./WorkshopBuild";
 import { WorkshopClassification } from "./WorkshopClassification";
 import { WorkshopCount } from "./WorkshopCount";
@@ -20,15 +24,38 @@ const labels = [
   "구성 요소 알아보기",
   "구성 요소 찾아 세기",
 ];
+const retryMessage = "저장에 실패했습니다. 같은 확인을 다시 눌러 주세요.";
+
+function savedCorrect(quizId: string): boolean {
+  const record = progress.getState().topicStates.SOLID?.results[quizId];
+  return record?.lastResult.outcome === "correct";
+}
+
+function acknowledgeSaved(quizId: string): boolean {
+  progress.acknowledgeFeedback(quizId);
+  const record = progress.getState().topicStates.SOLID?.results[quizId];
+  return (
+    record?.firstAcknowledged === true &&
+    !record.awaitingAck &&
+    !progress.getNotice()
+  );
+}
+
+function grantSaved(quizId: string): WorkshopRewardResult {
+  return applyWorkshopQuizReward({
+    topicId: topic.id,
+    quizId,
+    correct: savedCorrect(quizId),
+  });
+}
 
 function pendingCount(): QuizFeedbackResult | null {
   const record = progress.getState().topicStates.SOLID?.results[countQuiz.id];
   if (!record?.awaitingAck) return null;
-  const correct = record.lastResult.outcome === "correct";
   const hints = record.lastResult.reasons.filter(
     (reason) => !/^[A-Z0-9_]+$/.test(reason),
   );
-  return { quizId: countQuiz.id, correct, hints };
+  return { quizId: countQuiz.id, correct: savedCorrect(countQuiz.id), hints };
 }
 
 function restoreActivity() {
@@ -65,9 +92,26 @@ export function WorkshopActivity({
   const [index, setIndex] = useState(resume.index);
   const [pending, setPending] = useState(resume.pending);
   const [complete, setComplete] = useState(resume.complete);
+  const [status, setStatus] = useState<string | null>(null);
+  const restoredRewards = useRef(new Set<string>());
   const moveTo = useCallback((next: number) => {
     progress.setStep(topic.id, topic.stepIds[next]);
     setIndex(next);
+  }, []);
+
+  useEffect(() => {
+    for (const quiz of topic.quizzes) {
+      if (restoredRewards.current.has(quiz.id)) continue;
+      const record = progress.getState().topicStates.SOLID?.results[quiz.id];
+      if (
+        record?.firstAcknowledged !== true ||
+        record.awaitingAck ||
+        !savedCorrect(quiz.id)
+      )
+        continue;
+      restoredRewards.current.add(quiz.id);
+      if (!grantSaved(quiz.id).ok) setStatus(retryMessage);
+    }
   }, []);
 
   const classifyComplete = useCallback(() => {
@@ -76,11 +120,33 @@ export function WorkshopActivity({
       stepId: classifyQuiz.stepId,
       correct: true,
     });
-    progress.acknowledgeFeedback(classifyQuiz.id);
+    if (!savedCorrect(classifyQuiz.id)) return;
+    if (!acknowledgeSaved(classifyQuiz.id)) {
+      setStatus(retryMessage);
+      return;
+    }
+    if (!grantSaved(classifyQuiz.id).ok) {
+      setStatus(retryMessage);
+      return;
+    }
+    setStatus(null);
     moveTo(2);
   }, [moveTo]);
 
   const partsComplete = useCallback(() => moveTo(3), [moveTo]);
+
+  const acknowledgeCount = useCallback(() => {
+    if (!savedCorrect(countQuiz.id) || !acknowledgeSaved(countQuiz.id)) {
+      setStatus(retryMessage);
+      return false;
+    }
+    if (!grantSaved(countQuiz.id).ok) {
+      setStatus(retryMessage);
+      return false;
+    }
+    setStatus(null);
+    return true;
+  }, []);
 
   function submitCount(correct: boolean) {
     const hints = correct
@@ -96,7 +162,7 @@ export function WorkshopActivity({
   }
 
   function confirm() {
-    if (!pending?.correct) return;
+    if (!pending?.correct || !savedCorrect(countQuiz.id)) return;
     setPending(null);
     setComplete(true);
   }
@@ -156,16 +222,16 @@ export function WorkshopActivity({
         {progress.getNotice() ? (
           <p role="status">{progress.getNotice()}</p>
         ) : null}
+        {status ? <p role="alert">{status}</p> : null}
       </aside>
       {pending ? (
         <div className="workbench-curtain">
+          {status ? <p role="alert">{status}</p> : null}
           <Feedback
             quizId={pending.quizId}
             result={pending}
             onRetry={() => setPending(null)}
-            onAcknowledge={
-              pending.correct ? progress.acknowledgeFeedback : null
-            }
+            onAcknowledge={pending.correct ? acknowledgeCount : null}
             onContinue={pending.correct ? confirm : null}
             continueLabelKo="확인"
           />
