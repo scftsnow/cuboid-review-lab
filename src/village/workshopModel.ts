@@ -14,6 +14,11 @@ export type StudyModel = {
   pickables: readonly Object3D[];
   canPick?: (id: string) => boolean;
   onPick: (id: string | null) => void;
+  attachPointer?: (surface: {
+    element: HTMLCanvasElement;
+    camera: Camera;
+    rotate: (deltaX: number, deltaY: number) => void;
+  }) => () => void;
 };
 
 export function createWorkshopModel(
@@ -32,7 +37,13 @@ export function createWorkshopModel(
   >();
   let detach: (() => void) | undefined;
 
-  function show({ source, pickables, canPick, onPick }: StudyModel) {
+  function show({
+    source,
+    pickables,
+    canPick,
+    onPick,
+    attachPointer,
+  }: StudyModel) {
     clear();
     display.rotation.set(0, -0.54, 0);
     for (const part of [...source.children]) display.add(part);
@@ -44,19 +55,30 @@ export function createWorkshopModel(
         });
       }
     }
-    detach = attachScenePointer({
-      element: canvas,
-      camera,
-      pickables,
-      canPick: canPick && ((part) => canPick(part.userData.pickId)),
-      onGesture(gesture) {
-        if (gesture.kind === "tap") onPick(gesture.pickId);
-        if (gesture.kind === "rotate") {
-          display.rotation.y += gesture.deltaX * 0.008;
-          display.rotation.x += gesture.deltaY * 0.008;
-        }
-      },
-    });
+    if (attachPointer) {
+      detach = attachPointer({
+        element: canvas,
+        camera,
+        rotate(deltaX, deltaY) {
+          display.rotation.y += deltaX * 0.008;
+          display.rotation.x += deltaY * 0.008;
+        },
+      });
+    } else {
+      detach = attachScenePointer({
+        element: canvas,
+        camera,
+        pickables,
+        canPick: canPick && ((part) => canPick(part.userData.pickId)),
+        onGesture(gesture) {
+          if (gesture.kind === "tap") onPick(gesture.pickId);
+          if (gesture.kind === "rotate") {
+            display.rotation.y += gesture.deltaX * 0.008;
+            display.rotation.x += gesture.deltaY * 0.008;
+          }
+        },
+      });
+    }
     return clear;
   }
 
