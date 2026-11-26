@@ -100,17 +100,26 @@ export function useFountainAssembly({
     setGhost(null);
   }
 
+  function placementFor(
+    intent: FountainCellIntent,
+    nextRotation: QuarterTurn,
+    part: WorkshopPart,
+  ): PlacementInput | null {
+    const footprint = rotatedSize(part.dimensions, nextRotation);
+    if (footprint === null) return null;
+    return {
+      placementId: part.id + ":" + placementSerial.current,
+      partId: part.id,
+      size: { ...part.dimensions },
+      origin: originFromIntent(intent, footprint),
+      rotation: nextRotation,
+    };
+  }
+
   function previewAt(intent: FountainCellIntent): void {
     if (!selectedPart) return;
-    const size = rotatedSize(selectedPart.dimensions, rotation);
-    if (size === null) return;
-    const placement: PlacementInput = {
-      placementId: selectedPart.id + ":" + placementSerial.current,
-      partId: selectedPart.id,
-      size,
-      origin: originFromIntent(intent, size),
-      rotation,
-    };
+    const placement = placementFor(intent, rotation, selectedPart);
+    if (placement === null) return;
     targetRef.current = intent;
     setGhost({
       placement,
@@ -127,21 +136,13 @@ export function useFountainAssembly({
   function rotate(): void {
     const next = ((rotation + 1) % 4) as QuarterTurn;
     setRotation(next);
-    if (targetRef.current && selectedPart) {
-      const size = rotatedSize(selectedPart.dimensions, next);
-      if (size === null) return;
-      const placement: PlacementInput = {
-        placementId: selectedPart.id + ":" + placementSerial.current,
-        partId: selectedPart.id,
-        size,
-        origin: originFromIntent(targetRef.current, size),
-        rotation: next,
-      };
-      setGhost({
-        placement,
-        result: canPlacePlacement(placement, placements, BOUNDS),
-      });
-    }
+    if (!targetRef.current || !selectedPart) return;
+    const placement = placementFor(targetRef.current, next, selectedPart);
+    if (placement === null) return;
+    setGhost({
+      placement,
+      result: canPlacePlacement(placement, placements, BOUNDS),
+    });
   }
 
   function confirmPlacement(): void {
