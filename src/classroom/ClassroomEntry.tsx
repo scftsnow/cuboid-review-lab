@@ -24,11 +24,11 @@ export function selectProgressMemberBeforeRender(
   session: ClassroomSession | undefined,
   role: ClassroomRole,
 ): void {
-  if (role !== "student") {
+  if (role !== "student" || !session) {
     selectProgressMember(null);
     return;
   }
-  if (!session || !isValidProgressMemberId(session.id)) {
+  if (!isValidProgressMemberId(session.id)) {
     throw new Error("학급 세션을 확인하지 못했어요.");
   }
   selectProgressMember(session.id);
