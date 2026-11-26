@@ -45,6 +45,8 @@ function classroomMiddleware(
     create: directory.create,
     join: directory.join,
     presence: directory.present,
+    "progress-update": directory.updateProgress,
+    "progress-read": directory.readProgress,
   };
   const isRoute = (path: string): path is keyof typeof routes =>
     Object.hasOwn(routes, path);
