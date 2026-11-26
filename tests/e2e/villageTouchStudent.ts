@@ -43,16 +43,31 @@ function wrap(stage: string, topic: WorkshopTopic | undefined, error: unknown): 
 // prettier-ignore
 function doorInfo(topic: WorkshopTopic): Door { const info = DOORS[topic]; if (!info) fail("topic", topic, "unknown workshop topic"); return info; }
 
-export async function createVillageTouchStudent(page: Page): Promise<VillageTouchStudent> {
+export async function createVillageTouchStudent(
+  page: Page,
+): Promise<VillageTouchStudent> {
   page.setDefaultTimeout(45_000);
   let pose: Pose | null = null;
   const className = `검${Date.now().toString(36).slice(-7)}`;
 
   page.on("request", (request) => {
-    if (request.method() !== "POST" || !request.url().endsWith("/api/classroom/presence")) return;
+    if (
+      request.method() !== "POST" ||
+      !request.url().endsWith("/api/classroom/presence")
+    )
+      return;
     try {
       const body = request.postDataJSON() as Record<string, unknown> | null;
-      if (body?.area === "village" && typeof body.x === "number" && typeof body.z === "number" && typeof body.yaw === "number" && Number.isFinite(body.x) && Number.isFinite(body.z) && Number.isFinite(body.yaw)) pose = { x: body.x, z: body.z, yaw: body.yaw };
+      if (
+        body?.area === "village" &&
+        typeof body.x === "number" &&
+        typeof body.z === "number" &&
+        typeof body.yaw === "number" &&
+        Number.isFinite(body.x) &&
+        Number.isFinite(body.z) &&
+        Number.isFinite(body.yaw)
+      )
+        pose = { x: body.x, z: body.z, yaw: body.yaw };
     } catch {
       return;
     }
@@ -60,7 +75,9 @@ export async function createVillageTouchStudent(page: Page): Promise<VillageTouc
 
   let joystick: Locator;
   try {
-    const fixture = await page.request.post("/api/classroom/create", { data: { className, name: "모래", avatarId: "robot" } });
+    const fixture = await page.request.post("/api/classroom/create", {
+      data: { className, name: "모래", avatarId: "robot" },
+    });
     if (!fixture.ok()) throw new Error(`classroom HTTP ${fixture.status()}`);
     await page.goto("/student/");
     await button(page, "시작하기").tap({ timeout: 35_000 });
@@ -70,7 +87,8 @@ export async function createVillageTouchStudent(page: Page): Promise<VillageTouc
     await button(page, "선택").tap();
     joystick = page.getByRole("group", { name: "이동 조이스틱" });
     await joystick.waitFor({ timeout: 35_000 });
-    for (let i = 0; i < 28 && !pose; i += 1) await page.waitForTimeout(SAMPLE_MS);
+    for (let i = 0; i < 28 && !pose; i += 1)
+      await page.waitForTimeout(SAMPLE_MS);
     if (!pose) throw new Error("No live village pose observed");
   } catch (error) {
     wrap("fixture-entry", undefined, error);
@@ -86,16 +104,31 @@ export async function createVillageTouchStudent(page: Page): Promise<VillageTouc
   // prettier-ignore
   function requirePose(stage: string, topic?: WorkshopTopic): Pose { if (!pose) fail(stage, topic, "no live village presence"); return pose; }
 
-  async function touch(dx: number, dy: number, wait: number, stage: string, topic?: WorkshopTopic) {
+  async function touch(
+    dx: number,
+    dy: number,
+    wait: number,
+    stage: string,
+    topic?: WorkshopTopic,
+  ) {
     const box = await joystick.boundingBox();
     if (!box) fail(stage, topic, "joystick unavailable");
     const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     try {
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [center] });
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: center.x + dx, y: center.y + dy }] });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [center],
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: center.x + dx, y: center.y + dy }],
+      });
       await page.waitForTimeout(wait);
     } finally {
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
     }
     await page.waitForTimeout(SAMPLE_MS);
   }
