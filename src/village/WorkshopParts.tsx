@@ -75,24 +75,6 @@ export function WorkshopParts({
           </button>
         ))}
       </div>
-      <div
-        className="workbench-part-grid"
-        role="group"
-        aria-label={`${workshopPartLabels[kind]} 선택`}
-      >
-        {workshopParts[kind].map((id, index) => (
-          <button
-            key={id}
-            type="button"
-            aria-label={`${workshopPartLabels[kind]} ${index + 1}`}
-            aria-pressed={selected.includes(id)}
-            disabled={complete}
-            onClick={() => pick(id)}
-          >
-            {index + 1}
-          </button>
-        ))}
-      </div>
       <div role="status" aria-live="polite">
         {complete || notice ? (
           <p
