@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
 import { TOPICS, type TopicId } from "../lesson/topics";
 import { VillageJoystick } from "./VillageJoystick";
+import { VillageWelcome } from "./VillageWelcome";
 import { WorkshopActivity } from "./WorkshopActivity";
 import { WorkshopTopicActivity } from "./WorkshopTopicActivity";
 import {
@@ -31,6 +32,7 @@ export function VillageScreen({
   const [stage, setStage] = useState<Stage>("loading");
   const [approach, setApproach] = useState<WorkshopApproach>(null);
   const [activeTopic, setActiveTopic] = useState<TopicId | null>(null);
+  const [welcomeDone, setWelcomeDone] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -81,6 +83,8 @@ export function VillageScreen({
   }, [session, stage]);
 
   const walking = stage === "walk" || stage === "room";
+  const showWelcome =
+    stage === "walk" && session?.role === "student" && !welcomeDone;
   const title =
     stage === "overview" ||
     stage === "loading" ||
@@ -146,7 +150,7 @@ export function VillageScreen({
   return (
     <main className="village" data-stage={stage}>
       <canvas ref={canvas} className="village-canvas" aria-hidden="true" />
-      {walking ? (
+      {walking && !showWelcome ? (
         <>
           <VillageJoystick onChange={(x, z) => world.current?.move(x, z)} />
           {!doorAction && !benchAction ? (
@@ -172,6 +176,9 @@ export function VillageScreen({
             </div>
           ) : null}
         </>
+      ) : null}
+      {showWelcome ? (
+        <VillageWelcome onFinish={() => setWelcomeDone(true)} />
       ) : null}
       {workshopProps && activeTopic ? (
         activeTopic === "SOLID" ? (
