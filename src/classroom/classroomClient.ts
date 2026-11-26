@@ -8,6 +8,13 @@ import type {
   ClassroomProgressResponse,
   WorkshopProgress,
 } from "./classroomProgressContract";
+import {
+  CLASSROOM_WORK_ROUTES,
+  type ClassroomWorkDetail as ClassroomWorkGetResponse,
+  type ClassroomWorkListResponse,
+  type ClassroomWorkRegistration as ClassroomWorkRegisterRequest,
+  type ClassroomWorkSummary as ClassroomWorkRegisterResponse,
+} from "./classroomWorkContract";
 
 async function post<T>(
   action: string,
@@ -77,4 +84,39 @@ export function readClassroomProgress(
   signal?: AbortSignal,
 ): Promise<ClassroomProgressResponse> {
   return post<ClassroomProgressResponse>("progress-read", { token }, signal);
+}
+
+export function listClassroomWorks(
+  token: string,
+  signal?: AbortSignal,
+): Promise<ClassroomWorkListResponse> {
+  return post<ClassroomWorkListResponse>(
+    CLASSROOM_WORK_ROUTES.list,
+    { token },
+    signal,
+  );
+}
+
+export function registerClassroomWork(
+  token: string,
+  request: ClassroomWorkRegisterRequest,
+  signal?: AbortSignal,
+): Promise<ClassroomWorkRegisterResponse> {
+  return post<ClassroomWorkRegisterResponse>(
+    CLASSROOM_WORK_ROUTES.register,
+    { token, ...request },
+    signal,
+  );
+}
+
+export function getClassroomWork(
+  token: string,
+  workId: string,
+  signal?: AbortSignal,
+): Promise<ClassroomWorkGetResponse> {
+  return post<ClassroomWorkGetResponse>(
+    CLASSROOM_WORK_ROUTES.detail,
+    { token, workId },
+    signal,
+  );
 }
