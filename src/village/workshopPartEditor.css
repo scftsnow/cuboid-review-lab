@@ -1,0 +1,204 @@
+.workbench-panel .workbench-dimensions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin: 0.6rem 0;
+}
+
+.workbench-panel .workbench-dimension {
+  display: grid;
+  grid-template-columns:
+    minmax(1.5rem, 1fr)
+    minmax(1.35rem, auto)
+    minmax(1.5rem, 1fr);
+  grid-template-rows: auto auto;
+  gap: 0.08rem 0.14rem;
+  min-width: 0;
+  align-items: center;
+}
+
+.workbench-panel .workbench-dimension > span {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: #6a4c39;
+  font-size: 0.76rem;
+  font-weight: 750;
+  line-height: 1.15;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-panel .workbench-dimension > button {
+  grid-row: 2;
+  width: 100%;
+  min-width: 1.5rem;
+  height: 1.62rem;
+  min-height: 1.62rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.2rem;
+  background: #e8c99b;
+  box-shadow: none;
+  color: #3d2c23;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.workbench-panel .workbench-dimension > button:first-of-type {
+  grid-column: 1;
+}
+
+.workbench-panel .workbench-dimension > button:last-of-type {
+  grid-column: 3;
+}
+
+.workbench-panel .workbench-dimension > output {
+  grid-row: 2;
+  grid-column: 2;
+  min-width: 0;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 850;
+  line-height: 1.2;
+}
+
+.workbench-panel .workbench-dimension > button:focus-visible,
+.workbench-panel button[aria-label="돌리기"]:focus-visible,
+.workbench-panel button[aria-label="그리기"]:focus-visible,
+.workbench-panel button[aria-label="면 색칠"]:focus-visible,
+.workbench-panel button[aria-label="실행 취소"]:focus-visible,
+.workbench-panel button[aria-label="다시 실행"]:focus-visible,
+.workbench-panel input[type="color"]:focus-visible {
+  outline: 2px solid #285f49;
+  outline-offset: 1px;
+}
+
+.workbench-panel .workbench-dimension > button:disabled {
+  opacity: 0.4;
+}
+
+.workbench-panel
+  :is(section, div):has(> [role="group"] > button[aria-label="돌리기"]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0.6rem 0;
+}
+
+.workbench-panel
+  :is(section, div, fieldset):has(> button[aria-label="돌리기"]) {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.workbench-panel button[aria-label="돌리기"],
+.workbench-panel button[aria-label="그리기"],
+.workbench-panel button[aria-label="면 색칠"] {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0.28rem 0.42rem;
+  border-color: #d6b585;
+  border-radius: 0.28rem;
+  background: #f8e8cc;
+  color: #3d2c23;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.workbench-panel button[aria-label="돌리기"][aria-pressed="true"],
+.workbench-panel button[aria-label="그리기"][aria-pressed="true"],
+.workbench-panel button[aria-label="면 색칠"][aria-pressed="true"] {
+  border-color: #395b48;
+  background: #3c624c;
+  color: #fcf5db;
+}
+
+.workbench-panel :is(label, div):has(> input[type="color"]) {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  color: #59402f;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.workbench-panel input[type="color"] {
+  flex: 0 0 auto;
+  width: 2.2rem;
+  height: 1.9rem;
+  min-width: 0;
+  padding: 1px;
+  border: 1px solid #d6b585;
+  border-radius: 0.24rem;
+  background: #fff9ed;
+  cursor: pointer;
+}
+
+.workbench-panel :is(div, section):has(> button[aria-label="실행 취소"]) {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.workbench-panel button[aria-label="실행 취소"],
+.workbench-panel button[aria-label="다시 실행"] {
+  width: 2rem;
+  min-width: 2rem;
+  height: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  border-color: #d6b585;
+  border-radius: 0.28rem;
+  background: #f8e8cc;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.workbench-panel
+  :is(section, div):has(> button[aria-label="돌리기"])
+  :is(label, div):has(> input[type="color"]) {
+  margin-left: auto;
+}
+
+.workbench-panel button[aria-label="실행 취소"]:disabled,
+.workbench-panel button[aria-label="다시 실행"]:disabled {
+  opacity: 0.42;
+}
+
+@media (max-width: 420px) {
+  .workbench-panel .workbench-dimensions {
+    gap: 0.24rem;
+  }
+
+  .workbench-panel .workbench-dimension {
+    column-gap: 0.08rem;
+  }
+
+  .workbench-panel .workbench-dimension > span {
+    font-size: 0.72rem;
+  }
+
+  .workbench-panel .workbench-dimension > button {
+    min-width: 1.4rem;
+    height: 1.55rem;
+    min-height: 1.55rem;
+    font-size: 0.95rem;
+  }
+
+  .workbench-panel button[aria-label="돌리기"],
+  .workbench-panel button[aria-label="그리기"],
+  .workbench-panel button[aria-label="면 색칠"] {
+    font-size: 0.74rem;
+  }
+}
