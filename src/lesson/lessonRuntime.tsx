@@ -68,6 +68,17 @@ export const progressStore: ProgressStore = {
     store.acknowledgeFeedback(quizId);
     return true;
   },
+  getAcknowledgedQuizIds(topicId) {
+    try {
+      const results = store.getState().topicStates[topicId as TopicId]?.results;
+      if (results === undefined) return [];
+      return Object.entries(results)
+        .filter(([, record]) => record?.firstAcknowledged === true)
+        .map(([quizId]) => quizId);
+    } catch {
+      return [];
+    }
+  },
   getPendingResult(topicId, quizId): PendingResult | null {
     try {
       const record =
