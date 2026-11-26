@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import {
+  getWorkshopRewardCount,
+  readWorkshopRewardLedger,
+  updateWorkshopRewardPart,
+} from "../progress/workshopRewardInventory";
+import {
   createWorkshopPart,
   kindOf,
   MAX_LENGTH,
@@ -24,7 +29,8 @@ const gesture = {
   fill: "도형 면을 눌러 색을 칠해 보세요.",
 } as const;
 
-type Stored = { parts: WorkshopPart[]; message: string; success: boolean };
+// prettier-ignore
+type Stock = { rewards: WorkshopPart[]; rewardCount: number; legacy: WorkshopPart[]; message: string; success: boolean };
 
 function counts(parts: WorkshopPart[]) {
   const cube = parts.filter(
@@ -33,13 +39,25 @@ function counts(parts: WorkshopPart[]) {
   return { cube, cuboid: parts.length - cube };
 }
 
-function loadStored(): Stored {
+function loadStock(): Stock {
   try {
-    return { parts: readWorkshopParts(), message: "", success: false };
+    const ledger = readWorkshopRewardLedger();
+    const rewardCount = getWorkshopRewardCount();
+    return {
+      rewards: [...ledger.parts],
+      rewardCount,
+      legacy: readWorkshopParts().filter(
+        (part) => !ledger.rewardIds.includes(part.id),
+      ),
+      message: rewardCount === 0 ? "아직 획득한 보상 부품이 없어요." : "",
+      success: false,
+    };
   } catch {
     return {
-      parts: [],
-      message: "저장한 부품을 불러오지 못했어요.",
+      rewards: [],
+      rewardCount: 0,
+      legacy: [],
+      message: "보상 원장 또는 저장한 부품을 불러오지 못했어요.",
       success: false,
     };
   }
@@ -66,19 +84,20 @@ export function WorkshopBuild({
     lengths,
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [stored, setStored] = useState<Stored>(loadStored);
+  const [stock, setStock] = useState<Stock>(loadStock);
   const [celebrated, setCelebrated] = useState(false);
   const kind = kindOf(lengths);
-  const { cube: cubeCount, cuboid: cuboidCount } = counts(stored.parts);
-  const savedForKind = stored.parts.find(
+  const { cube: cubeCount, cuboid: cuboidCount } = counts(stock.legacy);
+  const savedForKind = [...stock.rewards, ...stock.legacy].find(
     (part) => kindOf(part.dimensions) === kind,
   );
-  const hasSavedParts = stored.parts.length > 0;
+  const selectedReward = stock.rewards.find((part) => part.id === selectedId);
 
   useEffect(() => {
+    if (selectedReward !== undefined) return;
     replaceFaces(savedForKind?.faces ?? {});
     setSelectedId(savedForKind?.id ?? null);
-  }, [kind, savedForKind]);
+  }, [kind, savedForKind, selectedReward]);
 
   function openPart(part: WorkshopPart): void {
     setLengths({ ...part.dimensions });
@@ -86,21 +105,66 @@ export function WorkshopBuild({
     setSelectedId(part.id);
   }
 
+  function partButtons(parts: WorkshopPart[], reward: boolean) {
+    return parts.map((part) => (
+      <button
+        key={part.id}
+        type="button"
+        data-reward-id={reward ? part.id : undefined}
+        aria-pressed={selectedId === part.id}
+        onClick={() => openPart(part)}
+      >
+        {kindName[kindOf(part.dimensions)]} {part.dimensions.width}×
+        {part.dimensions.height}×{part.dimensions.depth}
+        {reward ? " " + part.id : null}
+      </button>
+    ));
+  }
+
+  function saveReward(reward: WorkshopPart): void {
+    const result = updateWorkshopRewardPart({
+      id: reward.id,
+      dimensions: lengths,
+      faces,
+    });
+    if (!result.ok) {
+      setStock((current) => ({
+        ...current,
+        success: false,
+        message: "보상 부품을 저장하지 못했어요. 다시 시도해 주세요.",
+      }));
+      return;
+    }
+    setStock({
+      ...loadStock(),
+      success: true,
+      message:
+        result.status === "success-empty"
+          ? "변경된 내용이 없어요."
+          : reward.id + " 보상 부품을 수정했어요.",
+    });
+  }
+
   function save(): void {
+    if (selectedReward !== undefined) {
+      saveReward(selectedReward);
+      return;
+    }
     const wasComplete = cubeCount > 0 && cuboidCount > 0;
     try {
       const parts = createWorkshopPart(lengths, faces);
       const next = counts(parts);
-      setStored({
-        parts,
+      setStock((current) => ({
+        ...current,
+        legacy: parts,
         success: true,
         message: `${kindName[kind]} 부품을 ${savedForKind ? "수정했어요" : "저장했어요"}. 정육면체 ${next.cube}개 · 직육면체 ${next.cuboid}개`,
-      });
+      }));
       if (!wasComplete && next.cube > 0 && next.cuboid > 0) {
         setCelebrated(true);
       }
     } catch {
-      setStored((current) => ({
+      setStock((current) => ({
         ...current,
         success: false,
         message:
@@ -126,60 +190,28 @@ export function WorkshopBuild({
         </header>
         <h2>{mode === "edit" ? "저장한 부품 편집" : "도형 부품 만들기"}</h2>
         <p>가로, 세로, 높이를 정하고 여섯 면을 색칠하거나 그려 보세요.</p>
-        {hasSavedParts ? (
+        {stock.rewards.length > 0 ? (
           <div className="workbench-stock">
-            <p>저장한 부품 열기</p>
-            {stored.parts.map((part) => {
-              const { width, height, depth } = part.dimensions;
-              return (
-                <button
-                  key={part.id}
-                  type="button"
-                  aria-pressed={selectedId === part.id}
-                  onClick={() => openPart(part)}
-                >
-                  {kindName[kindOf(part.dimensions)]} {width}×{height}×{depth}
-                </button>
-              );
-            })}
+            <p>
+              획득한 보상 부품 <strong>{stock.rewardCount}개</strong>
+            </p>
+            {partButtons(stock.rewards, true)}
           </div>
         ) : null}
+        {stock.legacy.length > 0 ? (
+          <div className="workbench-stock">
+            <p>자유 제작 부품 열기</p>
+            {partButtons(stock.legacy, false)}
+          </div>
+        ) : null}
+        {/* prettier-ignore */}
         <div className="workbench-dimensions">
           {axes.map(({ id, label }) => (
-            <div
-              className="workbench-dimension"
-              key={id}
-              role="group"
-              aria-label={label}
-            >
+            <div className="workbench-dimension" key={id} role="group">
               <span>{label}</span>
-              <button
-                type="button"
-                aria-label={`${label} 줄이기`}
-                disabled={lengths[id] <= MIN_LENGTH}
-                onClick={() =>
-                  setLengths((current) => ({
-                    ...current,
-                    [id]: current[id] - 1,
-                  }))
-                }
-              >
-                −
-              </button>
+              <button type="button" aria-label={label + " 줄이기"} disabled={lengths[id] <= MIN_LENGTH} onClick={() => setLengths((current) => ({ ...current, [id]: current[id] - 1 }))}>−</button>
               <output>{lengths[id]}</output>
-              <button
-                type="button"
-                aria-label={`${label} 늘리기`}
-                disabled={lengths[id] >= MAX_LENGTH}
-                onClick={() =>
-                  setLengths((current) => ({
-                    ...current,
-                    [id]: current[id] + 1,
-                  }))
-                }
-              >
-                +
-              </button>
+              <button type="button" aria-label={label + " 늘리기"} disabled={lengths[id] >= MAX_LENGTH} onClick={() => setLengths((current) => ({ ...current, [id]: current[id] + 1 }))}>+</button>
             </div>
           ))}
         </div>
@@ -191,29 +223,18 @@ export function WorkshopBuild({
           {savedForKind ? "수정 저장" : "저장"}
         </button>
         <div className="workbench-stock">
-          <p>
-            저장한 부품{" "}
-            <strong>
-              정육면체 {cubeCount}개 · 직육면체 {cuboidCount}개
-            </strong>
-          </p>
-          {stored.message ? (
-            <p
-              role="status"
-              aria-live="polite"
-              data-outcome={stored.success ? "correct" : undefined}
-            >
-              {stored.message}
-            </p>
+          {/* prettier-ignore */}
+          <p>자유 제작 부품 <strong>정육면체 {cubeCount}개 · 직육면체 {cuboidCount}개</strong></p>
+          {stock.message ? (
+            // prettier-ignore
+            <p role="status" aria-live="polite" data-outcome={stock.success ? "correct" : undefined}>{stock.message}</p>
           ) : null}
           {celebrated && cubeCount > 0 && cuboidCount > 0 ? (
             <div data-celebration="complete">
-              <p>
-                <strong>첫 학습 완료</strong>
-              </p>
-              <button type="button" onClick={onClose}>
-                공방으로 돌아가기
-              </button>
+              {/* prettier-ignore */}
+              <p><strong>첫 학습 완료</strong></p>
+              {/* prettier-ignore */}
+              <button type="button" onClick={onClose}>공방으로 돌아가기</button>
             </div>
           ) : null}
         </div>
