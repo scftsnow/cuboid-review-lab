@@ -13,6 +13,7 @@ import type {
 import {
   canPlacePlacement,
   removeLastPlacement,
+  rotatedSize,
   type GridBounds,
   type GridPoint,
   type PlacementFailureCode,
@@ -73,16 +74,6 @@ function partLabel(part: WorkshopPart): string {
   return "파츠 " + width + "×" + height + "×" + depth;
 }
 
-function rotatedSize(
-  size: PlacementSize,
-  rotation: QuarterTurn,
-): PlacementSize {
-  if (rotation === 1 || rotation === 3) {
-    return { width: size.depth, height: size.height, depth: size.width };
-  }
-  return { ...size };
-}
-
 function originFromIntent(
   intent: FountainCellIntent,
   size: PlacementSize,
@@ -137,12 +128,13 @@ export function FountainAssembly({
 
   function previewAt(intent: FountainCellIntent, nextRotation: QuarterTurn) {
     if (!selectedPart) return;
-    const size = rotatedSize(selectedPart.dimensions, nextRotation);
+    const footprint = rotatedSize(selectedPart.dimensions, nextRotation);
+    if (!footprint) return;
     const placement: PlacementInput = {
       placementId: selectedPart.id + ":" + placementSerial,
       partId: selectedPart.id,
-      size,
-      origin: originFromIntent(intent, size),
+      size: { ...selectedPart.dimensions },
+      origin: originFromIntent(intent, footprint),
       rotation: nextRotation,
     };
     setTarget(intent);
