@@ -128,8 +128,8 @@ test("B2: 면 색과 터치 획이 같은 부품으로 저장되고 재편집된
   await btn(page, "가로 늘리기").tap(); await btn(page, "가로 늘리기").tap();
   await expect(page.getByText("현재 도형", { exact: false })).toContainText("직육면체");
   await btn(page, "면 색칠").tap(); await page.locator('input[type="color"]').fill("#d1495b"); await paint(page);
-  const save = page.getByRole("button", { name: /부품 (만들기|수정 저장)/ });
-  await save.tap(); await expect(page.locator('p[role="status"][data-outcome]')).toContainText("직육면체 부품을");
+  const save = page.getByRole("button", { name: /^(저장|수정 저장)$/ });
+  await save.tap(); await expect(page.locator('p[role="status"][data-outcome]')).toContainText("직육면체 부품을 저장했어요");
   const first = (await parts(page))[0];
   expect(first.dimensions).toEqual({ width: 5, height: 3, depth: 3 });
   const designs = Object.values(first.faces ?? {});
@@ -149,8 +149,8 @@ test("B2: 면 색과 터치 획이 같은 부품으로 저장되고 재편집된
 test("B3: 첫 저장은 일반 성공, 두 종류 달성만 전체 완료 효과", async ({ page }) => {
   await seed(page, { topics: ["SOLID"] });
   const student = await enter(page, "SOLID");
-  const save = page.getByRole("button", { name: /부품 (만들기|수정 저장)/ });
-  await save.tap(); await expect(page.locator('p[role="status"][data-outcome]')).toContainText("정육면체 부품을 만들었어요");
+  const save = page.getByRole("button", { name: /^(저장|수정 저장)$/ });
+  await save.tap(); await expect(page.locator('p[role="status"][data-outcome]')).toContainText("정육면체 부품을 저장했어요");
   await expect(page.locator('[data-celebration="complete"]')).toHaveCount(0);
   await btn(page, "가로 늘리기").tap(); await save.tap();
   await expect(page.locator('[data-celebration="complete"]')).toBeVisible();
