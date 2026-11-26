@@ -3,6 +3,7 @@ import type { ClassroomSession } from "../classroom/classroomContract";
 import type { TopicId } from "../lesson/topics";
 import { createClassroomPeers } from "./classroomPeers";
 import { addVillageSigns } from "./villageSigns";
+import { readVillageApproach, villageApproachKey } from "./villageApproach";
 import { createBlocks } from "./villageBlocks";
 import {
   drawBuildings,
@@ -26,7 +27,10 @@ import { createWorkshopVisit } from "./workshopVisit";
 type VillagePhase =
   "overview" | "travel" | "walk" | "room" | "bench-travel" | "study";
 export type WorkshopApproach =
-  { kind: "door"; topicId: TopicId } | { kind: "bench" } | null;
+  | { kind: "door"; topicId: TopicId }
+  | { kind: "bench" }
+  | { kind: "fountain" }
+  | null;
 type Callbacks = {
   onWalk: () => void;
   onApproach: (approach: WorkshopApproach) => void;
@@ -132,16 +136,13 @@ export async function createVillageScene(
       }
     }
     function checkProximity() {
-      const door =
-        phase === "walk" ? nearWorkshopDoor(position.x, position.z) : null;
-      const next: WorkshopApproach = door
-        ? { kind: "door", topicId: door.topicId }
-        : phase === "room" && nearBench(position.x, position.z)
-          ? { kind: "bench" }
-          : null;
-      const key = (a: WorkshopApproach) =>
-        a?.kind === "door" ? `door:${a.topicId}` : (a?.kind ?? "none");
-      if (key(proximity) === key(next)) return;
+      if (phase !== "walk" && phase !== "room") return;
+      const next = readVillageApproach({
+        phase,
+        x: position.x,
+        z: position.z,
+      });
+      if (villageApproachKey(proximity) === villageApproachKey(next)) return;
       proximity = next;
       callbacks.onApproach(next);
     }
