@@ -1,0 +1,250 @@
+import { expect, type CDPSession, type Page } from "@playwright/test";
+import { Group, Mesh, Raycaster, Vector2, Vector3, type Object3D } from "three";
+import { benchSurface } from "../../src/village/workshopRoom";
+import {
+  buildWorkshopSolid,
+  isWorkshopPart,
+  workshopPartKinds,
+  workshopPartLabels,
+  workshopParts,
+  type WorkshopPartKind,
+} from "../../src/village/workshopSolids";
+import { createVillageCamera } from "../../src/village/villageCamera";
+
+type Point = { x: number; y: number };
+type Box = { x: number; y: number; width: number; height: number };
+type Rotation = { x: number; y: number };
+type Pixel = number[];
+type Progress = ReturnType<Page["getByRole"]>;
+type Counts = Record<WorkshopPartKind, number>;
+type Touch = { page: Page; box: Box; rotation: Rotation; cdp: CDPSession };
+
+const RADIANS_PER_PIXEL = 0.008;
+const INITIAL_YAW = -0.54;
+const scene = buildWorkshopSolid("solid-cuboid");
+const raycaster = new Raycaster();
+const pointer = new Vector2();
+
+export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
+  await expect(
+    page.getByRole("heading", { name: "구성 요소 알아보기", exact: true }),
+  ).toBeVisible();
+  const canvas = page.locator("canvas").first();
+  await expect(canvas).toBeVisible();
+  const box = (await canvas.boundingBox())!;
+  const progress = page.getByRole("group", { name: "구성 요소 진행" });
+  await expect(progress).toBeVisible();
+  await expect(progress.getByRole("button")).toHaveCount(0);
+  const counts: Counts = { face: 0, edge: 0, vertex: 0 };
+  const rotation: Rotation = { x: 0, y: INITIAL_YAW };
+  const cdp = await page.context().newCDPSession(page);
+  const touch: Touch = { page, box, rotation, cdp };
+  await expectCounts(progress, counts);
+  await expectActive(progress, "face", 0);
+  for (const [groupIndex, kind] of workshopPartKinds.entries()) {
+    const ids = workshopParts[kind];
+    let lastStart: Point | undefined;
+    let lastBefore: Pixel | undefined;
+    for (const [index, id] of ids.entries()) {
+      await expectActive(progress, kind, index);
+      const point = await findTouchPoint(touch, kind, id);
+      const before = await screenshotPixel(page, box, point);
+      if (index === ids.length - 1) {
+        lastStart = point;
+        lastBefore = before;
+      }
+      await page.touchscreen.tap(point.x, point.y);
+      counts[kind] = index + 1;
+      await expectCounts(progress, counts);
+      await expectActive(progress, kind, counts[kind]);
+      if (index === 0 || index === ids.length - 1) {
+        const after = await screenshotPixel(page, box, point);
+        expect(samePixel(before, after)).toBe(false);
+        if (index === 0) await page.touchscreen.tap(point.x, point.y);
+        if (index === 0) await expectCounts(progress, counts);
+      }
+    }
+    const nextKind = workshopPartKinds[groupIndex + 1];
+    if (!nextKind || !lastStart || !lastBefore) continue;
+    await expectActive(progress, nextKind, 0);
+    await expectCounts(progress, counts);
+    await expect(
+      progress.getByText(
+        workshopPartLabels[kind] +
+          " " +
+          workshopParts[kind].length +
+          "개를 모두 찾았어요!",
+      ),
+    ).toBeVisible();
+    const restored = await screenshotPixel(page, box, lastStart);
+    expect(samePixel(lastBefore, restored)).toBe(true);
+  }
+  await expect(
+    page.getByRole("heading", { name: "구성 요소 찾아 세기", exact: true }),
+  ).toBeVisible();
+  await expectCounts(progress, counts);
+}
+
+function countText(kind: WorkshopPartKind, count: number) {
+  return (
+    workshopPartLabels[kind] + " " + count + "/" + workshopParts[kind].length
+  );
+}
+
+async function expectCounts(progress: Progress, counts: Counts) {
+  for (const kind of workshopPartKinds) {
+    await expect(
+      progress.getByText(countText(kind, counts[kind]), { exact: true }),
+    ).toBeVisible();
+  }
+}
+
+async function expectActive(
+  progress: Progress,
+  kind: WorkshopPartKind,
+  count: number,
+) {
+  const active = progress.locator('[aria-current="step"]');
+  await expect(active).toHaveCount(1);
+  await expect(active).toHaveText(new RegExp("^" + countText(kind, count)));
+}
+
+async function findTouchPoint(
+  touch: Touch,
+  kind: WorkshopPartKind,
+  id: string,
+): Promise<Point> {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const point = projectPick(touch, kind, id);
+    if (point) return point;
+    if (attempt % 6 < 4) {
+      await drag(touch, 55, 0);
+    } else {
+      const sign = Math.floor(attempt / 6) % 2 === 0 ? 1 : -1;
+      await drag(touch, 0, 25 * sign);
+    }
+  }
+  throw new Error("WORKSHOP_PART_NOT_TOUCHABLE:" + kind + ":" + id);
+}
+
+function projectPick(
+  touch: Touch,
+  kind: WorkshopPartKind,
+  id: string,
+): Point | undefined {
+  const { box, rotation } = touch;
+  const cameraModel = createVillageCamera();
+  cameraModel.camera.aspect = box.width / box.height;
+  cameraModel.camera.updateProjectionMatrix();
+  cameraModel.update(new Vector3(), 0, "study", 1);
+  cameraModel.camera.updateMatrixWorld(true);
+  const display = new Group();
+  display.position.copy(benchSurface);
+  display.position.y += 0.91;
+  display.rotation.set(rotation.x, rotation.y, 0);
+  display.updateMatrixWorld(true);
+  const part = scene.pickables.find((node) => node.userData.pickId === id);
+  if (!(part instanceof Mesh)) return undefined;
+  part.updateMatrix();
+  part.geometry.computeBoundingBox();
+  const center = part.geometry.boundingBox!.getCenter(new Vector3());
+  center.applyMatrix4(part.matrix).applyMatrix4(display.matrixWorld);
+  const ndc = center.project(cameraModel.camera);
+  if (Math.abs(ndc.x) > 0.94 || Math.abs(ndc.y) > 0.94) return undefined;
+  const x = box.x + ((ndc.x + 1) / 2) * box.width;
+  const y = box.y + ((1 - ndc.y) / 2) * box.height;
+  pointer.set(
+    ((x - box.x) / box.width) * 2 - 1,
+    -((y - box.y) / box.height) * 2 + 1,
+  );
+  raycaster.setFromCamera(pointer, cameraModel.camera);
+  const candidates: Object3D[] = scene.pickables.filter(
+    (node) =>
+      typeof node.userData.pickId === "string" &&
+      isWorkshopPart(kind, node.userData.pickId),
+  );
+  const nearest = raycaster.intersectObjects(candidates, false)[0];
+  return nearest?.object.userData.pickId === id ? { x, y } : undefined;
+}
+
+async function drag(touch: Touch, dx: number, dy: number) {
+  const { page, box, rotation, cdp } = touch;
+  const start = (await page.evaluate(
+    ({ box, dx, dy }) => {
+      for (const fy of [0.38, 0.5, 0.62]) {
+        for (const fx of [0.3, 0.4, 0.5, 0.6]) {
+          const x = box.x + box.width * fx;
+          const y = box.y + box.height * fy;
+          if (
+            document.elementFromPoint(x, y)?.tagName === "CANVAS" &&
+            document.elementFromPoint(x + dx, y + dy)?.tagName === "CANVAS"
+          ) {
+            return { x, y };
+          }
+        }
+      }
+      return null;
+    },
+    { box, dx, dy },
+  ))!;
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [start],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: start.x + dx, y: start.y + dy }],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  rotation.y += dx * RADIANS_PER_PIXEL;
+  rotation.x += dy * RADIANS_PER_PIXEL;
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+  );
+}
+
+async function screenshotPixel(
+  page: Page,
+  box: Box,
+  point: Point,
+): Promise<Pixel> {
+  const size = 7;
+  const x = Math.max(
+    box.x,
+    Math.min(Math.round(point.x) - 3, box.x + box.width - size),
+  );
+  const y = Math.max(
+    box.y,
+    Math.min(Math.round(point.y) - 3, box.y + box.height - size),
+  );
+  const png = await page.screenshot({
+    clip: { x, y, width: size, height: size },
+  });
+  return page.evaluate<Pixel, { base64: string; x: number; y: number }>(
+    async ({ base64, x: offsetX, y: offsetY }) => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + base64;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("PIXEL_READBACK_UNAVAILABLE");
+      context.drawImage(image, 0, 0);
+      return Array.from(context.getImageData(offsetX, offsetY, 1, 1).data);
+    },
+    {
+      base64: png.toString("base64"),
+      x: Math.round(point.x) - x,
+      y: Math.round(point.y) - y,
+    },
+  );
+}
+
+function samePixel(a: Pixel, b: Pixel) {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}

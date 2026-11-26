@@ -113,9 +113,9 @@ export function TopicPlayer({
   const required = topicSpec?.requiredQuizIds ?? [];
   // prettier-ignore
   const [stepIndex, setStepIndex] = useState(() => { const found = steps.findIndex((step) => step.id === resumeStepId); return found >= 0 ? found : 0; });
-  const initialAcknowledged = readAcknowledged(topicId, store, required);
-  const [acknowledged, setAcknowledged] =
-    useState<string[]>(initialAcknowledged);
+  // prettier-ignore
+  const [initialAcknowledged] = useState<string[]>(() => readAcknowledged(topicId, store, required));
+  const [acknowledged, setAcknowledged] = useState(initialAcknowledged);
   const resumedQuizId =
     steps.find((step) => step.id === resumeStepId)?.quizId ?? steps[0]?.quizId;
   // prettier-ignore
