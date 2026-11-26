@@ -22,14 +22,14 @@ export type FeedbackProps = {
 
 const CORRECT_EXPLANATIONS: Readonly<Record<string, string>> = {
   "solid-classify-check":
-    "면과 모서리가 모두 평평하고 곧아서 직육면체와 정육면체로 나눌 수 있어요.",
+    "직육면체는 직사각형 면이 여섯 개이고, 정육면체의 여섯 면은 모두 같은 정사각형이에요.",
   "solid-count-check": "직육면체는 면 6개, 모서리 12개, 꼭짓점 8개가 있어요.",
   "sketch-partial-check":
     "겨냥도에서는 보이는 선은 진하게, 가려진 선은 점선으로 그려요.",
   "sketch-full-check":
     "앞뒤와 위아래를 함께 보면 보이는 선과 가려진 선이 모두 맞게 그려져 있어요.",
   "faces-base-check":
-    "밑면을 기준으로 잡으면 옆면이 서로 마주 보거나 나란히 놓여요.",
+    "밑면과 마주 보는 면은 다른 밑면이고, 밑면과 모서리로 만나는 네 면은 옆면이에요.",
   "faces-relation-check":
     "마주 보는 면은 평행하고, 이웃한 면은 수직으로 만나요.",
   "net-c-partial-check":
