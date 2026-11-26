@@ -26,11 +26,17 @@ export function createClassroomPeers(
   const connection = new AbortController();
   let elapsed = SYNC_EVERY;
   let pending = false;
+  let peersVisible = true;
 
   function drop(peer: Peer) {
     peer.tag?.dispose();
     peer.avatar?.root.removeFromParent();
     peer.avatar?.dispose();
+  }
+
+  function setPeerVisible(peer: Peer, visible: boolean) {
+    if (peer.avatar) peer.avatar.root.visible = visible;
+    if (peer.tag) peer.tag.label.visible = visible;
   }
 
   function update(snapshot: readonly ClassroomPeer[]) {
@@ -58,6 +64,7 @@ export function createClassroomPeers(
           peer.tag = createVillageNameTag(pose.name, avatar.headY);
           avatar.root.add(peer.tag.label);
           placePeer(peer);
+          setPeerVisible(peer, peersVisible);
         })
         .catch(() =>
           console.error("CLASSROOM_AVATAR_LOAD_FAILED", pose.avatarId),
@@ -90,7 +97,9 @@ export function createClassroomPeers(
   }
 
   function tick(dt: number, area: ClassroomArea | null) {
-    ownTag.label.visible = area !== null;
+    peersVisible = area !== null;
+    ownTag.label.visible = peersVisible;
+    for (const peer of peers.values()) setPeerVisible(peer, peersVisible);
     if (area === null) return;
     for (const peer of peers.values()) animatePeer(peer, dt);
     elapsed += dt;
