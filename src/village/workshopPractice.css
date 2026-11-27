@@ -4,42 +4,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.workbench-panel .workshop-feedback {
-  padding: 0.45rem 0.65rem;
-  border-radius: 0.32rem;
-  font-weight: 750;
-}
-
-.workshop-feedback[data-outcome="correct"] {
-  border: 1px solid #62946d;
-  background: #dcefca;
-  color: #224c30;
-  animation: workshop-correct 240ms ease-out;
-}
-
-.workshop-feedback[data-outcome="incorrect"] {
-  border: 1px solid #d49166;
-  background: #ffe4c7;
-  color: #784029;
-}
-
-@keyframes workshop-correct {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workshop-feedback[data-outcome="correct"] {
-    animation: none;
-  }
-}
-
 .workshop-count-inputs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

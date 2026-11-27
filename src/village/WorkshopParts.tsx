@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { PracticeResultDialog } from "../lesson/LessonResultDialog";
 import { readFoundParts, saveFoundParts } from "../progress/workshopPractice";
 import { useWorkshopSolid, type WorkshopModel } from "./useWorkshopSolid";
 import {
@@ -29,9 +30,8 @@ export function WorkshopParts({
     const saved = readFoundParts(workshopPartIds);
     return { found: saved, kind: activeKind(saved) };
   });
-  const [notice, setNotice] = useState<string>();
-  const [firstCompletion, setFirstCompletion] = useState(false);
   const complete = found.length === workshopPartIds.length;
+  const [showResult, setShowResult] = useState(complete);
   const selected = found.filter((id) => isWorkshopPart(kind, id));
 
   useWorkshopSolid(model, "solid-cuboid", {
@@ -40,35 +40,23 @@ export function WorkshopParts({
     onPick: pick,
   });
 
-  useEffect(() => {
-    if (!complete) return;
-    const timer = window.setTimeout(() => {
-      onComplete();
-      saveFoundParts([]);
-    }, 950);
-    return () => window.clearTimeout(timer);
-  }, [complete, onComplete]);
-
-  useEffect(() => {
-    if (!notice || activeKind(found) === kind) return;
-    const timer = window.setTimeout(() => {
-      setProgress((current) => ({ ...current, kind: activeKind(found) }));
-      setNotice(undefined);
-    }, 650);
-    return () => window.clearTimeout(timer);
-  }, [found, kind, notice]);
-
   function pick(id: string) {
     if (complete || found.includes(id) || !isWorkshopPart(kind, id)) return;
     const next = [...found, id];
     saveFoundParts(next);
     setProgress({ found: next, kind });
-    if (workshopParts[kind].every((part) => next.includes(part))) {
-      setNotice(
-        `✓ ${workshopPartLabels[kind]} ${workshopParts[kind].length}개를 모두 찾았어요!`,
-      );
-      if (next.length === workshopPartIds.length) setFirstCompletion(true);
+    if (workshopParts[kind].every((part) => next.includes(part)))
+      setShowResult(true);
+  }
+
+  function confirm() {
+    if (complete) {
+      onComplete();
+      saveFoundParts([]);
+      return;
     }
+    setProgress({ found, kind: activeKind(found) });
+    setShowResult(false);
   }
 
   return (
@@ -89,21 +77,17 @@ export function WorkshopParts({
           </span>
         ))}
       </div>
-      <div role="status" aria-live="polite">
-        {complete && firstCompletion ? (
-          <p
-            className="workshop-feedback"
-            key="complete"
-            data-outcome="correct"
-          >
-            ✓ 정답입니다! 구성 요소를 모두 찾았어요.
-          </p>
-        ) : notice ? (
-          <p className="workshop-feedback" key={notice} data-outcome="correct">
-            {notice}
-          </p>
-        ) : null}
-      </div>
+      {showResult ? (
+        <PracticeResultDialog
+          correct
+          explanation={
+            complete
+              ? "구성 요소를 모두 찾았어요."
+              : `${workshopPartLabels[kind]} ${workshopParts[kind].length}개를 모두 찾았어요!`
+          }
+          onConfirm={confirm}
+        />
+      ) : null}
     </div>
   );
 }

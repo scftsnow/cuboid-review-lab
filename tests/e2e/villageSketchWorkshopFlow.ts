@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { expectCenteredCorrect } from "./workshopResult";
 
 const find = [
   ["right-top", "p2|p3"],
@@ -53,6 +54,7 @@ export async function verifySketchWorkshopFlow(
     await expect(feedback).toContainText(
       index < 2 ? "맞았어요!" : "정답입니다",
     );
+    await expectCenteredCorrect(page);
     await feedback.getByRole("button", { name: "확인", exact: true }).tap();
     await expect(feedback).toHaveCount(0);
   };

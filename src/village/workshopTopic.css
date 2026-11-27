@@ -11,8 +11,7 @@
   min-height: 100%;
 }
 
-.workshop-topic
-  :is(.workbench-panel, .workbench-curtain, .workshop-topic-visual) {
+.workshop-topic :is(.workbench-panel, .workshop-topic-visual) {
   pointer-events: auto;
 }
 

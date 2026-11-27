@@ -47,14 +47,6 @@
   word-break: keep-all;
 }
 
-.village .workshop-feedback[data-outcome="correct"] {
-  max-width: 34ch;
-  margin-inline: auto;
-  text-align: center;
-  overflow-wrap: anywhere;
-  word-break: keep-all;
-}
-
 .village [data-celebration="complete"] {
   position: relative;
   isolation: isolate;

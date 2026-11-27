@@ -9,6 +9,7 @@ import { NetBoard } from "./NetBoard";
 import { renderLessonVisual } from "./lessonVisual";
 import { netBoardNotice, netStepPrompt } from "./netLessonGuide";
 import { NetViewControls } from "./NetViewControls";
+import { PracticeResultDialog } from "./LessonResultDialog";
 
 type Kind = "cube" | "cuboid";
 type Topic = "NET-C" | "NET-R";
@@ -38,7 +39,7 @@ export type NetLessonProps = {
   onStepChange?: ((topicId: string, stepId: string) => void) | null;
   onSubmit?: ((payload: NetSubmitPayload) => void) | null;
   onAcknowledge?: ((quizId: string) => void) | null;
-  onReturnToMap?: (() => void) | null; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay;
+  onReturnToMap?: (() => void) | null; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; onPracticeComplete?: () => void;
 };
 
 // prettier-ignore
@@ -157,7 +158,7 @@ function highlightedPartIdsOf(fold: FoldResult, selection: Selection): string[] 
 
 // prettier-ignore
 export function NetLesson({
-  topicId, stepId, quizId, topicState, onSubmit, visualTarget, studyDisplay,
+  topicId, stepId, quizId, topicState, onSubmit, visualTarget, studyDisplay, onPracticeComplete,
 }: NetLessonProps): ReactElement | null {
   const topic = resolveTopic(topicId);
   if (topic === null) return null;
@@ -191,8 +192,6 @@ export function NetLesson({
   const fold = useMemo(() => foldNetLayout(layout), [layout]);
   const activeSelection = useMemo(() => selection.flatPartId || selection.foldedPartId
     ? resolveSelection(fold, selection.flatPartId ?? selection.foldedPartId) : EMPTY_SELECTION, [fold, selection]);
-  const selectedFlatPartId = activeSelection.flatPartId;
-  const selectedFoldedPartId = activeSelection.foldedPartId;
   const highlightedPartIds = highlightedPartIdsOf(fold, activeSelection);
   function handleSelect(partId: string | null): void {
     const clean = typeof partId === "string" && partId.trim() ? partId.trim() : null;
@@ -229,7 +228,7 @@ export function NetLesson({
       data-kind={kind} data-highlighted-part-ids={highlightedPartIds.join("|")}>
       <p>{netStepPrompt(activeStep, kind, !!studyDisplay)}</p>
       {!showFold && renderLessonVisual(<NetBoard kind={kind} mode={mode} sideLengths={target.sideLengths} layout={layout}
-        selectedPartId={selectedFlatPartId} highlightedPartIds={highlightedPartIds} editable={mode !== "predict"}
+        selectedPartId={activeSelection.flatPartId} highlightedPartIds={highlightedPartIds} editable={mode !== "predict"}
         fixedFaceIds={fixedFaceIds} controlTarget={studyDisplay ? controls : null}
         onChange={(next) => { setLayout(next); if (studyDisplay && quiz && next.faces.length === 6) handleSubmit(next); }}
         onSelect={handleSelect} onNotice={setNotice} />, visualTarget)}
@@ -238,9 +237,10 @@ export function NetLesson({
         <NetViewControls showFold={showFold} foldProgress={foldProgress} onShowFlat={() => setShowFold(false)}
           onFold={(progress) => { setShowFold(true); setFoldProgress(progress); }} />
         <FoldView layout={layout} foldResult={fold} foldProgress={foldProgress} studyDisplay={studyDisplay}
-          visible={showFold} selectedPartId={selectedFoldedPartId} onSelectPart={handleSelect} />
+          visible={showFold} selectedPartId={activeSelection.foldedPartId} onSelectPart={handleSelect} />
       </div>
       {notice ? <p role="alert" data-testid="net-notice" data-code={notice}>{netBoardNotice(notice)}</p> : null}
+      {mode === "repair" && fold.ok && onPracticeComplete ? <PracticeResultDialog correct explanation="떨어진 면을 옮겨 상자로 접히는 전개도를 만들었어요." onConfirm={onPracticeComplete} /> : null}
       {quiz && !studyDisplay ? (
         <button type="button" data-testid="net-submit" disabled={!onSubmit} onClick={() => handleSubmit(layout)}>제출</button>
       ) : null}

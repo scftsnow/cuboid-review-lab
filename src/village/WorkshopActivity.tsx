@@ -196,7 +196,7 @@ export function WorkshopActivity({
             <Feedback
               quizId={pending.quizId}
               result={pending}
-              onRetry={() => setPending(null)}
+              onRetry={pending.correct ? null : () => setPending(null)}
               onAcknowledge={pending.correct ? acknowledgeCount : null}
               onContinue={pending.correct ? confirm : null}
               continueLabelKo="확인"

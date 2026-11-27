@@ -15,6 +15,7 @@ import {
   type Placement,
   type Topic,
 } from "./netBrowserActions";
+import { expectCenteredCorrect } from "./workshopResult";
 
 type Exhibits = Record<string, unknown>;
 type ClassroomEntry = {
@@ -150,11 +151,16 @@ export async function verifyNetWorkshopFlow(
     "data-fold-state",
     "unclosed",
   );
-  await moveFace(page, "F6", ...flow.move);
+  await moveFace(page, "F6", ...flow.move, false);
   await expect(page.locator(".fold-view")).toHaveAttribute(
     "data-fold-state",
     "closed",
   );
+  await (
+    await expectCenteredCorrect(page)
+  )
+    .getByRole("button", { name: "확인" })
+    .tap();
 
   await gotoStep(page, `${prefix}-complete`);
   await expect(page.getByTestId("net-submit")).toHaveCount(0);
@@ -164,6 +170,7 @@ export async function verifyNetWorkshopFlow(
   await expect(page.locator("g.net-board")).toHaveCount(6);
   await moveFace(page, "F6", flow.placement[0], flow.placement[1]);
   await expect(feedback).toContainText("정답입니다");
+  await expectCenteredCorrect(page);
   await acknowledge(page);
   expect(await readExhibits(page, accepted)).toEqual(exhibits);
 
@@ -171,6 +178,7 @@ export async function verifyNetWorkshopFlow(
   for (const placement of flow.layout)
     await placeFace(page, placement[2], placement);
   await expect(feedback).toContainText("정답입니다");
+  await expectCenteredCorrect(page);
   await acknowledge(page);
   await expect(
     page.getByRole("heading", { name: "받은 파츠 꾸미기" }),

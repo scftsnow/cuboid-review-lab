@@ -1,0 +1,55 @@
+.lesson-result-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(32rem, calc(100% - 1.25rem));
+  height: fit-content;
+  max-height: calc(100% - 1.25rem);
+  margin: auto;
+  padding: 0.55rem;
+  border: 0;
+  background: transparent;
+  color: #352c25;
+  pointer-events: auto;
+}
+
+.lesson-result-dialog::backdrop {
+  background: #131c18b0;
+}
+
+.lesson-result-dialog .feedback-panel {
+  max-width: none;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  border: 2px solid #edc896;
+  border-radius: 0.55rem;
+  background: #fef3de;
+  color: #352c25;
+  text-align: center;
+}
+
+.lesson-result-dialog .feedback-outcome {
+  display: flex;
+  justify-content: center;
+  gap: 0.55rem;
+  font-size: 1.3rem;
+}
+
+.lesson-result-dialog .feedback-panel--success .feedback-outcome {
+  color: #286047;
+}
+
+.lesson-result-dialog [aria-label="결과 조작"] {
+  margin-top: 0.9rem;
+}
+
+.lesson-result-dialog button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid #ffe199;
+  border-radius: 0.32rem;
+  background: #f8c674;
+  box-shadow: 0 3px #935a37;
+  color: #3d2c23;
+  font-weight: 750;
+  cursor: pointer;
+}

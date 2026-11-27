@@ -114,6 +114,7 @@ export async function moveFace(
   id: string,
   x: number,
   y: number,
+  restoreFold = true,
 ): Promise<void> {
   const wasFolded = await page.locator(".fold-view").isVisible();
   await showFlat(page);
@@ -129,7 +130,7 @@ export async function moveFace(
   await expect(
     page.locator(`g.net-board[data-face-id="${id}"]`),
   ).toHaveAttribute("data-grid-y", String(y));
-  if (wasFolded) await slideTo(page, true);
+  if (wasFolded && restoreFold) await slideTo(page, true);
 }
 
 export async function placeFace(

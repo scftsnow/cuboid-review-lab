@@ -13,13 +13,13 @@ import {
 import { readWorkshopRewardLedger } from "../../src/progress/workshopRewardInventory";
 import { findRewardRuleByTopic } from "../../src/progress/workshopRewardRules";
 import { verifyWorkshopPartTouches } from "./workshopPartTouch";
+import { expectCenteredCorrect } from "./workshopResult";
 const solidRule = findRewardRuleByTopic("SOLID");
 if (solidRule === null) throw new Error("SOLID_REWARD_RULE_MISSING");
 const solidPart = solidRule.parts[0];
 if (solidPart === undefined || solidRule.parts.length !== 1)
   throw new Error("SOLID_REWARD_PART_INVALID");
 const solidRewardId = solidPart.id;
-type Act = () => Promise<unknown>;
 // prettier-ignore
 test.use({ reducedMotion: "reduce", deviceScaleFactor: 1, launchOptions: { args: ["--enable-webgl", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } });
 // prettier-ignore
@@ -31,7 +31,7 @@ const heading = (page: Page, name: string) => page.getByRole("heading", { name, 
 // prettier-ignore
 const alert = (page: Page, text: string) => expect(page.getByRole("alert")).toContainText(text);
 // prettier-ignore
-async function checkExplanation(page: Page, act: Act, text: string, marker?: string) {
+async function checkExplanation(page: Page, act: () => Promise<unknown>, text: string, marker?: string) {
   const explanation = page.locator(".feedback-explanation");
   const checks: Promise<void>[] = [
     expect(explanation).toHaveText(text),
@@ -41,6 +41,7 @@ async function checkExplanation(page: Page, act: Act, text: string, marker?: str
     checks.push(expect(page.getByText(marker, { exact: true })).toBeVisible());
   await act();
   await Promise.all(checks);
+  await expectCenteredCorrect(page);
 }
 // prettier-ignore
 async function expectWelcomeNotice(page: Page, title: string, body: string) {
@@ -184,10 +185,10 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   await expect(examples).toHaveCount(0);
   await expect(button(page, "분류 제출")).toHaveCount(0);
   await choices.getByRole("button", { name: "그 외" }).tap();
-  await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.")).toBeVisible();
+  await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.")).toBeVisible(); await button(page, "확인").tap();
   await expect(heading(page, "새 도형 분류하기")).toBeVisible();
   await expect(page.getByText("문제 1 / 4", { exact: true })).toBeVisible();
-  await checkExplanation(page, () => choices.getByRole("button", { name: "직육면체", exact: true }).tap(), "직사각형 여섯 면이에요.", "✓ 정답입니다!"); await button(page, "다음 도형").tap();
+  await page.emulateMedia({ reducedMotion: "no-preference" }); await checkExplanation(page, () => choices.getByRole("button", { name: "직육면체", exact: true }).tap(), "직사각형 여섯 면이에요.", "정답입니다"); await button(page, "확인").tap(); await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(page.getByText("문제 2 / 4", { exact: true })).toBeVisible();
   const cubeAnswer = choices.getByRole("button", { name: "정육면체", exact: true });
   await cubeAnswer.tap();
@@ -196,18 +197,17 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   await cubeAnswer.tap();
   await expect(page.getByText("알맞은 이름을 하나 더 골라요.", { exact: true })).toBeVisible();
   await choices.getByRole("button", { name: "그 외", exact: true }).tap();
-  await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.", { exact: true })).toBeVisible();
+  await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.", { exact: true })).toBeVisible(); await button(page, "확인").tap();
   await expect(page.getByText("문제 2 / 4", { exact: true })).toBeVisible();
   const cuboidAnswer = choices.getByRole("button", { name: "직육면체", exact: true });
   await checkExplanation(page, () => cuboidAnswer.tap(), "모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");
-  await expect(cubeAnswer).toHaveAttribute("aria-pressed", "true");
-  await expect(cuboidAnswer).toHaveAttribute("aria-pressed", "true");
-  await expectSolidReward(page, memberId, 0); await button(page, "다음 도형").tap();
+  await expect(page.locator('.workbench-panel button[aria-pressed="true"]')).toHaveCount(2);
+  await expectSolidReward(page, memberId, 0); await button(page, "확인").tap();
   for (const [problem, explanation] of [[3, "직사각형 여섯 면이 아니에요."], [4, "삼각형 면이 있는 기둥이에요."]] as const) {
     await expect(page.getByText(`문제 ${problem} / 4`, { exact: true })).toBeVisible();
     await expect(page.locator("canvas").first()).toBeVisible();
     await page.screenshot({ path: info.outputPath(`shape-${problem}.png`) });
-    await checkExplanation(page, () => choices.getByRole("button", { name: "그 외", exact: true }).tap(), explanation); await button(page, problem === 4 ? "다음 활동" : "다음 도형").tap();
+    await checkExplanation(page, () => choices.getByRole("button", { name: "그 외", exact: true }).tap(), explanation); await button(page, "확인").tap();
   }
   await expect(heading(page, "구성 요소 알아보기")).toBeVisible(); await expect(button(page, "다음 활동")).toHaveCount(0);
   await verifyWorkshopPartTouches(page);

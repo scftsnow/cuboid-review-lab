@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { LessonResultDialog } from "../lesson/LessonResultDialog";
 import "./workbench.css";
 
 export function WorkshopWorkbench({
@@ -33,7 +34,7 @@ export function WorkshopWorkbench({
         </header>
         {children}
       </aside>
-      {feedback ? <div className="workbench-curtain">{feedback}</div> : null}
+      {feedback ? <LessonResultDialog>{feedback}</LessonResultDialog> : null}
     </>
   );
 }

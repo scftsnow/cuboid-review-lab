@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SolidLabel } from "../geometry/solid";
+import { PracticeResultDialog } from "../lesson/LessonResultDialog";
 import {
   readClassifiedCount,
   saveClassifiedCount,
@@ -101,30 +102,20 @@ export function WorkshopClassification({
         ))}
       </div>
       <div role="status" aria-live="polite">
-        {outcome || needsAnotherName ? (
-          <div className="workshop-feedback" data-outcome={outcome}>
-            <p className="feedback-title">
-              {outcome === "correct"
-                ? "✓ 정답입니다!"
-                : outcome === "incorrect"
-                  ? "도형을 다시 살펴보고 골라 보세요."
-                  : "알맞은 이름을 하나 더 골라요."}
-            </p>
-            {outcome === "correct" ? (
-              <p
-                className="feedback-explanation"
-                style={{ textAlign: "center" }}
-              >
-                {correctExplanations[figure.id]}
-              </p>
-            ) : null}
-          </div>
+        {needsAnotherName && !outcome ? (
+          <p>알맞은 이름을 하나 더 골라요.</p>
         ) : null}
       </div>
-      {outcome === "correct" ? (
-        <button type="button" className="workbench-primary" onClick={advance}>
-          {question + 1 === total ? "다음 활동" : "다음 도형"}
-        </button>
+      {outcome ? (
+        <PracticeResultDialog
+          correct={outcome === "correct"}
+          explanation={
+            outcome === "correct"
+              ? correctExplanations[figure.id]
+              : "도형을 다시 살펴보고 골라 보세요."
+          }
+          onConfirm={outcome === "correct" ? advance : () => setOutcome(null)}
+        />
       ) : null}
     </div>
   );

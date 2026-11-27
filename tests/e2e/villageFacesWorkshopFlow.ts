@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { expectCenteredCorrect } from "./workshopResult";
 
 const faces = ["fBack", "fFront", "fBottom", "fTop", "fLeft", "fRight"];
 const problems = [
@@ -42,6 +43,7 @@ export async function verifyFacesWorkshopFlow(
       await answer(first, opposite).tap();
     }
     await expect(feedback).toContainText("정답입니다");
+    await expectCenteredCorrect(page);
     await feedback.getByRole("button", { name: "확인" }).tap();
   }
   await expect(

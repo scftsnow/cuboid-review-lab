@@ -33,7 +33,7 @@ export type ProgressStore = {
   getNotice?(): string | null;
 };
 // prettier-ignore
-export type LessonProps = { topicId: string; stepId: string; quizId?: string; onSubmit(result: LessonSubmission): void; onBackToMap?: () => void; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay };
+export type LessonProps = { topicId: string; stepId: string; quizId?: string; onSubmit(result: LessonSubmission): void; onBackToMap?: () => void; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; onPracticeComplete?: () => void };
 // prettier-ignore
 export type LessonRegistry = Readonly<Record<string, (props: LessonProps) => ReactNode>>;
 // prettier-ignore
@@ -229,7 +229,7 @@ export function TopicPlayer({
   // prettier-ignore
   const activity = !pending || renderStep ? createElement("section", { "aria-label": "활동", "data-step-id": step.id },
     step.description ? createElement("p", null, step.description) : null,
-    Lesson ? createElement(Lesson, { topicId, stepId: step.id, quizId: step.quizId, onSubmit: handleSubmit, visualTarget, studyDisplay, key: (step.quizId ?? step.id) + "-" + retryKey })
+    Lesson ? createElement(Lesson, { topicId, stepId: step.id, quizId: step.quizId, onSubmit: handleSubmit, visualTarget, studyDisplay, onPracticeComplete: renderStep && !step.quizId ? () => goTo(safeIndex + 1) : undefined, key: (step.quizId ?? step.id) + "-" + retryKey })
       : createElement("p", null, step.kind === "quiz" ? "조작 후 제출해 주세요." : "내용을 확인하고 다음 단계로 넘어가세요."),
     !renderStep && !step.quizId ? createElement("button", { type: "button", onClick: () => goTo(safeIndex + 1) }, "다음 단계") : null) : null;
   // prettier-ignore

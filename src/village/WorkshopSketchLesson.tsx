@@ -5,12 +5,9 @@ import {
   type SketchEdgeMap,
 } from "../geometry/sketch";
 import { renderLessonVisual } from "../lesson/lessonVisual";
+import { PracticeResultDialog } from "../lesson/LessonResultDialog";
 import type { LessonProps } from "../lesson/TopicPlayer";
 import { WorkshopSketchDiagram } from "./WorkshopSketchDiagram";
-import {
-  WorkshopSketchResult,
-  type SketchProblemResult,
-} from "./WorkshopSketchResult";
 import type { VillageWorld } from "./villageScene";
 import {
   DRAW_PROBLEMS,
@@ -88,7 +85,10 @@ function SketchProblem({
   const [marked, setMarked] = useState<ReadonlySet<string>>(() => new Set());
   const [style, setStyle] = useState<EdgeStyle | null>(null);
   const [first, setFirst] = useState<string | null>(null);
-  const [result, setResult] = useState<SketchProblemResult | null>(null);
+  const [result, setResult] = useState<{
+    correct: boolean;
+    hint?: string;
+  } | null>(null);
   const missingCount =
     Object.keys(problem.answer).length - Object.keys(initial).length;
 
@@ -223,7 +223,12 @@ function SketchProblem({
         </button>
       ) : null}
       {result ? (
-        <WorkshopSketchResult result={result} onClose={closeResult} />
+        <PracticeResultDialog
+          correct={result.correct}
+          explanation={result.hint}
+          title={result.correct ? "맞았어요!" : undefined}
+          onConfirm={closeResult}
+        />
       ) : null}
     </>
   );

@@ -27,8 +27,7 @@
 }
 .village-action button,
 .workbench-panel button,
-.workshop-topic-visual button,
-.workbench-curtain button {
+.workshop-topic-visual button {
   min-height: 44px;
   min-width: 44px;
   padding: 0.5rem 0.66rem;
@@ -49,8 +48,7 @@ button.workbench-primary {
   padding-inline: 1.42rem;
 }
 .workbench-panel,
-.workbench-complete,
-.workbench-curtain .feedback-panel {
+.workbench-complete {
   border: 2px solid #edc896;
   border-radius: 0.55rem;
   background: #fef3de;
@@ -129,24 +127,14 @@ button.workbench-primary {
   left: min(4vw, 2.85rem);
   pointer-events: none;
 }
-.workbench-curtain {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: #131c18b0;
-  padding: 1.1rem;
-}
-.workbench-complete,
-.workbench-curtain .feedback-panel {
+.workbench-complete {
   width: min(100%, 31rem);
   padding: 1.4rem;
 }
 .workbench-complete h2 {
   margin: 0;
 }
-.workbench-complete button + button,
-.workbench-curtain .feedback-panel button + button {
+.workbench-complete button + button {
   margin-left: 0.48rem;
 }
 .feedback-outcome {
@@ -157,9 +145,6 @@ button.workbench-primary {
 }
 .feedback-panel :is([aria-label="결과 조작"]) {
   margin-top: 0.9rem;
-}
-.workbench-curtain .feedback-panel button:last-child {
-  background: #f8c674;
 }
 @media (orientation: portrait) {
   .workbench-panel {
