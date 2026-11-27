@@ -7,7 +7,11 @@ import {
   type Scene,
 } from "three";
 import { TOPICS, type TopicId } from "../lesson/topics";
-import { workshopDoors } from "./villageBuildings";
+import {
+  FOUNTAIN_CENTER,
+  FOUNTAIN_SIGN,
+  workshopDoors,
+} from "./villageBuildings";
 
 const descriptions: Record<TopicId, string> = {
   SOLID: "도형을 분류하고 면·모서리·꼭짓점 찾기",
@@ -32,10 +36,50 @@ export function addVillageSigns(scene: Scene) {
     scene.add(mesh);
     return mesh;
   });
+  const hallGeometry = new PlaneGeometry(
+    FOUNTAIN_SIGN.width,
+    FOUNTAIN_SIGN.height,
+  );
+  const hallSign = new Mesh(
+    hallGeometry,
+    new MeshBasicMaterial({ map: makeHallSign(), toneMapped: false }),
+  );
+  hallSign.position.set(
+    FOUNTAIN_CENTER.x,
+    FOUNTAIN_SIGN.y,
+    FOUNTAIN_CENTER.z + FOUNTAIN_SIGN.zOffset,
+  );
+  scene.add(hallSign);
+  meshes.push(hallSign);
   return () => {
     geometry.dispose();
+    hallGeometry.dispose();
     disposeSigns(meshes);
   };
+}
+
+function makeHallSign() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 768;
+  canvas.height = 180;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("VILLAGE_SIGN_CANVAS_UNAVAILABLE");
+
+  ctx.fillStyle = "#453123";
+  ctx.fillRect(0, 0, 768, 180);
+  ctx.fillStyle = "#e9bd70";
+  ctx.fillRect(10, 10, 748, 160);
+  ctx.fillStyle = "#25483c";
+  ctx.fillRect(22, 22, 724, 136);
+  ctx.fillStyle = "#fff3ce";
+  ctx.font = '900 104px "Malgun Gothic", sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("명예의 전당", 384, 93, 680);
+
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
 }
 
 function disposeSigns(meshes: Mesh<PlaneGeometry, MeshBasicMaterial>[]) {

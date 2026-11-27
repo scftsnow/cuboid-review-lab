@@ -11,7 +11,7 @@ export function drawTerrain(blocks: Blocks) {
         blocks.box("sand", x, -0.76, z, 1, 1.05, 1);
         continue;
       }
-      const center = Math.abs(x) < 7 && z > -4 && z < 5;
+      const center = Math.abs(x) < 7 && z > -4 && z < 10;
       const mainRoad = Math.abs(x) <= 1;
       const crossRoad =
         Math.abs(x) < 17 && (Math.abs(z + 5) <= 1 || Math.abs(z - 11) <= 1);

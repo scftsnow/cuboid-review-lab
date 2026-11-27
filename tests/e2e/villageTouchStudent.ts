@@ -1,6 +1,9 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
-import { waitForVillagePresence } from "./villageFountainWalk";
+import {
+  waitForVillagePresence,
+  workshopWaypoints,
+} from "./villageFountainWalk";
 export type WorkshopTopic = "SOLID" | "SKETCH" | "FACES" | "NET-C" | "NET-R";
 export type VillageTouchStudent = {
   openWorkshop(topic: WorkshopTopic): Promise<void>;
@@ -156,13 +159,13 @@ export async function createVillageTouchStudent(
     if (stage === "walk") await waitForVillagePresence(page);
     else await page.waitForTimeout(SAMPLE_MS);
   }
-  async function go(x: number, z: number, topic: WorkshopTopic, near = 0.92) {
+  async function go(x: number, z: number, topic: WorkshopTopic) {
     for (let i = 0; i < 38; i += 1) {
       if ((await readDoor(page)) === doorInfo(topic).title) return;
       const here = requirePose("walk", topic);
       const [dx, dz] = [x - here.x, z - here.z];
       const distance = Math.hypot(dx, dz);
-      if (distance < near) return;
+      if (distance < 1.35) return;
       const heading = Math.atan2(dx, dz);
       const error = Math.atan2(
         Math.sin(heading - here.yaw),
@@ -208,12 +211,9 @@ export async function createVillageTouchStudent(
   async function walkToDoor(topic: WorkshopTopic): Promise<void> {
     const info = doorInfo(topic);
     const here = requirePose("walk", topic);
-    if (Math.abs(here.x) > 2.15) await go(0, here.z, topic, 1.4);
-    await go(0, info.z, topic, 1.4);
-    await go(info.x, info.z, topic);
+    for (const [x, z] of workshopWaypoints(here, info)) await go(x, z, topic);
     await waitForDoor("door", topic);
   }
-
   async function openWorkshop(topic: WorkshopTopic): Promise<void> {
     try {
       const expected = doorInfo(topic).title;

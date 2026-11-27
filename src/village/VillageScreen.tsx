@@ -173,7 +173,7 @@ export function VillageScreen({
               {stage === "walk" && guidance.label
                 ? guidance.label
                 : stage === "walk"
-                  ? "가운데 길 끝의 공방 문 앞으로 가세요."
+                  ? "분수대 옆길을 따라 1번 공방으로 가세요."
                   : "안쪽 작업대 앞으로 가세요."}
             </p>
           ) : null}

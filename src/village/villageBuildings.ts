@@ -2,10 +2,16 @@ import type { TopicId } from "../lesson/topics";
 import type { BlockMaterial, Blocks } from "./villageBlocks";
 
 export const FOUNTAIN_CENTER: Readonly<{ x: number; z: number }> =
-  Object.freeze({ x: 3.2, z: 0.3 });
-const FOUNTAIN_COLLISION_HALF_X = 1.55;
-const FOUNTAIN_COLLISION_HALF_Z = 1.5;
+  Object.freeze({ x: 0, z: 2.5 });
+const FOUNTAIN_WIDTH = 5.1;
+export const FOUNTAIN_COLLISION_HALF = FOUNTAIN_WIDTH / 2 + 0.25;
 const FOUNTAIN_INTERACTION_REACH = 1.2;
+export const FOUNTAIN_SIGN = Object.freeze({
+  width: 5.15,
+  height: 1.2,
+  y: 4.25,
+  zOffset: -1.65,
+});
 
 type House = {
   x: number;
@@ -73,8 +79,8 @@ export function isWalkable(x: number, z: number) {
   if ((Math.abs(x) / 24.4) ** 3.2 + (Math.abs(z) / 22.2) ** 3.2 > 1)
     return false;
   if (
-    Math.abs(x - FOUNTAIN_CENTER.x) < FOUNTAIN_COLLISION_HALF_X &&
-    Math.abs(z - FOUNTAIN_CENTER.z) < FOUNTAIN_COLLISION_HALF_Z
+    Math.abs(x - FOUNTAIN_CENTER.x) < FOUNTAIN_COLLISION_HALF &&
+    Math.abs(z - FOUNTAIN_CENTER.z) < FOUNTAIN_COLLISION_HALF
   ) {
     return false;
   }
@@ -90,11 +96,11 @@ export function nearFountain(x: number, z: number) {
   if (!isWalkable(x, z)) return false;
   const dx = Math.max(
     0,
-    Math.abs(x - FOUNTAIN_CENTER.x) - FOUNTAIN_COLLISION_HALF_X,
+    Math.abs(x - FOUNTAIN_CENTER.x) - FOUNTAIN_COLLISION_HALF,
   );
   const dz = Math.max(
     0,
-    Math.abs(z - FOUNTAIN_CENTER.z) - FOUNTAIN_COLLISION_HALF_Z,
+    Math.abs(z - FOUNTAIN_CENTER.z) - FOUNTAIN_COLLISION_HALF,
   );
   return dx * dx + dz * dz <= FOUNTAIN_INTERACTION_REACH ** 2;
 }
@@ -108,37 +114,50 @@ export function drawBuildings(blocks: Blocks) {
     blocks.box("roof", x, 3.04, 17.35, 0.86, 0.33, 0.94);
     blocks.box("light", x, 2.42, 17.7, 0.32, 0.39, 0.18);
   }
-  blocks.box("log", 0, 2.98, 17.35, 4.85, 0.33, 0.44);
-  blocks.box("planks", 0, 3.37, 17.36, 1.74, 0.78, 0.24);
-  for (const x of [-0.34, 0, 0.34]) {
-    blocks.box("cream", x, x === 0 ? 3.43 : 3.33, 17.5, 0.23, 0.24, 0.06);
-  }
+  drawFountain(blocks);
+}
 
-  const { x: fountainX, z: fountainZ } = FOUNTAIN_CENTER;
-  blocks.box("stone", fountainX, 0.18, fountainZ, 2.6, 0.36, 2.6);
-  blocks.box("wellWater", fountainX, 0.37, fountainZ, 1.97, 0.08, 1.97);
-  for (const sign of [-1, 1]) {
+function drawFountain(blocks: Blocks) {
+  const { x, z } = FOUNTAIN_CENTER;
+  const rimWidth = 0.38;
+  const insideWidth = FOUNTAIN_WIDTH - 2 * rimWidth;
+  const rimOffset = (FOUNTAIN_WIDTH - rimWidth) / 2;
+  blocks.box("stone", x, 0.21, z, FOUNTAIN_WIDTH, 0.42, FOUNTAIN_WIDTH);
+  blocks.box("wellWater", x, 0.49, z, insideWidth, 0.14, insideWidth);
+  for (const side of [-1, 1]) {
     blocks.box(
       "stone",
-      fountainX + sign * 1.04,
-      0.43,
-      fountainZ,
-      0.26,
-      0.42,
-      2.3,
+      x + side * rimOffset,
+      0.54,
+      z,
+      rimWidth,
+      0.6,
+      FOUNTAIN_WIDTH,
     );
     blocks.box(
       "stone",
-      fountainX,
-      0.43,
-      fountainZ + sign * 1.04,
-      2.08,
-      0.42,
+      x,
+      0.54,
+      z + side * rimOffset,
+      insideWidth,
+      0.6,
+      rimWidth,
+    );
+    blocks.box(
+      "log",
+      x + side * 2.06,
+      2.26,
+      z + FOUNTAIN_SIGN.zOffset - 0.14,
+      0.26,
+      3.72,
       0.26,
     );
   }
-  blocks.box("stone", fountainX, 0.75, fountainZ, 0.42, 0.78, 0.42);
-  blocks.box("wellWater", fountainX, 1.18, fountainZ, 0.66, 0.14, 0.66);
+  blocks.box("stone", x, 0.93, z, 0.82, 1, 0.82);
+  blocks.box("stone", x, 1.49, z, 2.3, 0.22, 2.3);
+  blocks.box("wellWater", x, 1.64, z, 2.04, 0.14, 2.04);
+  blocks.box("wellWater", x, 2.09, z, 0.48, 0.92, 0.48);
+  blocks.box("wellWater", x, 2.53, z, 0.78, 0.17, 0.78);
 }
 
 function drawHouse(blocks: Blocks, { x, z, width, depth, roof }: House) {
