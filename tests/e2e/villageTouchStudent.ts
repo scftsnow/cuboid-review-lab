@@ -1,13 +1,12 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
+import { waitForVillagePresence } from "./villageFountainWalk";
 export type WorkshopTopic = "SOLID" | "SKETCH" | "FACES" | "NET-C" | "NET-R";
-
 export type VillageTouchStudent = {
   openWorkshop(topic: WorkshopTopic): Promise<void>;
   returnToDoor(topic: WorkshopTopic): Promise<void>;
   reopenWorkshop(topic: WorkshopTopic): Promise<void>;
 };
-
 type Pose = { x: number; z: number; yaw: number };
 type Door = { title: string; x: number; z: number };
 
@@ -154,10 +153,11 @@ export async function createVillageTouchStudent(
         touchPoints: [],
       });
     }
-    await page.waitForTimeout(SAMPLE_MS);
+    if (stage === "walk") await waitForVillagePresence(page);
+    else await page.waitForTimeout(SAMPLE_MS);
   }
   async function go(x: number, z: number, topic: WorkshopTopic, near = 0.92) {
-    for (let i = 0; i < 26; i += 1) {
+    for (let i = 0; i < 38; i += 1) {
       if ((await readDoor(page)) === doorInfo(topic).title) return;
       const here = requirePose("walk", topic);
       const [dx, dz] = [x - here.x, z - here.z];

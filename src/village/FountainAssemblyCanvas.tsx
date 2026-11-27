@@ -5,13 +5,11 @@ import {
   type FountainAssemblySceneHandle,
   type FountainAssemblyView,
   type FountainCellIntent,
-  type FountainGhostStateWrapper,
   type FountainWorkDetail,
 } from "./fountainAssemblyScene";
 
 export type {
   FountainCellIntent,
-  FountainGhostStateWrapper,
   FountainWorkDetail,
 } from "./fountainAssemblyScene";
 
@@ -30,8 +28,6 @@ export type FountainCanvasProps = {
   mode: FountainCanvasMode;
   parts?: FountainAssemblyView["parts"];
   placements?: FountainAssemblyView["placements"];
-  selectedPartId?: string | null;
-  ghost?: FountainGhostStateWrapper | null;
   currentWork?: FountainWorkDetail | null;
   onCellIntent?: (intent: FountainCellIntent) => void;
   className?: string;
@@ -47,7 +43,6 @@ export function FountainAssemblyCanvas(
     mode,
     parts = EMPTY_PARTS,
     placements = EMPTY_PLACEMENTS,
-    ghost = null,
     currentWork = null,
     onCellIntent,
     className,
@@ -118,16 +113,16 @@ export function FountainAssemblyCanvas(
     const handle = handleRef.current;
     if (!handle || !ready) return;
     if (mode === "assembly") {
-      handle.setAssemblyView({ parts, placements, ghost });
+      handle.setAssemblyView({ parts, placements });
       return;
     }
     handle.showHallWork(currentWork);
-  }, [ready, mode, parts, placements, ghost, currentWork]);
+  }, [ready, mode, parts, placements, currentWork]);
 
   const isEmpty =
     mode === "hall"
       ? currentWork === null
-      : parts.length === 0 && placements.length === 0 && ghost === null;
+      : parts.length === 0 && placements.length === 0;
   const state = failure
     ? "error"
     : !ready

@@ -1,0 +1,62 @@
+.fountain-assembly__header,
+.fountain-assembly__register-row {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.fountain-assembly__header h2,
+.fountain-assembly__tools p {
+  margin: 0;
+}
+
+.fountain-assembly__workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+  gap: 1rem;
+}
+
+.fountain-assembly__tools {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 0.65rem;
+}
+
+.fountain-assembly__parts {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+.fountain-assembly__part {
+  flex: 0 0 auto;
+}
+
+.fountain-assembly__part small {
+  display: block;
+  font-weight: 500;
+}
+
+.fountain-assembly__part:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fountain-assembly__register-row label {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 0.25rem;
+}
+
+.fountain-assembly__register {
+  flex: 0 0 auto;
+  background: #ffd381;
+}
+
+@media (max-width: 730px), (orientation: portrait) {
+  .fountain-assembly__workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

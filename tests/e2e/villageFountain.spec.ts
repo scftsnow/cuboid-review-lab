@@ -132,11 +132,12 @@ async function floorPoint(page: Page, cellX: number, cellZ: number) {
 }
 // prettier-ignore
 async function placePart(page: Page, partId: string, cellX: number, cellZ: number, turns = 0) {
+ const assembly=page.getByTestId("fountain-assembly");const count=Number(await assembly.getAttribute("data-placement-count"));
+ await expect(page.locator("[data-testid='fountain-canvas'][data-mode='assembly']")).toHaveAttribute("data-state","ready");
  await page.locator(`[data-testid="fountain-part"][data-part-id="${partId}"]`).tap();
  for(let i=0;i<turns;i+=1)await page.getByTestId("fountain-rotate").tap();
  const point=await floorPoint(page,cellX,cellZ);await page.touchscreen.tap(point.x,point.y);
- await expect(page.getByTestId("fountain-assembly")).toHaveAttribute("data-preview-state","valid");
- await page.getByTestId("fountain-confirm").tap();
+ await expect(assembly).toHaveAttribute("data-placement-count",String(count+1));
 }
 // prettier-ignore
 async function joinStudent(page: Page, className: string, name: string) {
@@ -183,11 +184,12 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
  await button(page,"작업대 닫기").tap();await button(page,"조립 시작").tap();
  const assembly=page.getByTestId("fountain-assembly");await expect(assembly).toBeInViewport({ratio:0.9});
  const partButton=(id:string)=>page.locator(`[data-testid="fountain-part"][data-part-id="${id}"]`);
- await expect(partButton(part.id)).toBeInViewport({ratio:0.7});await placePart(page,part.id,1,4);
+ await expect(page.getByTestId("fountain-part").first()).toBeInViewport({ratio:0.7});await expect(page.getByTestId("fountain-confirm")).toHaveCount(0);await placePart(page,part.id,1,4);
  await expect(partButton(part.id)).toBeDisabled();await expect(partButton(part.id)).toContainText("배치됨");
- await partButton(secondPart.id).tap();const point=await floorPoint(page,1,2);await page.touchscreen.tap(point.x,point.y);await expect(assembly).toHaveAttribute("data-preview-state","valid");
- await page.getByTestId("fountain-rotate").tap();await expect(page.getByTestId("fountain-rotation")).toHaveText("90°");
- await page.getByTestId("fountain-rotate").tap();await expect(assembly).toHaveAttribute("data-preview-state","valid");await page.getByTestId("fountain-confirm").tap();await expect(assembly).toHaveAttribute("data-placement-count","2");
+ await partButton(secondPart.id).tap();await button(page,"박스 꾸미기").tap();await button(page,"높이 늘리기").tap();await button(page,"저장").tap();
+ await expect(page.getByText("박스를 저장했어요.")).toBeVisible();await button(page,"작업대 닫기").tap();
+ await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(partButton(secondPart.id)).toContainText("3×3×2");
+ await placePart(page,secondPart.id,1,2,2);
  await page.getByTestId("fountain-undo").tap();await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(partButton(secondPart.id)).toBeEnabled();
  await placePart(page,secondPart.id,1,2,2);await expect(assembly).toHaveAttribute("data-placement-count","2");
  let registerCount=0;let failRegister=true;const bodies:WorkBody[]=[];

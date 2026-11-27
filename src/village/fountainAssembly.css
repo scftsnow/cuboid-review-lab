@@ -75,16 +75,10 @@
   background: rgba(97, 214, 165, 0.28);
   color: #0c5f43;
 }
-.fountain-assembly__preview[data-state="invalid"] {
-  background: rgba(228, 106, 92, 0.28);
-  color: #8a2a1c;
-}
 .fountain-assembly__parts {
   display: flex;
-  flex-wrap: wrap;
   gap: 0.5rem;
   min-width: 0;
-  max-height: 9rem;
   overflow: auto;
   padding: 0.35rem;
 }

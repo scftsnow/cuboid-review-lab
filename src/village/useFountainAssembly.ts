@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { registerClassroomWork } from "../classroom/classroomClient";
 import type { ClassroomSession } from "../classroom/classroomContract";
 import type {
@@ -18,10 +18,7 @@ import {
   type QuarterTurn,
 } from "../geometry/assemblyPlacement";
 import type { WorkshopPart } from "../progress/workshopParts";
-import type {
-  FountainCellIntent,
-  FountainGhostStateWrapper,
-} from "./FountainAssemblyCanvas";
+import type { FountainCellIntent } from "./FountainAssemblyCanvas";
 import { FOUNTAIN_GRID } from "./fountainAssemblyScene";
 
 type UseFountainAssemblyInput = {
@@ -68,27 +65,16 @@ export function useFountainAssembly({
 }: UseFountainAssemblyInput) {
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [rotation, setRotation] = useState<QuarterTurn>(0);
-  const [ghost, setGhost] = useState<FountainGhostStateWrapper | null>(null);
+  const [placementError, setPlacementError] = useState<string | null>(null);
   const [placements, setPlacements] = useState<readonly PlacedPart[]>([]);
   const [title, setTitleValue] = useState("");
   const [registrationError, setRegistrationError] = useState<string | null>(
     null,
   );
   const [isRegistering, setIsRegistering] = useState(false);
-  const targetRef = useRef<FountainCellIntent | null>(null);
-  const placementSerial = useRef(1);
   const usedPartIds = new Set(placements.map(({ partId }) => partId));
 
   const selectedPart = parts.find((part) => part.id === selectedPartId) ?? null;
-  const previewMessage = ghost
-    ? ghost.result.ok
-      ? "이 위치에 놓을 수 있어요."
-      : PLACEMENT_MESSAGE[ghost.result.code]
-    : selectedPart
-      ? "박스를 놓을 바닥이나 면을 눌러 주세요."
-      : parts.length === 0
-        ? "획득한 박스가 없어요."
-        : "먼저 박스를 선택해 주세요.";
   const registrationMessage =
     registrationError === "FOUNTAIN_TITLE_REQUIRED"
       ? "작품 이름을 입력해 주세요."
@@ -96,74 +82,48 @@ export function useFountainAssembly({
         ? "배치한 박스가 없어요. 박스를 놓은 뒤 등록할 수 있어요."
         : registrationError;
 
-  function cancelPreview(): void {
-    targetRef.current = null;
-    setGhost(null);
-  }
-
-  function placementFor(
-    intent: FountainCellIntent,
-    nextRotation: QuarterTurn,
-    part: WorkshopPart,
-  ): PlacementInput | null {
-    const footprint = rotatedSize(part.dimensions, nextRotation);
-    if (footprint === null) return null;
-    return {
-      placementId: part.id + ":" + placementSerial.current,
-      partId: part.id,
-      size: { ...part.dimensions },
+  function placeAt(intent: FountainCellIntent): void {
+    if (!selectedPart || usedPartIds.has(selectedPart.id) || isRegistering)
+      return;
+    const footprint = rotatedSize(selectedPart.dimensions, rotation);
+    if (!footprint) return;
+    const placement: PlacementInput = {
+      placementId: selectedPart.id,
+      partId: selectedPart.id,
+      size: { ...selectedPart.dimensions },
       origin: originFromIntent(intent, footprint),
-      rotation: nextRotation,
+      rotation,
     };
-  }
-
-  function previewAt(intent: FountainCellIntent): void {
-    if (!selectedPart) return;
-    const placement = placementFor(intent, rotation, selectedPart);
-    if (placement === null) return;
-    targetRef.current = intent;
-    setGhost({
-      placement,
-      result: canPlacePlacement(placement, placements, BOUNDS),
-    });
+    const result = canPlacePlacement(placement, placements, BOUNDS);
+    if (!result.ok) {
+      setPlacementError(PLACEMENT_MESSAGE[result.code]);
+      return;
+    }
+    setPlacements((current) =>
+      current.some(({ partId }) => partId === placement.partId)
+        ? current
+        : [...current, result.placement],
+    );
+    setSelectedPartId(null);
+    setRotation(0);
+    setPlacementError(null);
   }
 
   function selectPart(partId: string): void {
     if (usedPartIds.has(partId)) return;
     setSelectedPartId(partId);
     setRotation(0);
-    cancelPreview();
+    setPlacementError(null);
   }
 
   function rotate(): void {
-    const next = ((rotation + 1) % 4) as QuarterTurn;
-    setRotation(next);
-    if (!targetRef.current || !selectedPart) return;
-    const placement = placementFor(targetRef.current, next, selectedPart);
-    if (placement === null) return;
-    setGhost({
-      placement,
-      result: canPlacePlacement(placement, placements, BOUNDS),
-    });
-  }
-
-  function confirmPlacement(): void {
-    const result = ghost?.result;
-    if (!result?.ok || usedPartIds.has(result.placement.partId)) return;
-    setPlacements((current) =>
-      current.some(({ partId }) => partId === result.placement.partId)
-        ? current
-        : [...current, result.placement],
-    );
-    placementSerial.current += 1;
-    setSelectedPartId(null);
-    setRotation(0);
-    cancelPreview();
+    setRotation((current) => ((current + 1) % 4) as QuarterTurn);
+    setPlacementError(null);
   }
 
   function undoPlacement(): void {
     setPlacements((current) => removeLastPlacement(current));
-    cancelPreview();
+    setPlacementError(null);
   }
 
   function setTitle(value: string): void {
@@ -182,7 +142,6 @@ export function useFountainAssembly({
       setRegistrationError("FOUNTAIN_PLACEMENTS_REQUIRED");
       return;
     }
-    const usedPartIds = new Set(placements.map((item) => item.partId));
     const request: ClassroomWorkRegistration = {
       title: cleanTitle,
       parts: parts.filter((part) => usedPartIds.has(part.id)).map(snapshotFrom),
@@ -214,19 +173,15 @@ export function useFountainAssembly({
   return {
     selectedPartId,
     rotation,
-    ghost,
     placements,
     usedPartIds,
     title,
-    registrationError,
     registrationMessage,
-    previewMessage,
+    placementError,
     isRegistering,
     selectPart,
-    previewAt,
+    placeAt,
     rotate,
-    confirmPlacement,
-    cancelPreview,
     undoPlacement,
     setTitle,
     register,

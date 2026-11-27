@@ -2,8 +2,7 @@
 import {Box3,Color,DoubleSide,GridHelper,Group,Mesh,MeshBasicMaterial,PerspectiveCamera,PlaneGeometry,Raycaster,Scene,Sphere,SRGBColorSpace,Vector2,Vector3,WebGLRenderer} from "three";
 // prettier-ignore
 import type {ClassroomWorkDetail} from "../classroom/classroomWorkContract";
-// prettier-ignore
-import type {PlacedPart,PlaceResult,PlacementInput} from "../geometry/assemblyPlacement";
+import type { PlacedPart } from "../geometry/assemblyPlacement";
 // prettier-ignore
 import type {WorkshopFace,WorkshopFaces,WorkshopPart} from "../progress/workshopParts";
 import { WORKSHOP_FACES } from "../progress/workshopParts";
@@ -15,9 +14,7 @@ export type FountainCellFace = "top"|"bottom"|"north"|"south"|"east"|"west";
 // prettier-ignore
 export type FountainCellIntent = {x:number;y:number;z:number;face:FountainCellFace};
 // prettier-ignore
-export type FountainGhostStateWrapper = {placement:PlacementInput;result:PlaceResult};
-// prettier-ignore
-export type FountainAssemblyView = {parts:readonly WorkshopPart[];placements:readonly PlacedPart[];ghost:FountainGhostStateWrapper|null};
+export type FountainAssemblyView = {parts:readonly WorkshopPart[];placements:readonly PlacedPart[]};
 export type FountainWorkDetail = ClassroomWorkDetail;
 // prettier-ignore
 export type FountainAssemblySceneHandle = {setAssemblyView:(v:FountainAssemblyView)=>void;showHallWork:(w:FountainWorkDetail|null)=>void;dispose:()=>void};
@@ -53,11 +50,9 @@ function addPart(
   root: Group,
   part: WorkshopPart,
   p: PartPlacement,
-  tint?: "valid" | "invalid",
 ): FountainPartMesh {
-  const mesh = createFountainPartMesh(part, tint ? "ghost" : "placed");
+  const mesh = createFountainPartMesh(part);
   applyFountainPartPlacement(mesh, p);
-  if (tint) mesh.setGhostState(tint);
   root.add(mesh.object);
   return mesh;
 }
@@ -108,7 +103,6 @@ export function createFountainAssemblyScene(
   let elevation = 0.68;
   const distance = 3.8;
   let placed: FountainPartMesh[] = [];
-  let ghost: FountainPartMesh | null = null;
   let hallRoot: Group | null = null;
   let hallParts: FountainPartMesh[] = [];
   let disposed = false;
@@ -130,11 +124,6 @@ export function createFountainAssemblyScene(
       mesh.dispose();
     }
     placed = [];
-    if (ghost) {
-      root.remove(ghost.object);
-      ghost.dispose();
-      ghost = null;
-    }
   }
   function clearHall(): void {
     if (hallRoot) hall.remove(hallRoot);
@@ -181,13 +170,6 @@ export function createFountainAssemblyScene(
         // prettier-ignore
         placed.push(addPart(root,part,{x:item.origin.x,y:item.origin.y,z:item.origin.z,quarterTurn:item.rotation}));
       }
-      const candidate = view.ghost;
-      if (!candidate) return;
-      // prettier-ignore
-      const part = view.parts.find(item=>item.id===candidate.placement.partId);
-      if (!part) return;
-      // prettier-ignore
-      ghost = addPart(root,part,{x:candidate.placement.origin.x,y:candidate.placement.origin.y,z:candidate.placement.origin.z,quarterTurn:candidate.placement.rotation},candidate.result.ok?"valid":"invalid");
     },
     showHallWork(work) {
       if (disposed) return;

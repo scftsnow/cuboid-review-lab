@@ -9,17 +9,10 @@ import {
   MeshBasicMaterial,
   SRGBColorSpace,
 } from "three";
-import {
-  WORKSHOP_FACES,
-  type WorkshopFaceDesign,
-  type WorkshopFaces,
-  type WorkshopPart,
-} from "../progress/workshopParts";
+import { WORKSHOP_FACES, type WorkshopPart } from "../progress/workshopParts";
 import { drawWorkshopFace } from "./workshopFacePainting";
 
 export const FOUNTAIN_PART_SCALE = 0.3;
-
-export type FountainGhostState = "valid" | "invalid";
 
 export type FountainPlacement = {
   x: number;
@@ -30,18 +23,11 @@ export type FountainPlacement = {
 
 export type FountainPartMesh = {
   object: Group;
-  updateFaces: (next: WorkshopFaces) => void;
-  setGhostState: (state: FountainGhostState) => void;
   dispose: () => void;
 };
 
 const FACE_TEXTURE_SIZE = 256;
-const GHOST_OPACITY = 0.45;
-const VALID_GHOST_COLOR = 0x9ce8c9;
-const INVALID_GHOST_COLOR = 0xff8f87;
 const PLACED_OUTLINE_COLOR = 0x243c36;
-const VALID_OUTLINE_COLOR = 0x2f7d63;
-const INVALID_OUTLINE_COLOR = 0x9b3b36;
 
 function assertPart(part: WorkshopPart): void {
   if (!part || typeof part.id !== "string" || part.id.length === 0) {
@@ -60,26 +46,11 @@ function assertPart(part: WorkshopPart): void {
   }
 }
 
-function faceKey(design?: WorkshopFaceDesign): string {
-  if (!design) return "null";
-  return JSON.stringify([
-    design.color,
-    design.strokes.map((stroke) => [
-      stroke.color,
-      stroke.points.map((point) => [point.x, point.y]),
-    ]),
-  ]);
-}
-
-export function createFountainPartMesh(
-  part: WorkshopPart,
-  mode: "placed" | "ghost",
-): FountainPartMesh {
+export function createFountainPartMesh(part: WorkshopPart): FountainPartMesh {
   assertPart(part);
 
   const { width, height, depth } = part.dimensions;
   const faces = part.faces ?? {};
-  const ghost = mode === "ghost";
   const geometry = new BoxGeometry(
     width * FOUNTAIN_PART_SCALE,
     height * FOUNTAIN_PART_SCALE,
@@ -93,27 +64,16 @@ export function createFountainPartMesh(
     drawWorkshopFace(canvas, faces[face]);
     return canvas;
   });
-  const currentKeys = WORKSHOP_FACES.map((face) => faceKey(faces[face]));
   const textures = canvases.map((canvas) => {
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     return texture;
   });
   const faceMaterials = textures.map(
-    (texture) =>
-      new MeshBasicMaterial({
-        map: texture,
-        color: ghost ? VALID_GHOST_COLOR : 0xffffff,
-        transparent: ghost,
-        opacity: ghost ? GHOST_OPACITY : 1,
-        depthWrite: !ghost,
-      }),
+    (texture) => new MeshBasicMaterial({ map: texture }),
   );
   const outlineMaterial = new LineBasicMaterial({
-    color: ghost ? VALID_OUTLINE_COLOR : PLACED_OUTLINE_COLOR,
-    transparent: ghost,
-    opacity: ghost ? GHOST_OPACITY : 1,
-    depthWrite: !ghost,
+    color: PLACED_OUTLINE_COLOR,
   });
   const object = new Group();
   object.add(
@@ -121,31 +81,8 @@ export function createFountainPartMesh(
     new LineSegments(outlineGeometry, outlineMaterial),
   );
 
-  let ghostState: FountainGhostState = "valid";
-
   return {
     object,
-    updateFaces(next) {
-      WORKSHOP_FACES.forEach((face, index) => {
-        const key = faceKey(next[face]);
-        if (key === currentKeys[index]) return;
-        const canvas = canvases[index];
-        if (!canvas) return;
-        drawWorkshopFace(canvas, next[face]);
-        const texture = textures[index];
-        if (texture) texture.needsUpdate = true;
-        currentKeys[index] = key;
-      });
-    },
-    setGhostState(state) {
-      if (!ghost || state === ghostState) return;
-      ghostState = state;
-      const tint = state === "valid" ? VALID_GHOST_COLOR : INVALID_GHOST_COLOR;
-      const outline =
-        state === "valid" ? VALID_OUTLINE_COLOR : INVALID_OUTLINE_COLOR;
-      for (const material of faceMaterials) material.color.setHex(tint);
-      outlineMaterial.color.setHex(outline);
-    },
     dispose() {
       for (const texture of textures) texture.dispose();
       for (const material of faceMaterials) material.dispose();

@@ -7,6 +7,16 @@ export type VillagePose = { current: Pose | null };
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
+export function waitForVillagePresence(page: Page) {
+  return page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith("/api/classroom/presence") &&
+      request.postDataJSON()?.area === "village",
+    { timeout: 4_000 },
+  );
+}
+
 export function observeVillagePose(page: Page): VillagePose {
   const poseRef: VillagePose = { current: null };
   page.on("request", (request) => {
