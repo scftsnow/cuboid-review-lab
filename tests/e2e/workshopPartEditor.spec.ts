@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { progressStorageKey } from "../../src/progress/progressStorageKey";
 import { workshopPartIds } from "../../src/village/workshopSolids";
-import { createVillageTouchStudent } from "./villageTouchStudent";
+import { activeMemberId } from "./villageNetWorkshopFlow";
+import * as touchStudent from "./villageTouchStudent";
 
 type SavedFace = { color: string; strokes: Array<{ color: string }> };
 type SavedPart = {
@@ -33,15 +35,13 @@ const heading = (page: Page, name: string) =>
 
 async function readSavedParts(page: Page): Promise<SavedPart[]> {
   return await page.evaluate(() => {
-    for (const value of Object.values(localStorage)) {
+    for (const [key, value] of Object.entries(localStorage)) {
+      if (!key.startsWith("boxcraft.workshop.rewards.v1.member.")) continue;
       try {
-        const parsed: unknown = JSON.parse(value);
-        const valid = (part: SavedPart) =>
-          part && typeof part.id === "string" && part.dimensions && part.faces;
-        if (Array.isArray(parsed) && parsed.every(valid))
-          return parsed as SavedPart[];
+        const parsed = JSON.parse(value) as { parts?: SavedPart[] };
+        return parsed.parts ?? [];
       } catch {
-        continue;
+        return [];
       }
     }
     return [];
@@ -82,40 +82,44 @@ async function touchCanvas(
 }
 
 async function openPartEditor(page: Page): Promise<void> {
+  const student = await touchStudent.createVillageTouchStudent(page);
+  const member = await activeMemberId(page);
+  const classify = "solid-classify-check";
+  const quiz = {
+    lastResult: { quizId: classify, correct: true, reasonCodes: [] },
+    awaitingAck: false,
+    everAcknowledged: true,
+  };
+  const progress = JSON.stringify({
+    version: 1,
+    topicStates: {
+      SOLID: { stepId: "solid-count", quizzes: { [classify]: quiz } },
+    },
+    exhibits: { "NET-C": null, "NET-R": null },
+  });
   await page.addInitScript(
-    (input: { ids: string[]; progress: string }) => {
-      localStorage.setItem(
-        "boxcraft.workshop.found-parts.v1",
-        JSON.stringify(input.ids),
-      );
-      localStorage.setItem("cuboid-review-lab.progress.v1", input.progress);
+    ({ key, snapshot, parts }) => {
+      localStorage.setItem(key, snapshot);
+      localStorage.setItem("boxcraft.workshop.found-parts.v2", parts);
+      localStorage.removeItem("cuboid-review-lab.progress.v1");
+      localStorage.removeItem("boxcraft.workshop.found-parts.v1");
     },
     {
-      ids: [...workshopPartIds],
-      progress: JSON.stringify({
-        version: 1,
-        topicStates: {
-          SOLID: {
-            stepId: "solid-count",
-            quizzes: {
-              "solid-classify-check": {
-                lastResult: {
-                  quizId: "solid-classify-check",
-                  correct: true,
-                  reasonCodes: [],
-                  payload: { outcome: "correct" },
-                },
-                awaitingAck: false,
-                everAcknowledged: true,
-              },
-            },
-          },
-        },
-        exhibits: { "NET-C": null, "NET-R": null },
-      }),
+      key: progressStorageKey(member),
+      snapshot: progress,
+      parts: JSON.stringify(workshopPartIds),
     },
   );
-  const student = await createVillageTouchStudent(page);
+  await page.reload();
+  await button(page, "시작하기").tap({ timeout: 35_000 });
+  const entry = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("boxcraft.classroom.student.v1") ?? "null"),
+  );
+  await page.getByLabel("학급 이름", { exact: true }).fill(entry.className);
+  await button(page, "다음").tap();
+  await page.getByLabel("이름", { exact: true }).fill(entry.name);
+  await button(page, "선택").tap();
+  await touchStudent.finishStudentWelcome(page);
   await student.openWorkshop("SOLID");
   await expect(heading(page, "구성 요소 찾아 세기")).toBeVisible();
   const fields = page.getByRole("form", { name: "구성 요소 개수 입력" });
@@ -136,7 +140,6 @@ test("학생 공방에서 파츠를 만들고 다시 열어 수정한다", async
   test.setTimeout(900_000);
   await openPartEditor(page);
 
-  // PE1: dimension groups share one row with compact, borderless steppers.
   const panel = page.locator(
     'aside.workbench-panel[aria-label="도형 부품 만들기"]',
   );
@@ -208,7 +211,7 @@ test("학생 공방에서 파츠를 만들고 다시 열어 수정한다", async
   await expect(undo).toBeEnabled();
 
   await button(page, "저장").tap();
-  await expect(panel.locator('p[role="status"]')).toHaveText(/저장했어요/);
+  await expect(panel.locator('p[role="status"]')).toHaveText(/수정했어요/);
   const saved = await readSavedParts(page);
   const first = saved.find(
     (part) =>
@@ -225,7 +228,7 @@ test("학생 공방에서 파츠를 만들고 다시 열어 수정한다", async
   ).toBe(true);
   expect(firstFaces.some((face) => face.color === "#ffaa00")).toBe(true);
 
-  const stockPart = button(page, "직육면체 4×3×3");
+  const stockPart = panel.getByRole("button", { name: /직육면체 4×3×3/ });
   await stockPart.tap();
   await expect(stockPart).toHaveAttribute("aria-pressed", "true");
   await expect(dimensions.first().locator("output")).toHaveText("4");
