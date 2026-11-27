@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { CDPSession } from "@playwright/test";
+import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
 import { finishStudentWelcome } from "./villageTouchStudent";
-
 type Pose = { x: number; z: number; yaw: number };
 type Session = { token: string; className: string };
 type ProgressRow = {
@@ -93,7 +93,7 @@ async function enterSolidWorkshop(
     } else {
       const wait = Math.min(
         1050,
-        Math.max(210, ((distance - 0.18) / 4) * 1000 + 45),
+        Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45),
       );
       await touch(page, cdp, joystick, 0, -42, wait);
     }

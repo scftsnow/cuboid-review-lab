@@ -2,6 +2,8 @@ import { MathUtils, type Object3D } from "three";
 
 type WalkArea = (x: number, z: number) => boolean;
 
+export const VILLAGE_WALK_SPEED = 8;
+
 export function createVillageMotion(player: Object3D) {
   let steer = 0;
   let drive = 0;
@@ -21,7 +23,12 @@ export function createVillageMotion(player: Object3D) {
     if (!dt || (steer === 0 && drive === 0)) return false;
 
     turnSpeed = MathUtils.damp(turnSpeed, -steer * 2.65, 13, dt);
-    travelSpeed = MathUtils.damp(travelSpeed, drive * 4, 16, dt);
+    travelSpeed = MathUtils.damp(
+      travelSpeed,
+      drive * VILLAGE_WALK_SPEED,
+      16,
+      dt,
+    );
     player.rotation.y += turnSpeed * dt;
     const yaw = player.rotation.y;
     const stride = travelSpeed * dt;

@@ -1,5 +1,5 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
-
+import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
 export type WorkshopTopic = "SOLID" | "SKETCH" | "FACES" | "NET-C" | "NET-R";
 
 export type VillageTouchStudent = {
@@ -178,7 +178,7 @@ export async function createVillageTouchStudent(
       } else {
         const wait = Math.min(
           1050,
-          Math.max(210, ((distance - 0.18) / 4) * 1000 + 45),
+          Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45),
         );
         await touch(0, -42, wait, "walk");
       }

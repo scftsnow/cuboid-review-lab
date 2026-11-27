@@ -3,6 +3,7 @@ import { verifySketchWorkshopFlow } from "./villageSketchWorkshopFlow";
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { PerspectiveCamera, Vector3 } from "three";
 import { FOUNTAIN_PART_SCALE } from "../../src/village/fountainPartMesh";
+import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
 import { readWorkshopRewardLedger } from "../../src/progress/workshopRewardInventory";
 import {
   ALL_REWARD_IDS,
@@ -136,7 +137,7 @@ async function goTo(page: Page, cdp: CDPSession, poseRef: {current:Pose|null}, x
  for(let i=0;i<42;i+=1){const here=poseRef.current;if(!here){await page.waitForTimeout(260);continue;}const [dx,dz]=[x-here.x,z-here.z];if(Math.hypot(dx,dz)<near)return;
   const heading=Math.atan2(dx,dz);const error=Math.atan2(Math.sin(heading-here.yaw),Math.cos(heading-here.yaw));
   if(Math.abs(error)>0.15){const strength=Math.abs(error)<0.35?16:37;const wait=Math.min(630,Math.max(100,(Math.abs(error)/2.7)*1000+65));await dragJoystick(page,cdp,error>0?-strength:strength,0,wait);}
-  else{const wait=Math.min(1050,Math.max(210,((Math.hypot(dx,dz)-0.18)/4)*1000+45));await dragJoystick(page,cdp,0,-42,wait);}}
+  else{const wait=Math.min(1050,Math.max(125,((Math.hypot(dx,dz)-0.18)/VILLAGE_WALK_SPEED)*1000+45));await dragJoystick(page,cdp,0,-42,wait);}}
  throw new Error("FOUNTAIN_WALK_FAILED");
 }
 // prettier-ignore
