@@ -1,6 +1,7 @@
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, ReactElement } from "react";
 import type { NetFace, NetLayout } from "../geometry/netLayout";
+import { renderLessonVisual } from "./lessonVisual";
 // prettier-ignore
 import { expectedFaceInventory, rotateNetFace, translateNetFace } from "../geometry/netLayout";
 import "./netBoard.css";
@@ -13,7 +14,7 @@ type Point = [number, number];
 // prettier-ignore
 type Props={kind:'cube'|'cuboid';mode?:Mode|null;sideLengths:readonly [number,number,number];editable?:boolean;
   layout?:NetLayout|null;selectedPartId?:string|null;highlightedPartIds?:readonly string[]|null;
-  fixedFaceIds?:readonly string[];onChange?:(layout:NetLayout)=>void;
+  fixedFaceIds?:readonly string[];controlTarget?:HTMLElement|null;onChange?:(layout:NetLayout)=>void;
   onSelect?:(partId:string)=>void;onNotice?:(code:Notice)=>void};
 // prettier-ignore
 const MODES:readonly Mode[]=['predict','repair','partial','blank'],EDGES=[0,1,2,3] as const;
@@ -51,7 +52,7 @@ function knownPartIdsOf(faces:readonly NetFace[]):ReadonlySet<string> {
 }
 // prettier-ignore
 export function NetBoard(props:Props):ReactElement|null {
-  const {kind,mode,sideLengths,layout,selectedPartId,highlightedPartIds,fixedFaceIds,onChange,onSelect,onNotice,editable=true}=props;
+  const {kind,mode,sideLengths,layout,selectedPartId,highlightedPartIds,fixedFaceIds,controlTarget,onChange,onSelect,onNotice,editable=true}=props;
   const validKind=kind==='cube'||kind==='cuboid';
   const validSides=Array.isArray(sideLengths)&&sideLengths.length===3&&
     sideLengths.every(v=>Number.isFinite(v)&&v>0)&&
@@ -128,7 +129,7 @@ export function NetBoard(props:Props):ReactElement|null {
   };
   return (
     <section className="net-board-root" data-net-board-root="" data-topic={kind==='cube'?'cube':'rect'} data-mode={currentMode}>
-      {editable && <div className="face-palette-list" role="group" aria-label="붙일 면 고르기">
+      {editable && renderLessonVisual(<div className="face-palette-list" role="group" aria-label="붙일 면 고르기">
         {palette.map((item,index)=>{
           const remaining=item.count-(placed.get(sizeKey(item.width,item.height))??0);
           return createElement('button',{
@@ -143,7 +144,7 @@ export function NetBoard(props:Props):ReactElement|null {
             },
           },item.width+'×'+item.height);
         })}
-      </div>}
+      </div>, controlTarget)}
       <svg className="net-grid" aria-label="전개도 격자"
         viewBox={`${bounds.minX-0.5} ${bounds.minY-0.5} ${bounds.maxX-bounds.minX+2} ${bounds.maxY-bounds.minY+2}`}>
         {Array.from({length:bounds.maxY-bounds.minY+1},(_row,row)=>
@@ -172,11 +173,11 @@ export function NetBoard(props:Props):ReactElement|null {
           </g>;
         })}
       </svg>
-      {(editable || selected || highlights.size > 0) && <div className="net-board-actions" role="group" aria-label="전개도 조작">
+      {(editable || selected || highlights.size > 0) && renderLessonVisual(<div className="net-board-actions" role="group" aria-label="전개도 조작">
         {editable && <button type="button" data-board-action="rotate" disabled={!active} onClick={rotate}>면 돌리기</button>}
         {editable && <button type="button" data-board-action="remove" disabled={!active} onClick={remove}>면 빼기</button>}
         <button type="button" data-board-action="clear-selection" disabled={!selected&&highlights.size===0} onClick={()=>onSelect?.('')}>선택 해제</button>
-      </div>}
+      </div>, controlTarget)}
     </section>
   );
 }

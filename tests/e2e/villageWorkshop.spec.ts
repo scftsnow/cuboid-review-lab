@@ -229,17 +229,17 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   await checkExplanation(page, () => button(page, "세기 제출").tap(), "직육면체는 면 6개, 모서리 12개, 꼭짓점 8개가 있어요.", "정답입니다");
   await expect(button(page, "확인")).toBeVisible();
   await button(page, "확인").tap();
-  await expect(heading(page, "도형 부품 만들기")).toBeVisible();
+  await expect(heading(page, "받은 파츠 꾸미기")).toBeVisible();
   await expectRequiredQuizzes(page, memberId);
   await expectSolidReward(page, memberId, 1);
-  await expect(page.locator(`[data-reward-id="${solidRewardId}"]`)).toHaveCount(1);
+  await expect(button(page, "저장")).toBeVisible();
   await button(page, "작업대 닫기").tap();
   await button(page, "방 나가기").tap();
   await walkTo(page, cdp, "들어가기");
   await walkTo(page, cdp, "작업대 열기");
-  await expect(heading(page, "도형 부품 만들기")).toBeVisible();
+  await expect(heading(page, "받은 파츠 꾸미기")).toBeVisible();
   await expectSolidReward(page, memberId, 1);
-  await expect(page.locator(`[data-reward-id="${solidRewardId}"]`)).toHaveCount(1);
+  await expect(button(page, "저장")).toBeVisible();
   const other = await page.request.post("/api/classroom/join", {
     data: { className, name: "무지개", avatarId: "robot" },
   });

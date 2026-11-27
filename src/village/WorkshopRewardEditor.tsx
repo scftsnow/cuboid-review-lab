@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { TOPICS, type TopicId } from "../lesson/topics";
 import {
   readWorkshopRewardLedger,
   updateWorkshopRewardPart,
@@ -14,30 +15,88 @@ import { WorkshopWorkbench } from "./WorkshopWorkbench";
 import { useWorkshopPartEditor } from "./useWorkshopPartEditor";
 import type { VillageWorld } from "./villageScene";
 
-export function findSketchReward() {
-  const id = findRewardRuleByTopic("SKETCH")?.parts[0]?.id;
-  return readWorkshopRewardLedger().parts.find((part) => part.id === id);
+export function readWorkshopRewards(topicId: TopicId): WorkshopPart[] {
+  const ids = findRewardRuleByTopic(topicId)?.parts.map(({ id }) => id) ?? [];
+  return readWorkshopRewardLedger().parts.filter(({ id }) => ids.includes(id));
 }
 
 export function WorkshopRewardEditor({
   model,
-  part,
+  topicId,
+  parts,
   onClose,
 }: {
   model: VillageWorld["model"];
-  part: WorkshopPart;
+  topicId: TopicId;
+  parts: readonly WorkshopPart[];
   onClose: () => void;
+}) {
+  const [selected, setSelected] = useState(0);
+  const [stock, setStock] = useState(parts);
+  const part = stock[selected];
+  return (
+    <RewardPartEditor
+      key={part.id}
+      model={model}
+      part={part}
+      title={TOPICS[topicId].titleKo}
+      onClose={onClose}
+      onSaved={(saved) =>
+        setStock((current) =>
+          current.map((entry) => (entry.id === saved.id ? saved : entry)),
+        )
+      }
+      picker={
+        stock.length > 1 ? (
+          <div
+            className="workbench-row"
+            role="group"
+            aria-label="꾸밀 파츠 선택"
+          >
+            {stock.map((entry, index) => (
+              <button
+                type="button"
+                key={entry.id}
+                aria-pressed={selected === index}
+                onClick={() => setSelected(index)}
+              >
+                파츠 {index + 1}
+              </button>
+            ))}
+          </div>
+        ) : null
+      }
+    />
+  );
+}
+
+function RewardPartEditor({
+  model,
+  part,
+  title,
+  picker,
+  onClose,
+  onSaved,
+}: {
+  model: VillageWorld["model"];
+  part: WorkshopPart;
+  title: string;
+  picker: ReactNode;
+  onClose: () => void;
+  onSaved: (part: WorkshopPart) => void;
 }) {
   const [lengths, setLengths] = useState(part.dimensions);
   const { faces, toolbar } = useWorkshopPartEditor(model, lengths, part.faces);
   const [message, setMessage] = useState("");
 
   function save() {
-    const result = updateWorkshopRewardPart({
+    const update = {
       id: part.id,
       dimensions: lengths,
       faces,
-    });
+    };
+    const result = updateWorkshopRewardPart(update);
+    if (result.ok) onSaved(update);
     setMessage(
       result.ok
         ? "파츠를 저장했어요."
@@ -48,7 +107,7 @@ export function WorkshopRewardEditor({
   return (
     <WorkshopWorkbench
       label="받은 파츠 꾸미기"
-      title="겨냥도"
+      title={title}
       onClose={onClose}
       visual={
         <span className="workbench-gesture">
@@ -57,6 +116,7 @@ export function WorkshopRewardEditor({
       }
     >
       <h2>받은 파츠 꾸미기</h2>
+      {picker}
       <p>가로, 세로, 높이를 정하고 여섯 면을 색칠하거나 그려 보세요.</p>
       <WorkshopPartControls lengths={lengths} onChange={setLengths} />
       <WorkshopFaceEditor {...toolbar} />

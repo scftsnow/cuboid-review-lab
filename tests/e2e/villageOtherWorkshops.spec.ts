@@ -1,3 +1,4 @@
+import { verifyFacesWorkshopFlow } from "./villageFacesWorkshopFlow";
 import { expect, test, type Page } from "@playwright/test";
 import { Vector3 } from "three";
 import { verifySketchWorkshopFlow } from "./villageSketchWorkshopFlow";
@@ -31,7 +32,6 @@ test.skip(({ browserName }) => browserName !== "chromium", "CDP only");
 test.setTimeout(300_000);
 type Student = VillageTouchStudent;
 type Run = (page: Page, memberId: string) => Promise<void>;
-type Pair = readonly [string, string];
 function door(order: number, title: string, step: string) {
   return { label: order + "번 · " + title, title, step };
 }
@@ -176,47 +176,8 @@ async function sketchFlow(page: Page, memberId: string) {
     }),
   );
 }
-const FACES = ["fBack", "fFront", "fBottom", "fTop", "fLeft", "fRight"];
-const opposite = (face: string) => FACES[FACES.indexOf(face) ^ 1] ?? face;
-async function answerFaces(
-  page: Page,
-  memberId: string,
-  base: string,
-  pair: Pair,
-) {
-  const activity = region(page, "FACES");
-  const baseButton = activity.getByTestId("base-face-" + base);
-  const status = activity.getByRole("status", { name: "결과 확인" });
-  const wrongFirst = base === "fTop";
-  await baseButton.tap();
-  if (wrongFirst) {
-    await activity.getByTestId("faces-submit").tap();
-    await expect(status).toContainText("다시 생각해 보세요");
-    await expectRewards(page, memberId, []);
-    await status.getByRole("button", { name: "다시 하기" }).tap();
-    await baseButton.tap();
-  }
-  await activity.getByTestId(pair[0] + "-face-option-" + opposite(base)).tap();
-  for (const face of FACES.filter((id) => id !== base && id !== opposite(base)))
-    await activity.getByTestId(pair[1] + "-face-option-" + face).tap();
-  await activity.getByTestId("faces-submit").tap();
-  await expect(status).toContainText("정답입니다");
-  await status.getByRole("button", { name: "확인" }).tap();
-}
-async function facesFlow(page: Page, memberId: string): Promise<void> {
-  const activity = region(page, "FACES");
-  const rows = [
-    ["faces-find", "fTop", "opposite", "side"],
-    ["faces-select", "fLeft", "parallel", "perpendicular"],
-  ] as const;
-  for (const [step, base, first, second] of rows) {
-    let attempt = 0;
-    while (attempt++ < 8 && (await activity.getAttribute("data-step")) !== step)
-      await button(page, "다음 활동").tap();
-    await expect(activity).toHaveAttribute("data-step", step);
-    await answerFaces(page, memberId, base, [first, second]);
-  }
-  await expect(activity.getByTestId("topic-complete")).toBeVisible();
+async function facesFlow(page: Page, memberId: string) {
+  await verifyFacesWorkshopFlow(page, () => expectRewards(page, memberId, []));
 }
 const flows: Record<Exclude<WorkshopTopic, "SOLID">, Run> = {
   SKETCH: sketchFlow,

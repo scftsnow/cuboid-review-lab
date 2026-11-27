@@ -215,9 +215,11 @@ export function Feedback({
         </p>
       ) : null}
       <div role="group" aria-label="결과 조작">
-        <button type="button" disabled={!retryEnabled} onClick={handleRetry}>
-          다시 하기
-        </button>
+        {typeof onRetry === "function" ? (
+          <button type="button" disabled={!retryEnabled} onClick={handleRetry}>
+            다시 하기
+          </button>
+        ) : null}
         {typeof onContinue === "function" ? (
           <button
             type="button"

@@ -5,7 +5,6 @@ import {
 } from "../../src/progress/progressStorageKey";
 import {
   acknowledge,
-  buildAndSubmit,
   checkCorrespondence,
   gotoStep,
   moveFace,
@@ -13,7 +12,6 @@ import {
   retryFeedback,
   setFold,
   slideTo,
-  submit,
   type Placement,
   type Topic,
 } from "./netBrowserActions";
@@ -26,7 +24,7 @@ type ClassroomEntry = {
   avatarId: string;
 };
 type Flow = {
-  layouts: readonly (readonly Placement[])[];
+  layout: readonly Placement[];
   vertexMinimum: number;
   move: readonly [number, number];
   placement: Placement;
@@ -44,14 +42,6 @@ const CUBE_A: readonly Placement[] = [
   [1, 0, 1],
   [1, 2, 1],
 ];
-const CUBE_B: readonly Placement[] = [
-  [1, 0, 1],
-  [1, 1, 1],
-  [1, 2, 1],
-  [1, 3, 1],
-  [0, 1, 1],
-  [2, 1, 1],
-];
 const CUBOID_A: readonly Placement[] = [
   [4, 4, 0],
   [4, 7, 2],
@@ -60,24 +50,16 @@ const CUBOID_A: readonly Placement[] = [
   [4, 0, 3],
   [4, 11, 1],
 ];
-const CUBOID_B: readonly Placement[] = [
-  [2, 2, 4],
-  [0, 2, 2],
-  [5, 2, 3],
-  [7, 2, 5],
-  [2, 0, 0, 3],
-  [2, 6, 1, 3],
-];
 
 const FLOWS: Record<Topic, Flow> = {
   "NET-C": {
-    layouts: [CUBE_A, CUBE_B],
+    layout: CUBE_A,
     vertexMinimum: 3,
     move: [1, 3],
     placement: [1, 3, 1],
   },
   "NET-R": {
-    layouts: [CUBOID_A, CUBOID_B],
+    layout: CUBOID_A,
     vertexMinimum: 2,
     move: [0, 7],
     placement: [0, 7, 0],
@@ -150,9 +132,7 @@ export async function verifyNetWorkshopFlow(
 ): Promise<void> {
   const flow = FLOWS[topic];
   const prefix = topic.toLowerCase();
-  const activity = page.locator(
-    `section[aria-label="주제 학습"][data-topic="${topic}"]`,
-  );
+  const feedback = page.getByRole("status", { name: "결과 확인" });
   const accepted = await activeMemberId(page);
   if (memberId !== undefined && memberId !== accepted)
     throw new Error(NET_MEMBER_ID_INVALID);
@@ -177,17 +157,32 @@ export async function verifyNetWorkshopFlow(
   );
 
   await gotoStep(page, `${prefix}-complete`);
-  await submit(page, false, /빠진 면을 올바른 크기로/);
+  await expect(page.getByTestId("net-submit")).toHaveCount(0);
+  await placeFace(page, 0, [6, 7, 0]);
+  await expect(feedback).toContainText("다시 생각해 보세요");
   await retryFeedback(page);
-  await placeFace(page, 0, flow.placement);
-  await setFold(page, true);
-  await submit(page, true);
+  await expect(page.locator("g.net-board")).toHaveCount(6);
+  await moveFace(page, "F6", flow.placement[0], flow.placement[1]);
+  await expect(feedback).toContainText("정답입니다");
   await acknowledge(page);
   expect(await readExhibits(page, accepted)).toEqual(exhibits);
 
   await gotoStep(page, `${prefix}-build`);
-  await buildAndSubmit(page, flow.layouts);
-  await expect(activity.getByTestId("topic-complete")).toBeVisible();
+  for (const placement of flow.layout)
+    await placeFace(page, placement[2], placement);
+  await expect(feedback).toContainText("정답입니다");
+  await acknowledge(page);
+  await expect(
+    page.getByRole("heading", { name: "받은 파츠 꾸미기" }),
+  ).toBeVisible();
+  const picker = page.getByRole("group", { name: "꾸밀 파츠 선택" });
+  await expect(picker.getByRole("button", { name: "파츠 1" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const secondPart = picker.getByRole("button", { name: "파츠 2" });
+  await secondPart.tap();
+  await expect(secondPart).toHaveAttribute("aria-pressed", "true");
   const saved = await readExhibits(page, accepted);
   const other = topic === "NET-C" ? "NET-R" : "NET-C";
   expect(saved[topic]).toBeTruthy();

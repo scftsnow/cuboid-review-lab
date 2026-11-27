@@ -179,7 +179,7 @@ export function NetLesson({
   const observe = activeStep.endsWith("observe") || activeStep.endsWith("predict");
   const [showFold, setShowFold] = useState(observe);
   const [notice, setNotice] = useState<string | null>(null);
-
+  const [controls, setControls] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     setLayout(makeLayout(kind, activeStep));
     setSelection(activeStep.endsWith("correspond")
@@ -188,34 +188,32 @@ export function NetLesson({
     setShowFold(observe);
     setNotice(null);
   }, [kind, activeStep, observe]);
-
   const fold = useMemo(() => foldNetLayout(layout), [layout]);
   const activeSelection = useMemo(() => selection.flatPartId || selection.foldedPartId
     ? resolveSelection(fold, selection.flatPartId ?? selection.foldedPartId) : EMPTY_SELECTION, [fold, selection]);
   const selectedFlatPartId = activeSelection.flatPartId;
   const selectedFoldedPartId = activeSelection.foldedPartId;
   const highlightedPartIds = highlightedPartIdsOf(fold, activeSelection);
-
   function handleSelect(partId: string | null): void {
     const clean = typeof partId === "string" && partId.trim() ? partId.trim() : null;
     setSelection(clean ? resolveSelection(fold, clean) : EMPTY_SELECTION);
   }
-  function handleSubmit(): void {
+  function handleSubmit(candidate: NetLayout): void {
     if (!quiz || !onSubmit) return;
-    const result = gradeNet(layout, target, "complete");
+    const result = gradeNet(candidate, target, "complete");
     const missingFace = mode === "partial" && result.reasons.length === 1
       && result.reasons[0] === "INCOMPLETE_FACE_SET";
     const correct = result.ok && result.closed;
     const outcome: Outcome = correct ? "correct" : missingFace ? "partial" : "incorrect";
     const blankExhibit = mode === "blank" && correct;
     const payload: NetSubmitPayload = {
-      topicId, quizId: quiz.id, kind: quizKindOf(activeTopic, mode), layout,
+      topicId, quizId: quiz.id, kind: quizKindOf(activeTopic, mode), layout: candidate,
       result: { ...result, outcome },
       correct,
       reason: result.reasons.join(", ") || undefined,
       hint: result.hints.map((item) => HINTS[item.code] ?? item.code).join(" ") || undefined,
-      netLayout: blankExhibit ? layout : undefined,
-      exhibit: blankExhibit ? { kind, layout } : undefined,
+      netLayout: blankExhibit ? candidate : undefined,
+      exhibit: blankExhibit ? { kind, layout: candidate } : undefined,
     };
     onSubmit(payload);
   }
@@ -229,11 +227,13 @@ export function NetLesson({
   return (
     <section className="net-lesson" data-net-lesson="" data-topic={topicId} data-step={activeStep}
       data-kind={kind} data-highlighted-part-ids={highlightedPartIds.join("|")}>
-      <p>{netStepPrompt(activeStep, kind)}</p>
+      <p>{netStepPrompt(activeStep, kind, !!studyDisplay)}</p>
       {!showFold && renderLessonVisual(<NetBoard kind={kind} mode={mode} sideLengths={target.sideLengths} layout={layout}
         selectedPartId={selectedFlatPartId} highlightedPartIds={highlightedPartIds} editable={mode !== "predict"}
-        fixedFaceIds={fixedFaceIds}
-        onChange={setLayout} onSelect={handleSelect} onNotice={setNotice} />, visualTarget)}
+        fixedFaceIds={fixedFaceIds} controlTarget={studyDisplay ? controls : null}
+        onChange={(next) => { setLayout(next); if (studyDisplay && quiz && next.faces.length === 6) handleSubmit(next); }}
+        onSelect={handleSelect} onNotice={setNotice} />, visualTarget)}
+      {studyDisplay && <div ref={setControls} />}
       <div className="net-lesson__fold">
         <NetViewControls showFold={showFold} foldProgress={foldProgress} onShowFlat={() => setShowFold(false)}
           onFold={(progress) => { setShowFold(true); setFoldProgress(progress); }} />
@@ -241,8 +241,8 @@ export function NetLesson({
           visible={showFold} selectedPartId={selectedFoldedPartId} onSelectPart={handleSelect} />
       </div>
       {notice ? <p role="alert" data-testid="net-notice" data-code={notice}>{netBoardNotice(notice)}</p> : null}
-      {quiz ? (
-        <button type="button" data-testid="net-submit" disabled={!onSubmit} onClick={handleSubmit}>제출</button>
+      {quiz && !studyDisplay ? (
+        <button type="button" data-testid="net-submit" disabled={!onSubmit} onClick={() => handleSubmit(layout)}>제출</button>
       ) : null}
     </section>
   );

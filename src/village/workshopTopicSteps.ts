@@ -30,6 +30,13 @@ export const sketchDrawStep = "sketch-full";
 const sketchFindQuiz = TOPICS.SKETCH.quizzes[0].id;
 export const sketchDrawQuiz = TOPICS.SKETCH.quizzes[1].id;
 
+export function correctWorkshopQuizzes(topicId: WorkshopTopicId) {
+  const results = getState().topicStates[topicId]?.results;
+  return TOPICS[topicId].quizzes
+    .filter(({ id }) => isAcknowledgedCorrect(results?.[id]))
+    .map(({ id }) => id);
+}
+
 export function makeWorkshopTopicSpec(topicId: WorkshopTopicId): TopicSpec {
   const topic = TOPICS[topicId];
   const sketch = topicId === "SKETCH";

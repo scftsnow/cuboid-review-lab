@@ -192,7 +192,7 @@ export function TopicPlayer({
       return;
     }
     const submission: LessonSubmission = { ...result, quizId, topicId: canonicalTopicId, stepId: step.id };
-    if (!runStore(() => store!.submit(submission))) return;
+    if ((!renderStep || submission.correct) && !runStore(() => store!.submit(submission))) return;
     setPending(toFeedback(submission, acknowledged.includes(quizId)));
   }
 
@@ -207,13 +207,13 @@ export function TopicPlayer({
     setAcknowledged((current) => current.includes(pending.quizId) ? current : [...current, pending.quizId]);
     setPending(null);
     setRetryKey((value) => value + 1);
-    if (!complete || !acknowledged.includes(pending.quizId)) goTo(safeIndex + 1);
+    if (renderStep || !complete || !acknowledged.includes(pending.quizId)) goTo(safeIndex + 1);
     return true;
   }
 
   function handleRetry() {
     setPending(null);
-    setRetryKey((value) => value + 1);
+    if (!renderStep) setRetryKey((value) => value + 1);
     setNotice(null);
   }
 
@@ -227,13 +227,13 @@ export function TopicPlayer({
       createElement("h3", null, renderStep ? "공방 학습을 마쳤어요" : "완료 블록"),
       renderStep ? null : createElement("p", null, "필수 결과를 모두 확인했습니다.")) : null;
   // prettier-ignore
-  const activity = !pending ? createElement("section", { "aria-label": "활동", "data-step-id": step.id },
+  const activity = !pending || renderStep ? createElement("section", { "aria-label": "활동", "data-step-id": step.id },
     step.description ? createElement("p", null, step.description) : null,
     Lesson ? createElement(Lesson, { topicId, stepId: step.id, quizId: step.quizId, onSubmit: handleSubmit, visualTarget, studyDisplay, key: (step.quizId ?? step.id) + "-" + retryKey })
       : createElement("p", null, step.kind === "quiz" ? "조작 후 제출해 주세요." : "내용을 확인하고 다음 단계로 넘어가세요."),
     !renderStep && !step.quizId ? createElement("button", { type: "button", onClick: () => goTo(safeIndex + 1) }, "다음 단계") : null) : null;
   // prettier-ignore
-  const feedback = pending ? createElement(Feedback, { quizId: pending.quizId, result: pending, acknowledged: false, canRetry: true, onRetry: handleRetry, onAcknowledge: handleAcknowledge, onContinue: () => undefined, continueLabelKo: renderStep ? "확인" : undefined, explanationKo: explainQuiz?.(pending.quizId), onReturnToMap: renderStep ? undefined : onReturnToMap }) : null;
+  const feedback = pending ? createElement(Feedback, { quizId: pending.quizId, result: pending, acknowledged: false, onRetry: !renderStep || !pending.correct ? handleRetry : undefined, onAcknowledge: handleAcknowledge, onContinue: !renderStep || pending.correct ? () => undefined : undefined, continueLabelKo: renderStep ? "확인" : undefined, explanationKo: explainQuiz?.(pending.quizId), onReturnToMap: renderStep ? undefined : onReturnToMap }) : null;
   const status = notice ? (
     <p role="alert" data-code={notice.code}>
       {notice.message}

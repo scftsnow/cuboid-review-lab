@@ -1,3 +1,4 @@
+import { verifyFacesWorkshopFlow } from "./villageFacesWorkshopFlow";
 import { verifySketchWorkshopFlow } from "./villageSketchWorkshopFlow";
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { PerspectiveCamera, Vector3 } from "three";
@@ -107,22 +108,17 @@ async function solidFlow(page: Page) {
  await button(page,"세기 제출").tap();await expect(page.getByText("다시 생각해 보세요",{exact:true})).toBeVisible();await expect(button(page,"확인")).toHaveCount(0);
  await button(page,"다시 하기").tap();await fields.getByRole("textbox",{name:"면",exact:true}).fill("6");
  await explanation(page,()=>button(page,"세기 제출").tap(),"직육면체는 면 6개, 모서리 12개, 꼭짓점 8개가 있어요.","정답입니다");
- await button(page,"확인").tap();await expect(heading(page,"도형 부품 만들기")).toBeVisible();await page.setViewportSize({width:820,height:1180});
+ await button(page,"확인").tap();await expect(heading(page,"받은 파츠 꾸미기")).toBeVisible();await page.setViewportSize({width:820,height:1180});
 }
 async function sketchFlow(page: Page, member: string) {
   await verifySketchWorkshopFlow(page, async () => {
     expect((await ledger(page, member)).count).toBe(1);
   });
 }
-// prettier-ignore
 async function facesFlow(page: Page, member: string) {
- const activity=region(page,"FACES");const faces=["fBack","fFront","fBottom","fTop","fLeft","fRight"];const opposite=(face:string)=>faces[faces.indexOf(face)^1];
- const status=activity.getByRole("status",{name:"결과 확인"});
- const answer=async(base:string,first:string,second:string)=>{const baseButton=activity.getByTestId("base-face-"+base);if(base==="fTop"){await baseButton.tap();await activity.getByTestId("faces-submit").tap();await expect(status).toContainText("다시 생각해 보세요");expect((await ledger(page,member)).count).toBe(2);await status.getByRole("button",{name:"다시 하기"}).tap();}await baseButton.tap();
-  await activity.getByTestId(first+"-face-option-"+opposite(base)).tap();for(const face of faces.filter((id)=>id!==base&&id!==opposite(base)))await activity.getByTestId(second+"-face-option-"+face).tap();
-  await activity.getByTestId("faces-submit").tap();await expect(status).toContainText("정답입니다");await status.getByRole("button",{name:"확인"}).tap();};
- for(const [step,base,first,second] of [["faces-find","fTop","opposite","side"],["faces-select","fLeft","parallel","perpendicular"]] as const){let attempt=0;while(attempt++<8&&(await activity.getAttribute("data-step"))!==step)await button(page,"다음 활동").tap();await expect(activity).toHaveAttribute("data-step",step);await answer(base,first,second);}
- await expect(activity.getByTestId("topic-complete")).toBeVisible();
+  await verifyFacesWorkshopFlow(page, async () => {
+    expect((await ledger(page, member)).count).toBe(2);
+  });
 }
 // prettier-ignore
 async function openWorkshop(student: VillageTouchStudent, topic: WorkshopTopic) {

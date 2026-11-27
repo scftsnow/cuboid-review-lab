@@ -214,18 +214,14 @@ test("B4: 완료한 작업대는 재방문해 복습과 부품 수정을 유지�
     if (topic !== "SOLID")
       await expect(async () => student.openWorkshop(topic)).toPass({ timeout: 150_000, intervals: [1000, 2000, 5000] });
     const activity = area(page, topic);
-    if (topic === "SOLID") await expect(page.getByText("도형 부품 만들기")).toBeVisible();
-    else {
+    if (topic !== "SOLID") {
       await expect(activity.getByTestId("topic-complete")).toBeVisible();
       await expect(activity.locator('[data-celebration="complete"]')).toHaveCount(0);
-      await page.getByRole("button", { name: topic === "SKETCH" ? "받은 파츠 꾸미기" : "부품 수정" }).tap();
+      await page.getByRole("button", { name: "받은 파츠 꾸미기" }).tap();
     }
-    await expect(page.getByText("자유 제작 부품 열기")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "받은 파츠 꾸미기" })).toBeVisible();
+    await expect(page.getByText("자유 제작 부품 열기")).toHaveCount(0);
     expect((await parts(page)).map((part) => part.id)).toEqual(["seed-cube"]);
-    if (topic !== "SOLID") {
-      await btn(page, "편집에서 돌아가기").tap();
-      await expect(activity.getByTestId("topic-complete")).toBeVisible();
-    }
     await student.returnToDoor(topic);
   }
 });

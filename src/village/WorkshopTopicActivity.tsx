@@ -6,16 +6,19 @@ import {
   type ProgressStore,
 } from "../lesson/TopicPlayer";
 import { TOPICS } from "../lesson/topics";
-import { isAcknowledgedCorrect } from "../progress/progressSnapshot";
-import { getExhibit, getState, isComplete } from "../progress/store";
+import { getExhibit, getState } from "../progress/store";
 import { applyWorkshopQuizReward } from "../progress/workshopRewardInventory";
 import type { WorkshopPart } from "../progress/workshopParts";
 import { WorkshopBuild } from "./WorkshopBuild";
 import { WorkshopNetEditor } from "./WorkshopNetEditor";
-import { findSketchReward, WorkshopRewardEditor } from "./WorkshopRewardEditor";
+import {
+  readWorkshopRewards,
+  WorkshopRewardEditor,
+} from "./WorkshopRewardEditor";
 import { WorkshopSketchLesson } from "./WorkshopSketchLesson";
 import { WorkshopNavigation, WorkshopWorkbench } from "./WorkshopWorkbench";
 import {
+  correctWorkshopQuizzes,
   makeWorkshopTopicSpec,
   sketchDrawQuiz,
   workshopResumeStep,
@@ -25,13 +28,6 @@ import type { VillageWorld } from "./villageScene";
 import "./workshopTopic.css";
 
 type WorkshopView = "learning" | "parts" | "net";
-
-function acknowledgedSketchQuizzes() {
-  const results = getState().topicStates.SKETCH?.results;
-  return TOPICS.SKETCH.quizzes
-    .filter(({ id }) => isAcknowledgedCorrect(results?.[id]))
-    .map(({ id }) => id);
-}
 
 const explainSketch = (quizId: string) =>
   quizId === sketchDrawQuiz
@@ -52,13 +48,11 @@ export function WorkshopTopicActivity({
   const topic = TOPICS[topicId];
   const sketch = topicId === "SKETCH";
   const topicSpec = useMemo(() => makeWorkshopTopicSpec(topicId), [topicId]);
-  const [completed, setCompleted] = useState(() =>
-    sketch
-      ? acknowledgedSketchQuizzes().length === topic.quizzes.length
-      : isComplete(topicId),
+  const [completed, setCompleted] = useState(
+    () => correctWorkshopQuizzes(topicId).length === topic.quizzes.length,
   );
   const [view, setView] = useState<WorkshopView>("learning");
-  const [selectedReward, setSelectedReward] = useState<WorkshopPart>();
+  const [rewards, setRewards] = useState<WorkshopPart[]>([]);
   const [visualTarget, setVisualTarget] = useState<HTMLDivElement | null>(null);
   const lessons = useMemo<LessonRegistry>(
     () =>
@@ -74,17 +68,13 @@ export function WorkshopTopicActivity({
   const playerStore = useMemo<ProgressStore>(
     () => ({
       ...progressStore,
-      ...(sketch
-        ? {
-            getTopicSummary: () => ({}),
-            isComplete: () => false,
-            getAcknowledgedQuizIds: acknowledgedSketchQuizzes,
-            getPendingResult(id: string, quizId: string) {
-              const result = progressStore.getPendingResult?.(id, quizId);
-              return result?.correct === true ? result : null;
-            },
-          }
-        : {}),
+      getTopicSummary: () => ({}),
+      isComplete: () => false,
+      getAcknowledgedQuizIds: () => correctWorkshopQuizzes(topicId),
+      getPendingResult(id, quizId) {
+        const result = progressStore.getPendingResult?.(id, quizId);
+        return result?.correct === true ? result : null;
+      },
       acknowledgeFeedback(quizId) {
         const savedResult =
           getState().topicStates[topicId]?.results[quizId]?.lastResult;
@@ -116,10 +106,13 @@ export function WorkshopTopicActivity({
               ok: false,
               message: "WORKSHOP_REWARDS_WRITE_FAILED, 다시 시도해 주세요.",
             };
-          if (sketch && quizId === sketchDrawQuiz && correct) {
-            const part = findSketchReward();
-            if (part) {
-              setSelectedReward(part);
+          const complete =
+            correctWorkshopQuizzes(topicId).length === topic.quizzes.length;
+          setCompleted(complete);
+          if (complete && correct && quizId === topic.quizzes.at(-1)?.id) {
+            const parts = readWorkshopRewards(topicId);
+            if (parts.length > 0) {
+              setRewards(parts);
               setView("parts");
             }
           }
@@ -129,15 +122,10 @@ export function WorkshopTopicActivity({
             message: "WORKSHOP_REWARDS_WRITE_FAILED, 다시 시도해 주세요.",
           };
         }
-        setCompleted(
-          sketch
-            ? acknowledgedSketchQuizzes().length === topic.quizzes.length
-            : isComplete(topicId),
-        );
         return acknowledgement;
       },
     }),
-    [topicId, sketch, topic.quizzes.length],
+    [topicId, topic.quizzes],
   );
   const netTopicId =
     topicId === "NET-C" || topicId === "NET-R" ? topicId : null;
@@ -145,12 +133,21 @@ export function WorkshopTopicActivity({
     ? getExhibit(netTopicId === "NET-C" ? "cube" : "cuboid")
     : null;
 
+  function openRewards() {
+    const lastQuiz = topic.quizzes.at(-1);
+    if (lastQuiz)
+      applyWorkshopQuizReward({ topicId, quizId: lastQuiz.id, correct: true });
+    setRewards(readWorkshopRewards(topicId));
+    setView("parts");
+  }
+
   if (view === "parts") {
-    if (selectedReward)
+    if (rewards.length > 0)
       return (
         <WorkshopRewardEditor
           model={model}
-          part={selectedReward}
+          topicId={topicId}
+          parts={rewards}
           onClose={onClose}
         />
       );
@@ -223,14 +220,8 @@ export function WorkshopTopicActivity({
             <WorkshopNavigation onPrevious={previous} onNext={next} />
             {completed && position === total ? (
               <div role="group" aria-label="복습과 수정">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedReward(sketch ? findSketchReward() : undefined);
-                    setView("parts");
-                  }}
-                >
-                  {sketch ? "받은 파츠 꾸미기" : "부품 수정"}
+                <button type="button" onClick={openRewards}>
+                  받은 파츠 꾸미기
                 </button>
                 {savedNet && netTopicId ? (
                   <button type="button" onClick={() => setView("net")}>

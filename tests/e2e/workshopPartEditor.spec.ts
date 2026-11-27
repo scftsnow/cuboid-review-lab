@@ -33,9 +33,13 @@ const button = (page: Page, name: string) =>
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { name, exact: true });
 
-async function readSavedParts(page: Page): Promise<SavedPart[]> {
-  return page.evaluate(() =>
-    JSON.parse(localStorage.getItem("boxcraft.workshop.parts.v1") ?? "[]"),
+async function readSavedParts(
+  page: Page,
+  memberId: string,
+): Promise<SavedPart[]> {
+  return page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key) ?? "{}").parts ?? [],
+    "boxcraft.workshop.rewards.v1.member." + memberId,
   );
 }
 
@@ -72,7 +76,7 @@ async function touchCanvas(
   }
 }
 
-async function openPartEditor(page: Page): Promise<void> {
+async function openPartEditor(page: Page) {
   const student = await touchStudent.createVillageTouchStudent(page);
   const member = await activeMemberId(page);
   const classify = "solid-classify-check";
@@ -124,15 +128,15 @@ async function openPartEditor(page: Page): Promise<void> {
   await button(page, "세기 제출").tap();
   await expect(page.getByText("정답입니다", { exact: true })).toBeVisible();
   await button(page, "확인").tap();
-  await expect(heading(page, "도형 부품 만들기")).toBeVisible();
+  await expect(heading(page, "받은 파츠 꾸미기")).toBeVisible();
+  return { student, member };
 }
 
 test("학생 공방에서 파츠를 만들고 다시 열어 수정한다", async ({ page }) => {
   test.setTimeout(900_000);
-  await openPartEditor(page);
-
+  const { student, member } = await openPartEditor(page);
   const panel = page.locator(
-    'aside.workbench-panel[aria-label="도형 부품 만들기"]',
+    'aside.workbench-panel[aria-label="받은 파츠 꾸미기"]',
   );
   await expect(panel).toBeVisible();
   const dimensions = panel.locator(".workbench-dimension");
@@ -154,6 +158,10 @@ test("학생 공방에서 파츠를 만들고 다시 열어 수정한다", async
     expect(stepper!.width).toBeLessThan(44);
     expect(stepper!.height).toBeLessThan(32);
   }
+  await expect(width).toHaveText("2");
+  await plus.tap();
+  await button(page, "세로 늘리기").tap();
+  await button(page, "높이 늘리기").tap();
   await expect(width).toHaveText("3");
   await plus.tap();
   await expect(width).toHaveText("4");
@@ -202,8 +210,10 @@ test("학생 공방에서 파츠를 만들고 다시 열어 수정한다", async
   await expect(undo).toBeEnabled();
 
   await button(page, "저장").tap();
-  await expect(panel.locator('p[role="status"]')).toHaveText(/저장했어요/);
-  const saved = await readSavedParts(page);
+  await expect(panel.locator('p[role="status"]')).toHaveText(
+    "파츠를 저장했어요.",
+  );
+  const saved = await readSavedParts(page, member);
   const first = saved.find(
     (part) =>
       part.dimensions.width === 4 &&
@@ -219,16 +229,17 @@ test("학생 공방에서 파츠를 만들고 다시 열어 수정한다", async
   ).toBe(true);
   expect(firstFaces.some((face) => face.color === "#ffaa00")).toBe(true);
 
-  const stockPart = panel.getByRole("button", { name: /직육면체 4×3×3/ });
-  await stockPart.tap();
-  await expect(stockPart).toHaveAttribute("aria-pressed", "true");
+  await student.returnToDoor("SOLID");
+  await student.reopenWorkshop("SOLID");
   await expect(dimensions.first().locator("output")).toHaveText("4");
   await fill.tap();
   await color.fill("#22a6b3");
-  await touchCanvas(page, { x: 0.3, y: 0.5 });
-  await button(page, "수정 저장").tap();
-  await expect(panel.locator('p[role="status"]')).toHaveText(/수정했어요/);
-  const updated = (await readSavedParts(page)).find(
+  await touchCanvas(page, { x: 0.35, y: 0.48 });
+  await button(page, "저장").tap();
+  await expect(panel.locator('p[role="status"]')).toHaveText(
+    "파츠를 저장했어요.",
+  );
+  const updated = (await readSavedParts(page, member)).find(
     (part) => part.id === first!.id,
   );
   expect(updated).toBeDefined();

@@ -1,64 +1,9 @@
 import { Color, Scene, Vector3 } from "three";
-import { TOPIC_ORDER, type TopicId } from "../lesson/topics";
-import { createBlocks, type BlockMaterial } from "./villageBlocks";
+
+import { createBlocks } from "./villageBlocks";
 
 export const workshopSpawn = new Vector3(0, 0, 4.45);
 export const benchSurface = new Vector3(0, 1.12, -2.48);
-
-type BlocksApi = Awaited<ReturnType<typeof createBlocks>>;
-type DecorTopic = Exclude<TopicId, "SOLID" | "SKETCH">;
-type TopicDecor = { id: DecorTopic; scene: Scene; dispose: () => void };
-
-const TOPIC_POINTS: Record<DecorTopic, BlockMaterial> = {
-  FACES: "flowerRed",
-  "NET-C": "light",
-  "NET-R": "banner",
-};
-
-function addTopicTools(blocks: BlocksApi, id: DecorTopic) {
-  const z = benchSurface.z;
-  switch (id) {
-    case "FACES":
-      blocks.box("stone", 0.62, 1.44, z, 1.12, 0.6, 0.86);
-      blocks.box("flowerRed", 0.62, 1.44, z + 0.44, 0.86, 0.44, 0.04);
-      blocks.box("blueRoof", 1.19, 1.44, z, 0.04, 0.44, 0.66);
-      blocks.box("banner", 0.62, 1.75, z, 0.88, 0.04, 0.66);
-      blocks.box("cream", -0.9, 1.16, z, 0.62, 0.06, 0.62);
-      blocks.box("flower", -0.9, 1.2, z, 0.42, 0.04, 0.42);
-      break;
-    case "NET-C":
-      for (const x of [-0.72, -0.24, 0.24, 0.72]) {
-        blocks.box("cream", x, 1.16, z - 0.15, 0.44, 0.06, 0.44);
-      }
-      blocks.box("flower", 0.24, 1.16, z + 0.33, 0.44, 0.06, 0.44);
-      blocks.box("flower", 0.24, 1.16, z - 0.63, 0.44, 0.06, 0.44);
-      break;
-    case "NET-R":
-      for (const x of [-0.72, 0, 0.72]) {
-        blocks.box("cream", x, 1.16, z - 0.2, 0.64, 0.06, 0.42);
-        blocks.box("flower", x, 1.16, z + 0.3, 0.42, 0.06, 0.64);
-      }
-      break;
-  }
-}
-
-async function buildTopicDecor(id: DecorTopic): Promise<TopicDecor> {
-  const scene = new Scene();
-  scene.name = `workshop-topic-${id}`;
-  const blocks = await createBlocks(scene);
-  blocks.box(
-    TOPIC_POINTS[id],
-    -1.78,
-    1.17,
-    benchSurface.z + 0.55,
-    0.42,
-    0.06,
-    0.28,
-  );
-  addTopicTools(blocks, id);
-  blocks.finish();
-  return { id, scene, dispose: blocks.dispose };
-}
 
 export async function createWorkshopRoom() {
   const scene = new Scene();
@@ -99,26 +44,7 @@ export async function createWorkshopRoom() {
     blocks.box("banner", x + 0.54, 1.14, -3.91, 0.35, 0.25, 0.37);
   }
   blocks.finish();
-  const topicsWithDecor = TOPIC_ORDER.filter(
-    (id): id is DecorTopic => id !== "SOLID" && id !== "SKETCH",
-  );
-  const topicDecor = await Promise.all(topicsWithDecor.map(buildTopicDecor));
-  for (const decor of topicDecor) {
-    decor.scene.visible = false;
-    scene.add(decor.scene);
-  }
-  return {
-    scene,
-    dispose: () => {
-      blocks.dispose();
-      topicDecor.forEach((decor) => decor.dispose());
-    },
-    setTopic(topicId: TopicId | null): void {
-      for (const decor of topicDecor) {
-        decor.scene.visible = decor.id === topicId;
-      }
-    },
-  };
+  return { scene, dispose: blocks.dispose };
 }
 
 export function canWalkInRoom(x: number, z: number) {

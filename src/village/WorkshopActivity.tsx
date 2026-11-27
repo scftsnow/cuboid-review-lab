@@ -6,7 +6,10 @@ import {
   applyWorkshopQuizReward,
   type WorkshopRewardResult,
 } from "../progress/workshopRewardInventory";
-import { WorkshopBuild } from "./WorkshopBuild";
+import {
+  readWorkshopRewards,
+  WorkshopRewardEditor,
+} from "./WorkshopRewardEditor";
 import { WorkshopClassification } from "./WorkshopClassification";
 import { WorkshopCount } from "./WorkshopCount";
 import { WorkshopParts } from "./WorkshopParts";
@@ -92,6 +95,7 @@ export function WorkshopActivity({
   const [index, setIndex] = useState(resume.index);
   const [pending, setPending] = useState(resume.pending);
   const [complete, setComplete] = useState(resume.complete);
+  const [rewards, setRewards] = useState(() => readWorkshopRewards(topic.id));
   const [status, setStatus] = useState<string | null>(null);
   const restoredRewards = useRef(new Set<string>());
   const moveTo = useCallback((next: number) => {
@@ -112,6 +116,7 @@ export function WorkshopActivity({
       restoredRewards.current.add(quiz.id);
       if (!grantSaved(quiz.id).ok) setStatus(retryMessage);
     }
+    setRewards(readWorkshopRewards(topic.id));
   }, []);
 
   const classifyComplete = useCallback(() => {
@@ -164,15 +169,17 @@ export function WorkshopActivity({
   function confirm() {
     if (!pending?.correct || !savedCorrect(countQuiz.id)) return;
     setPending(null);
+    setRewards(readWorkshopRewards(topic.id));
     setComplete(true);
   }
 
-  if (complete)
+  if (complete && rewards.length > 0)
     return (
-      <WorkshopBuild
+      <WorkshopRewardEditor
         model={model}
+        topicId={topic.id}
+        parts={rewards}
         onClose={onClose}
-        onPrevious={() => setComplete(false)}
       />
     );
 

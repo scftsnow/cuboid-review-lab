@@ -99,7 +99,7 @@ export default function FacesLesson({
   // prettier-ignore
   const standaloneHighlight = studyDisplay ? null : baseFaceId;
   // prettier-ignore
-  const scene = useMemo(() => topology.ok ? buildSolidScene(topology.value, { visibleParts: ["face", "edge"], opaqueFaces: true, highlightedIds: standaloneHighlight ? [standaloneHighlight] : [] }) : null, [topology, standaloneHighlight]);
+  const scene = useMemo(() => topology.ok ? buildSolidScene(topology.value, { visibleParts: ["face", "edge"], opaqueFaces: !studyDisplay, highlightedIds: standaloneHighlight ? [standaloneHighlight] : [] }) : null, [topology, standaloneHighlight, studyDisplay]);
   const activeCategories = ACTIVE_CATEGORIES[mode];
   // prettier-ignore
   const questionTitle = mode === "base" ? "다른 밑면과 옆면 찾기" : "평행·수직인 면 찾기";
@@ -121,11 +121,11 @@ export default function FacesLesson({
   }, [baseFaceId, scene, studyDisplay]);
 
   // prettier-ignore
-  function submitSelection(): void {
+  function submitSelection(values: Selections): void {
     if (!relation.ok || !quiz) return;
     const grades = activeCategories.map((category) => {
       const wanted = expectedFor(relation.relations, category);
-      const chosen = selected[category];
+      const chosen = values[category];
       return { wanted, missing: wanted.filter((id) => !chosen.includes(id)), extra: chosen.filter((id) => !wanted.includes(id)) };
     });
     const missing = grades.flatMap((grade) => grade.missing);
@@ -135,7 +135,17 @@ export default function FacesLesson({
     const reasonCode = correct ? "CORRECT" : missing.length > 0 && extra.length > 0 ? "MISSING_AND_WRONG_FACES" : missing.length > 0 ? "MISSING_FACES" : "WRONG_FACES";
     const reason = correct ? "기준 면에 맞는 면을 모두 찾았습니다." : "빠진 면 " + missing.length + "개, 잘못 선택한 면 " + extra.length + "개가 있습니다.";
     const hint = correct ? "" : mode === "base" ? "마주 보는 면 하나를 먼저 찾고, 나머지 네 면을 옆면으로 고르세요." : "마주 보는 면은 평행이고, 만나서 직각인 네 면은 수직입니다.";
-    onSubmit({ quizId: quiz.id, correct, reason, reasonCode, hint, solidKind, baseFaceId, mode, categories: [...activeCategories], oppositeIds: [...selected.opposite], sideIds: [...selected.side], parallelIds: [...selected.parallel], perpendicularIds: [...selected.perpendicular], expected: [...expected], selected: activeCategories.flatMap((category) => selected[category] ?? []), missing: [...missing], extra: [...extra] });
+    onSubmit({ quizId: quiz.id, correct, reason, reasonCode, hint, solidKind, baseFaceId, mode, categories: [...activeCategories], oppositeIds: [...values.opposite], sideIds: [...values.side], parallelIds: [...values.parallel], perpendicularIds: [...values.perpendicular], expected: [...expected], selected: activeCategories.flatMap((category) => values[category]), missing: [...missing], extra: [...extra] });
+  }
+
+  function selectAnswer(category: FaceCategory, id: string) {
+    const next = toggleSelection(selected, category, id);
+    setSelected(next);
+    if (
+      studyDisplay &&
+      activeCategories.every((key) => next[key].length >= CATEGORY_COUNTS[key])
+    )
+      submitSelection(next);
   }
 
   // prettier-ignore
@@ -192,14 +202,14 @@ export default function FacesLesson({
                   aria-label={CATEGORY_LABELS[category] + " " + labelOf(id)}
                   data-testid={category + "-face-option-" + id}
                   data-face-id={id}
-                  onClick={() => setSelected((current) => toggleSelection(current, category, id))}
+                  onClick={() => selectAnswer(category, id)}
                 >
                   {FACE_LABELS[id]}
                 </button>
               ))}
             </fieldset>
           ))}
-          <button type="button" data-testid="faces-submit" onClick={submitSelection}>제출하기</button>
+          {!studyDisplay ? <button type="button" data-testid="faces-submit" onClick={() => submitSelection(selected)}>제출하기</button> : null}
         </div>
       ) : null}
     </section>

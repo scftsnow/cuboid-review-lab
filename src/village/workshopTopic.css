@@ -149,6 +149,34 @@
   touch-action: none;
 }
 
+.workshop-topic-visual .net-board-root {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.workshop-topic-visual .net-grid {
+  max-height: min(70dvh, 32rem);
+  background: transparent;
+}
+
+.workshop-topic-visual .net-cell {
+  fill: #d7eeff29;
+  stroke: #d7eeffa6;
+  stroke-width: 0.035;
+}
+
+.workshop-topic-visual .net-board:not([data-highlighted-2d]) .net-face-shape {
+  fill: #74c7ffa8;
+  stroke: #163b57;
+}
+
+.workshop-topic-visual
+  :is(.net-edge-hit, .net-vertex-hit):not([data-highlighted-2d]) {
+  fill: transparent;
+  stroke: transparent;
+}
+
 .workshop-topic
   :is(
     .net-board-actions,
@@ -202,6 +230,9 @@
   }
   .workshop-topic :is(.board-svg, .net-grid, .sketch-board-svg) {
     max-height: 32dvh;
+  }
+  .workshop-topic-visual .net-grid {
+    max-height: 48dvh;
   }
 }
 

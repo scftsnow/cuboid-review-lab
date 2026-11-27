@@ -68,6 +68,7 @@ export function WorkshopNetEditor({
   const [hints, setHints] = useState<readonly string[]>([]);
   const [feedback, setFeedback] = useState("");
   const [saved, setSaved] = useState(false);
+  const [controls, setControls] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setLayout(readExhibit(kind));
@@ -157,6 +158,7 @@ export function WorkshopNetEditor({
           mode="blank"
           sideLengths={layout.sideLengths}
           layout={layout}
+          controlTarget={controls}
           selectedPartId={selectedPartId}
           onChange={changeLayout}
           onSelect={setSelectedPartId}
@@ -164,6 +166,7 @@ export function WorkshopNetEditor({
         />,
         visualTarget,
       )}
+      <div ref={setControls} />
       {hints.length > 0 && (
         <ul role="alert" data-testid="net-editor-hints">
           {hints.map((hint) => (

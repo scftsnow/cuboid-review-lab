@@ -12,9 +12,16 @@ const stepPrompts: Readonly<Record<string, string>> = {
     "면 여섯 장을 골라 모눈에 붙여 보세요. 면이 겹치지 않고 상자 하나로 접히면 제출하세요.",
 };
 
-export function netStepPrompt(stepId: string, kind: "cube" | "cuboid"): string {
+export function netStepPrompt(
+  stepId: string,
+  kind: "cube" | "cuboid",
+  automatic = false,
+): string {
   const step = stepId.split("-").at(-1) ?? "";
-  const prompt = stepPrompts[step] ?? "";
+  const prompt =
+    step === "build" && automatic
+      ? "면 여섯 장을 골라 모눈에 붙여 보세요. 여섯 장을 놓으면 상자로 접히는지 바로 확인해요."
+      : (stepPrompts[step] ?? "");
   if (step !== "observe" && step !== "build") return prompt;
   const faces =
     kind === "cube"
