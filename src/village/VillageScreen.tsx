@@ -97,9 +97,8 @@ export function VillageScreen({
     approach: approach?.kind === "fountain" ? { kind: "fountain" } : null,
     viewerRole: session?.role ?? "solo",
   });
-  const fountainButton = stage === "walk" ? guidance.action : null;
-  const fountainLabel =
-    fountainButton === "assembly" ? "조립 시작" : "명예의 전당 열기";
+  const canAssemble = stage === "walk" && guidance.action === "assembly";
+  const canViewHall = stage === "walk" && guidance.action !== null;
   const title = ["overview", "loading", "error", "travel"].includes(stage);
   const reducedMotion = () =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -120,9 +119,8 @@ export function VillageScreen({
     setStage("travel");
     world.current.start(reducedMotion());
   }
-  function openFountain() {
-    if (!session || !fountainButton) return;
-    setStage(fountainButton === "assembly" ? "assembly" : "hall");
+  function openFountain(target: "assembly" | "hall") {
+    if (target === "assembly" ? canAssemble : canViewHall) setStage(target);
   }
   function closeFountain() {
     setStage("walk");
@@ -181,7 +179,7 @@ export function VillageScreen({
                   : "안쪽 작업대 앞으로 가세요."}
             </p>
           ) : null}
-          {actionTitle || stage === "room" || fountainButton ? (
+          {actionTitle || stage === "room" || canViewHall ? (
             <div className="village-action">
               {actionTitle ? <span>{actionTitle}</span> : null}
               {actionTitle ? (
@@ -189,11 +187,16 @@ export function VillageScreen({
                   {doorAction ? "들어가기" : "작업대 열기"}
                 </button>
               ) : null}
-              {fountainButton ? (
-                <button type="button" onClick={openFountain}>
-                  {fountainLabel}
+              {canAssemble && (
+                <button type="button" onClick={() => openFountain("assembly")}>
+                  조립 시작
                 </button>
-              ) : null}
+              )}
+              {canViewHall && (
+                <button type="button" onClick={() => openFountain("hall")}>
+                  명예의 전당 열기
+                </button>
+              )}
               {stage === "room" ? (
                 <button type="button" onClick={leaveRoom}>
                   방 나가기

@@ -3,6 +3,7 @@ import { verifySketchWorkshopFlow } from "./villageSketchWorkshopFlow";
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { PerspectiveCamera, Vector3 } from "three";
 import { FOUNTAIN_PART_SCALE } from "../../src/village/fountainPartMesh";
+import { FOUNTAIN_CENTER } from "../../src/village/villageBuildings";
 import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
 import { readWorkshopRewardLedger } from "../../src/progress/workshopRewardInventory";
 import {
@@ -133,8 +134,8 @@ async function dragJoystick(page: Page, cdp: CDPSession, dx: number, dy: number,
  await page.waitForTimeout(260);
 }
 // prettier-ignore
-async function goTo(page: Page, cdp: CDPSession, poseRef: {current:Pose|null}, x: number, z: number, near = 0.9) {
- for(let i=0;i<42;i+=1){const here=poseRef.current;if(!here){await page.waitForTimeout(260);continue;}const [dx,dz]=[x-here.x,z-here.z];if(Math.hypot(dx,dz)<near)return;
+async function goTo(page: Page, cdp: CDPSession, poseRef: {current:Pose|null}, x: number, z: number, near = 0.9, action?: string) {
+ for(let i=0;i<42;i+=1){if(action && await button(page,action).isVisible())return;const here=poseRef.current;if(!here){await page.waitForTimeout(260);continue;}const [dx,dz]=[x-here.x,z-here.z];if(Math.hypot(dx,dz)<near)return;
   const heading=Math.atan2(dx,dz);const error=Math.atan2(Math.sin(heading-here.yaw),Math.cos(heading-here.yaw));
   if(Math.abs(error)>0.15){const strength=Math.abs(error)<0.35?16:37;const wait=Math.min(630,Math.max(100,(Math.abs(error)/2.7)*1000+65));await dragJoystick(page,cdp,error>0?-strength:strength,0,wait);}
   else{const wait=Math.min(1050,Math.max(125,((Math.hypot(dx,dz)-0.18)/VILLAGE_WALK_SPEED)*1000+45));await dragJoystick(page,cdp,0,-42,wait);}}
@@ -143,8 +144,9 @@ async function goTo(page: Page, cdp: CDPSession, poseRef: {current:Pose|null}, x
 // prettier-ignore
 async function walkFountain(page: Page, cdp: CDPSession, poseRef: {current:Pose|null}, action: string) {
  const here=poseRef.current;if(!here)throw new Error("FOUNTAIN_POSE_MISSING");
- await goTo(page,cdp,poseRef,0,here.z,1.4);await goTo(page,cdp,poseRef,0,2.1,1.4);for(let i=0;i<6&&!(await button(page,action).isVisible());i+=1){try{await goTo(page,cdp,poseRef,1.5,0.3,0.7);}catch{await page.waitForTimeout(260);}}
- await expect(button(page,action)).toBeVisible({timeout:30000});
+ await goTo(page,cdp,poseRef,0,here.z,1.4);await goTo(page,cdp,poseRef,0,FOUNTAIN_CENTER.z+1.8,1.4);
+ await goTo(page,cdp,poseRef,FOUNTAIN_CENTER.x-1.95,FOUNTAIN_CENTER.z,0.65,action);
+ await expect(button(page,action),`분수대 도착 위치 ${JSON.stringify(poseRef.current)}`).toBeVisible();
 }
 // prettier-ignore
 async function floorPoint(page: Page, cellX: number, cellZ: number) {
@@ -197,7 +199,7 @@ test("분수대: 일곱 파츠 획득부터 같은 학급 전시까지", async (
  const soloRewards=await page.evaluate(()=>{const raw=localStorage.getItem("boxcraft.workshop.rewards.v1");if(raw===null)return true;const value=JSON.parse(raw) as {rewardIds?:unknown[]};return Array.isArray(value.rewardIds)&&value.rewardIds.length===0;});expect(soloRewards).toBe(true);
  const guide=page.getByTestId("fountain-guide");await expect(guide).toContainText("일곱 파츠를 모두 모았어요. 분수대로 가 보세요.");
  await walkFountain(page,cdp,poseRef,"조립 시작");await expect(guide).toContainText("분수대에서 조립을 시작할 수 있어요.");await button(page,"조립 시작").tap();
- await expect(page.getByTestId("fountain-assembly")).toBeVisible();const part=findRewardPartSeed("boxcraft-fountain-part-7");if(!part)throw new Error("FOUNTAIN_PART_MISSING");
+ await expect(page.getByTestId("fountain-assembly")).toBeInViewport({ratio:0.9});await expect(page.getByTestId("fountain-part").first()).toBeInViewport({ratio:0.7});const part=findRewardPartSeed("boxcraft-fountain-part-7");if(!part)throw new Error("FOUNTAIN_PART_MISSING");
  await page.evaluate(({id,color})=>{const key=Object.keys(localStorage).find((item)=>item.includes("rewards")&&item.includes("member."));if(!key)throw new Error("FOUNTAIN_LEDGER_MISSING");const value=JSON.parse(localStorage.getItem(key)!) as {parts?:{id:string,faces?:object}[]};const target=value.parts?.find((item)=>item.id===id);if(!target)throw new Error("FOUNTAIN_PART_MISSING");target.faces={top:{color,strokes:[{color:"#1d4ed8",points:[{x:0.2,y:0.3},{x:0.8,y:0.7}]}]}};localStorage.setItem(key,JSON.stringify(value));},{id:part.id,color:"#d1495b"});
  poseRef.current=null;await page.reload();await button(page,"시작하기").tap();await button(page,"다음").tap();await button(page,"선택").tap();await finishStudentWelcome(page);await expect.poll(()=>poseRef.current!==null).toBe(true);
  await walkFountain(page,cdp,poseRef,"조립 시작");await button(page,"조립 시작").tap();
@@ -214,6 +216,7 @@ test("분수대: 일곱 파츠 획득부터 같은 학급 전시까지", async (
  await page.getByTestId("fountain-register").tap();await expect(assembly).toHaveCount(0);expect(registerCount).toBe(2);const registered=bodies.at(-1)!;const placements=registered.placements as {id:string,partId:string,position:{x:number,y:number,z:number},rotation:number}[];
  expect(placements).toHaveLength(2);expect(new Set(placements.map((item)=>item.id)).size).toBe(2);expect(new Set(placements.map((item)=>JSON.stringify(item.position))).size).toBe(2);expect(placements.map((item)=>item.rotation).sort()).toEqual([0,2]);expect(placements.every((item)=>item.partId===part.id)).toBe(true);
  const snapshots=registered.parts as {id:string,faces?:{top?:{color?:string,strokes?:unknown[]}}}[];expect(snapshots).toHaveLength(1);expect(snapshots[0]?.id).toBe(part.id);expect(snapshots[0]?.faces?.top?.color).toBe("#d1495b");expect((snapshots[0]?.faces?.top?.strokes??[]).length).toBe(1);
+ await button(page,"명예의 전당 열기").tap();await expect(page.getByTestId("fountain-hall")).toBeInViewport({ratio:0.9});await expect(page.locator(".fountain-hall__title")).toHaveText("분수대 첫 작품");await expect(page.locator("[data-testid='fountain-canvas'][data-mode='hall']")).toHaveAttribute("data-state","ready");await button(page,"닫기").tap();
  const second=await joinStudent(page,saved.className,"바람");expect((await ledger(page,second.member)).count).toBe(0);await copyLedger(page,member,second.member);await page.evaluate((entry)=>localStorage.setItem("boxcraft.classroom.student.v1",JSON.stringify(entry)),second.entry);
  poseRef.current=null;await enterSaved(page,poseRef);expect(await activeMemberId(page)).toBe(second.member);await walkFountain(page,cdp,poseRef,"조립 시작");await button(page,"조립 시작").tap();await placePart(page,part.id,4,4);await page.getByTestId("fountain-title").fill("분수대 둘째 작품");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-assembly")).toHaveCount(0);
  const viewer=await joinStudent(page,saved.className,"구름");expect((await ledger(page,viewer.member)).count).toBe(0);await page.evaluate((entry)=>localStorage.setItem("boxcraft.classroom.student.v1",JSON.stringify(entry)),viewer.entry);

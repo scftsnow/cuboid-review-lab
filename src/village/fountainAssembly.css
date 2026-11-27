@@ -3,6 +3,9 @@
   --fountain-panel: #fef3de;
   --fountain-ink: #352c25;
   --fountain-line: #d6b585;
+  position: absolute;
+  inset: 0.5rem;
+  z-index: 2;
   display: grid;
   min-width: 0;
   max-height: calc(100dvh - 1rem);
@@ -16,6 +19,9 @@
   color-scheme: light;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+.fountain-assembly {
+  grid-auto-rows: max-content;
 }
 .fountain-assembly *,
 .fountain-assembly *::before,

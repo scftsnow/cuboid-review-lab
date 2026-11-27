@@ -3,6 +3,9 @@ import type { BlockMaterial, Blocks } from "./villageBlocks";
 
 export const FOUNTAIN_CENTER: Readonly<{ x: number; z: number }> =
   Object.freeze({ x: 3.2, z: 0.3 });
+const FOUNTAIN_COLLISION_HALF_X = 1.55;
+const FOUNTAIN_COLLISION_HALF_Z = 1.5;
+const FOUNTAIN_INTERACTION_REACH = 1.2;
 
 type House = {
   x: number;
@@ -70,8 +73,8 @@ export function isWalkable(x: number, z: number) {
   if ((Math.abs(x) / 24.4) ** 3.2 + (Math.abs(z) / 22.2) ** 3.2 > 1)
     return false;
   if (
-    Math.abs(x - FOUNTAIN_CENTER.x) < 1.55 &&
-    Math.abs(z - FOUNTAIN_CENTER.z) < 1.5
+    Math.abs(x - FOUNTAIN_CENTER.x) < FOUNTAIN_COLLISION_HALF_X &&
+    Math.abs(z - FOUNTAIN_CENTER.z) < FOUNTAIN_COLLISION_HALF_Z
   ) {
     return false;
   }
@@ -85,9 +88,15 @@ export function isWalkable(x: number, z: number) {
 export function nearFountain(x: number, z: number) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
   if (!isWalkable(x, z)) return false;
-  const dx = x - FOUNTAIN_CENTER.x;
-  const dz = z - FOUNTAIN_CENTER.z;
-  return dx * dx + dz * dz <= 2.2 ** 2;
+  const dx = Math.max(
+    0,
+    Math.abs(x - FOUNTAIN_CENTER.x) - FOUNTAIN_COLLISION_HALF_X,
+  );
+  const dz = Math.max(
+    0,
+    Math.abs(z - FOUNTAIN_CENTER.z) - FOUNTAIN_COLLISION_HALF_Z,
+  );
+  return dx * dx + dz * dz <= FOUNTAIN_INTERACTION_REACH ** 2;
 }
 
 export function drawBuildings(blocks: Blocks) {
