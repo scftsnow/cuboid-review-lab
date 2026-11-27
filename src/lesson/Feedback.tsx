@@ -17,6 +17,7 @@ export type FeedbackProps = {
   onAcknowledge?: ((quizId: string) => void) | null;
   onContinue?: ((quizId: string) => void) | null;
   continueLabelKo?: string;
+  explanationKo?: string;
   onReturnToMap?: (() => void) | null;
 };
 
@@ -80,6 +81,7 @@ export function Feedback({
   onAcknowledge,
   onContinue,
   continueLabelKo = "계속",
+  explanationKo,
   onReturnToMap,
 }: FeedbackProps): ReactElement {
   const [storeRejected, setStoreRejected] = useState(false);
@@ -128,7 +130,9 @@ export function Feedback({
 
   const hints = readableLines(result.hints);
   const displayLines = readableLines(result.displayLines);
-  const explanation = result.correct ? correctExplanation(activeQuizId) : null;
+  const explanation = result.correct
+    ? (explanationKo ?? correctExplanation(activeQuizId))
+    : null;
   const retryEnabled = canRetry !== false && typeof onRetry === "function";
   const acknowledgementAvailable = typeof onAcknowledge === "function";
 

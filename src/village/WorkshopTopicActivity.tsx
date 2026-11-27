@@ -2,50 +2,49 @@ import { useMemo, useState } from "react";
 import { buildLessons, progressStore } from "../lesson/lessonRuntime";
 import {
   TopicPlayer,
+  type LessonRegistry,
   type ProgressStore,
-  type TopicSpec,
 } from "../lesson/TopicPlayer";
-import { TOPICS, type TopicId } from "../lesson/topics";
+import { TOPICS } from "../lesson/topics";
+import { isAcknowledgedCorrect } from "../progress/progressSnapshot";
+import { getExhibit, getState, isComplete } from "../progress/store";
 import {
-  getExhibit,
-  getState,
-  getTopicSummary,
-  isComplete,
-} from "../progress/store";
-import { applyWorkshopQuizReward } from "../progress/workshopRewardInventory";
+  applyWorkshopQuizReward,
+  readWorkshopRewardLedger,
+} from "../progress/workshopRewardInventory";
+import { findRewardRuleByTopic } from "../progress/workshopRewardRules";
+import type { WorkshopPart } from "../progress/workshopParts";
 import { WorkshopBuild } from "./WorkshopBuild";
 import { WorkshopNetEditor } from "./WorkshopNetEditor";
+import { WorkshopSketchLesson } from "./WorkshopSketchLesson";
 import { WorkshopNavigation, WorkshopWorkbench } from "./WorkshopWorkbench";
+import {
+  makeWorkshopTopicSpec,
+  sketchDrawQuiz,
+  workshopResumeStep,
+  type WorkshopTopicId,
+} from "./workshopTopicSteps";
 import type { VillageWorld } from "./villageScene";
 import "./workshopTopic.css";
 
-type WorkshopTopicId = Exclude<TopicId, "SOLID">;
 type WorkshopView = "learning" | "parts" | "net";
-const netSteps = [
-  "전개도 살펴보기",
-  "접히는 모양 예상하기",
-  "같은 면과 모서리 찾기",
-  "전개도 고치기",
-  "빠진 면 채우기",
-  "전개도 만들기",
-];
-const stepHeadings: Record<WorkshopTopicId, readonly string[]> = {
-  SKETCH: [
-    "도형과 겨냥도 살펴보기",
-    "가려진 모서리 예상하기",
-    "잘못 그린 선 고치기",
-    "빠진 모서리 그리기",
-    "겨냥도 완성하기",
-  ],
-  FACES: [
-    "밑면과 옆면 살펴보기",
-    "밑면과 옆면 찾기",
-    "평행과 수직 살펴보기",
-    "평행인 면과 수직인 면 찾기",
-  ],
-  "NET-C": netSteps,
-  "NET-R": netSteps,
-};
+
+function acknowledgedSketchQuizzes() {
+  const results = getState().topicStates.SKETCH?.results;
+  return TOPICS.SKETCH.quizzes
+    .filter(({ id }) => isAcknowledgedCorrect(results?.[id]))
+    .map(({ id }) => id);
+}
+
+function sketchReward() {
+  const id = findRewardRuleByTopic("SKETCH")?.parts[0]?.id;
+  return readWorkshopRewardLedger().parts.find((part) => part.id === id);
+}
+
+const explainSketch = (quizId: string) =>
+  quizId === sketchDrawQuiz
+    ? "빠진 모서리를 모두 그렸어요. 이제 받은 파츠를 꾸며 보세요."
+    : "잘못 그린 모서리를 모두 찾았어요. 보는 방향에 따라 가려지는 모서리가 달라져요.";
 
 export type WorkshopTopicActivityProps = {
   topicId: WorkshopTopicId;
@@ -59,29 +58,41 @@ export function WorkshopTopicActivity({
   onClose,
 }: WorkshopTopicActivityProps) {
   const topic = TOPICS[topicId];
-  const [completed, setCompleted] = useState(() => isComplete(topicId));
+  const sketch = topicId === "SKETCH";
+  const topicSpec = useMemo(() => makeWorkshopTopicSpec(topicId), [topicId]);
+  const [completed, setCompleted] = useState(() =>
+    sketch
+      ? acknowledgedSketchQuizzes().length === topic.quizzes.length
+      : isComplete(topicId),
+  );
   const [view, setView] = useState<WorkshopView>("learning");
+  const [selectedReward, setSelectedReward] = useState<WorkshopPart>();
   const [visualTarget, setVisualTarget] = useState<HTMLDivElement | null>(null);
-  const lessons = useMemo(() => buildLessons(topicId), [topicId]);
-  const topicSpec = useMemo<TopicSpec>(() => {
-    const stepQuizIds = Object.fromEntries(
-      topic.quizzes.map((quiz) => [quiz.stepId, quiz.id]),
-    );
-    return {
-      id: topic.id,
-      titleKo: topic.titleKo,
-      requiredQuizIds: topic.quizzes.map((quiz) => quiz.id),
-      stepQuizIds,
-      steps: topic.stepIds.map((stepId, index) => ({
-        id: stepId,
-        label: stepHeadings[topicId][index],
-        quizId: stepQuizIds[stepId],
-      })),
-    };
-  }, [topic, topicId]);
+  const lessons = useMemo<LessonRegistry>(
+    () =>
+      sketch
+        ? {
+            SKETCH: (props) => (
+              <WorkshopSketchLesson {...props} model={model} />
+            ),
+          }
+        : buildLessons(topicId),
+    [model, sketch, topicId],
+  );
   const playerStore = useMemo<ProgressStore>(
     () => ({
       ...progressStore,
+      ...(sketch
+        ? {
+            getTopicSummary: () => ({}),
+            isComplete: () => false,
+            getAcknowledgedQuizIds: acknowledgedSketchQuizzes,
+            getPendingResult(id: string, quizId: string) {
+              const result = progressStore.getPendingResult?.(id, quizId);
+              return result?.correct === true ? result : null;
+            },
+          }
+        : {}),
       acknowledgeFeedback(quizId) {
         const savedResult =
           getState().topicStates[topicId]?.results[quizId]?.lastResult;
@@ -113,17 +124,28 @@ export function WorkshopTopicActivity({
               ok: false,
               message: "WORKSHOP_REWARDS_WRITE_FAILED, 다시 시도해 주세요.",
             };
+          if (sketch && quizId === sketchDrawQuiz && correct) {
+            const part = sketchReward();
+            if (part) {
+              setSelectedReward(part);
+              setView("parts");
+            }
+          }
         } catch {
           return {
             ok: false,
             message: "WORKSHOP_REWARDS_WRITE_FAILED, 다시 시도해 주세요.",
           };
         }
-        setCompleted(isComplete(topicId));
+        setCompleted(
+          sketch
+            ? acknowledgedSketchQuizzes().length === topic.quizzes.length
+            : isComplete(topicId),
+        );
         return acknowledgement;
       },
     }),
-    [topicId],
+    [topicId, sketch, topic.quizzes.length],
   );
   const netTopicId =
     topicId === "NET-C" || topicId === "NET-R" ? topicId : null;
@@ -136,6 +158,7 @@ export function WorkshopTopicActivity({
       <WorkshopBuild
         model={model}
         mode="edit"
+        initialReward={selectedReward}
         onClose={onClose}
         onPrevious={() => setView("learning")}
       />
@@ -165,13 +188,14 @@ export function WorkshopTopicActivity({
     <div className="workshop-topic">
       <TopicPlayer
         topicId={topicId}
-        resumeStepId={getTopicSummary(topicId).stepId}
+        resumeStepId={workshopResumeStep(topicId)}
         topicSpec={topicSpec}
         store={playerStore}
         lessons={lessons}
         onReturnToMap={onClose}
         visualTarget={visualTarget}
         studyDisplay={model}
+        explainQuiz={sketch ? explainSketch : undefined}
         renderStep={({
           title,
           heading,
@@ -200,8 +224,14 @@ export function WorkshopTopicActivity({
             <WorkshopNavigation onPrevious={previous} onNext={next} />
             {completed && position === total ? (
               <div role="group" aria-label="복습과 수정">
-                <button type="button" onClick={() => setView("parts")}>
-                  부품 수정
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedReward(sketch ? sketchReward() : undefined);
+                    setView("parts");
+                  }}
+                >
+                  {sketch ? "받은 파츠 꾸미기" : "부품 수정"}
                 </button>
                 {savedNet && netTopicId ? (
                   <button type="button" onClick={() => setView("net")}>

@@ -14,7 +14,6 @@ import {
   type TopicStepInput,
 } from "./topicSteps";
 import { findTopic } from "./topics";
-
 export type { TopicSpec, TopicStepInput };
 
 // prettier-ignore
@@ -38,7 +37,7 @@ export type LessonProps = { topicId: string; stepId: string; quizId?: string; on
 // prettier-ignore
 export type LessonRegistry = Readonly<Record<string, (props: LessonProps) => ReactNode>>;
 // prettier-ignore
-export type TopicPlayerProps = { topicId: string; resumeStepId?: string | null; topicSpec: TopicSpec | null; store: ProgressStore | null; lessons: LessonRegistry | null; onReturnToMap: () => void; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; renderStep?: (view: TopicStepView) => ReactNode };
+export type TopicPlayerProps = { topicId: string; resumeStepId?: string | null; topicSpec: TopicSpec | null; store: ProgressStore | null; lessons: LessonRegistry | null; onReturnToMap: () => void; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; explainQuiz?: (quizId: string) => string; renderStep?: (view: TopicStepView) => ReactNode };
 // prettier-ignore
 type PendingView = QuizFeedbackResult & { netLayout?: unknown };
 
@@ -106,6 +105,7 @@ export function TopicPlayer({
   onReturnToMap,
   visualTarget,
   studyDisplay,
+  explainQuiz,
   renderStep,
 }: TopicPlayerProps) {
   const topic = findTopic(topicId);
@@ -233,7 +233,7 @@ export function TopicPlayer({
       : createElement("p", null, step.kind === "quiz" ? "조작 후 제출해 주세요." : "내용을 확인하고 다음 단계로 넘어가세요."),
     !renderStep && !step.quizId ? createElement("button", { type: "button", onClick: () => goTo(safeIndex + 1) }, "다음 단계") : null) : null;
   // prettier-ignore
-  const feedback = pending ? createElement(Feedback, { quizId: pending.quizId, result: pending, acknowledged: false, canRetry: true, onRetry: handleRetry, onAcknowledge: handleAcknowledge, onContinue: () => undefined, continueLabelKo: renderStep ? "확인" : undefined, onReturnToMap: renderStep ? undefined : onReturnToMap }) : null;
+  const feedback = pending ? createElement(Feedback, { quizId: pending.quizId, result: pending, acknowledged: false, canRetry: true, onRetry: handleRetry, onAcknowledge: handleAcknowledge, onContinue: () => undefined, continueLabelKo: renderStep ? "확인" : undefined, explanationKo: explainQuiz?.(pending.quizId), onReturnToMap: renderStep ? undefined : onReturnToMap }) : null;
   const status = notice ? (
     <p role="alert" data-code={notice.code}>
       {notice.message}

@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
+import { Vector3 } from "three";
+import { verifySketchWorkshopFlow } from "./villageSketchWorkshopFlow";
 import { progressStorageKey } from "../../src/progress/progressStorageKey";
 import { findRewardRuleByTopic } from "../../src/progress/workshopRewardRules";
+import { createVillageCamera } from "../../src/village/villageCamera";
+import { benchSurface } from "../../src/village/workshopRoom";
 import {
   activeMemberId,
   verifyNetWorkshopFlow,
@@ -116,76 +120,41 @@ async function scenario(page: Page, topic: WorkshopTopic, run: Run) {
   await expect(region(page, topic)).toHaveAttribute("data-step", step);
   await expectResumed(page, student, topic, memberId);
 }
-const sketch = (page: Page) => region(page, "SKETCH");
-const edgeKey = (a: string, b: string) => [a, b].sort().join("|");
-const sketchEdge = (page: Page, a: string, b: string) =>
-  sketch(page).locator(
-    '[data-testid="sketch-edge"][data-edge-key="' + edgeKey(a, b) + '"]',
+async function sketchFlow(page: Page, memberId: string) {
+  await verifySketchWorkshopFlow(page, () => expectRewards(page, memberId, []));
+  const color = "#347b95";
+  await button(page, "면 색칠").tap();
+  await page.getByLabel("색상", { exact: true }).fill(color);
+  const canvas = await page.locator("canvas.village-canvas").boundingBox();
+  if (!canvas) throw new Error("Workshop preview has no canvas");
+  const view = createVillageCamera();
+  view.resize(canvas.width, canvas.height, false);
+  view.update(new Vector3(), 0, "study", 1);
+  view.camera.updateMatrixWorld();
+  const center = benchSurface.clone();
+  center.y += 0.91;
+  center.project(view.camera);
+  await page.touchscreen.tap(
+    canvas.x + ((1 + center.x) * canvas.width) / 2,
+    canvas.y + ((1 - center.y) * canvas.height) / 2,
   );
-const sketchStatus = (page: Page) =>
-  sketch(page).getByRole("status", { name: "결과 확인" });
-const sketchStyle = async (page: Page, style: "solid" | "dashed") =>
-  sketch(page)
-    .locator('[data-testid="sketch-line-style"][data-style="' + style + '"]')
-    .tap();
-async function sketchDraw(page: Page, pair: string): Promise<void> {
-  const [from, to] = pair.split("-");
-  for (const id of [from, to])
-    await sketch(page)
-      .locator('[data-testid="sketch-point"][data-point-id="' + id + '"]')
-      .dispatchEvent("click");
-  await expect(sketchEdge(page, from, to)).toHaveCount(1);
-}
-async function sketchFlow(page: Page, memberId: string): Promise<void> {
-  const activity = sketch(page);
-  const canvas = page.locator("canvas.village-canvas");
-  const submit = () => activity.getByTestId("sketch-submit").tap();
-  const next = () => button(page, "다음 활동").tap();
-  const feedback = (name: string) =>
-    sketchStatus(page).getByRole("button", { name });
-  const before = await canvas.screenshot();
-  const box = (await canvas.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 120, box.y + 30, { steps: 8 });
-  await page.mouse.up();
-  await expect
-    .poll(async () => !(await canvas.screenshot()).equals(before))
-    .toBe(true);
-  await next();
-  const reveal = activity.locator('[data-testid="sketch-reveal"]');
-  await reveal.tap();
-  await expect(reveal).toHaveAttribute("aria-pressed", "true");
-  await next();
-  await expect(activity).toHaveAttribute("data-step", "sketch-fix");
-  await sketchEdge(page, "p2", "p3").dispatchEvent("click");
-  await sketchStyle(page, "solid");
-  await next();
-  await submit();
-  await expect(sketchStatus(page)).toContainText("모서리 2개가 빠졌어요");
-  await expectRewards(page, memberId, []);
-  await feedback("다시 하기").tap();
-  await sketchStyle(page, "solid");
-  await sketchDraw(page, "p4-p1");
-  await sketchStyle(page, "dashed");
-  await sketchDraw(page, "p4-p8");
-  await submit();
-  await expect(sketchStatus(page)).toContainText("정답입니다");
-  await feedback("확인").tap();
-  await sketchStyle(page, "solid");
-  const solid = "p1-p2 p2-p3 p3-p4 p4-p1 p1-p5 p2-p6 p3-p7 p5-p6 p6-p7".split(
-    " ",
+  await button(page, "수정 저장").tap();
+  await expect(
+    page.getByText("선택한 보상 부품을 수정했어요.", { exact: true }),
+  ).toBeVisible();
+  const part = await page.evaluate((key) => {
+    const value = JSON.parse(localStorage.getItem(key) ?? "{}");
+    return value.parts?.find(
+      (item: { id: string }) => item.id === "boxcraft-fountain-part-2",
+    );
+  }, MEMBER_REWARD_KEY + memberId);
+  expect(Object.values(part.faces)).toContainEqual(
+    expect.objectContaining({ color }),
   );
-  for (const pair of solid) await sketchDraw(page, pair);
-  await sketchStyle(page, "dashed");
-  const dashed = "p7-p8 p8-p5 p4-p8".split(" ");
-  for (const pair of dashed) await sketchDraw(page, pair);
-  const edges = sketch(page).locator('[data-testid="sketch-edge"]');
-  await expect(edges).toHaveCount(12);
-  await submit();
-  await expect(sketchStatus(page)).toContainText("정답입니다");
-  await feedback("확인").tap();
-  await expect(activity.getByTestId("topic-complete")).toBeVisible();
+  await button(page, "편집에서 돌아가기").tap();
+  await expect(
+    region(page, "SKETCH").getByTestId("topic-complete"),
+  ).toBeVisible();
 }
 const FACES = ["fBack", "fFront", "fBottom", "fTop", "fLeft", "fRight"];
 const opposite = (face: string) => FACES[FACES.indexOf(face) ^ 1] ?? face;

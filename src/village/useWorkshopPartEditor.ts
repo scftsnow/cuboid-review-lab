@@ -15,8 +15,9 @@ type ToolbarProps = ComponentProps<typeof WorkshopFaceEditor>;
 export function useWorkshopPartEditor(
   model: VillageWorld["model"],
   dimensions: BoxDimensions,
+  initialFaces: WorkshopFaces = {},
 ) {
-  const [faces, setFaces] = useState<WorkshopFaces>({});
+  const [faces, setFaces] = useState(initialFaces);
   const [mode, setMode] = useState<PartEditMode>("rotate");
   const [color, setColor] = useState(DEFAULT_PEN_COLOR);
   const [past, setPast] = useState<WorkshopFaces[]>([]);

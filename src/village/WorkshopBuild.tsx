@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  getWorkshopRewardCount,
   readWorkshopRewardLedger,
   updateWorkshopRewardPart,
 } from "../progress/workshopRewardInventory";
@@ -24,6 +23,7 @@ const axes = [
   { id: "height", label: "높이" },
 ] as const;
 const kindName = { cube: "정육면체", cuboid: "직육면체" } as const;
+const defaultDimensions = { width: 3, height: 3, depth: 3 };
 const gesture = {
   rotate: "도형을 잡고 밀어 돌려 보세요.",
   draw: "도형 면을 잡고 선을 그어 보세요.",
@@ -32,7 +32,6 @@ const gesture = {
 
 // prettier-ignore
 type Stock = { rewards: WorkshopPart[]; rewardCount: number; legacy: WorkshopPart[]; message: string; success: boolean };
-
 function counts(parts: WorkshopPart[]) {
   const cube = parts.filter(
     (part) => kindOf(part.dimensions) === "cube",
@@ -43,14 +42,13 @@ function counts(parts: WorkshopPart[]) {
 function loadStock(): Stock {
   try {
     const ledger = readWorkshopRewardLedger();
-    const rewardCount = getWorkshopRewardCount();
     return {
       rewards: [...ledger.parts],
-      rewardCount,
+      rewardCount: ledger.count,
       legacy: readWorkshopParts().filter(
         (part) => !ledger.rewardIds.includes(part.id),
       ),
-      message: rewardCount === 0 ? "아직 획득한 보상 부품이 없어요." : "",
+      message: ledger.count === 0 ? "아직 획득한 보상 부품이 없어요." : "",
       success: false,
     };
   } catch {
@@ -69,22 +67,23 @@ export function WorkshopBuild({
   onClose,
   onPrevious,
   mode = "build",
+  initialReward,
 }: {
   model: VillageWorld["model"];
   onClose: () => void;
   onPrevious: () => void;
   mode?: "build" | "edit";
+  initialReward?: WorkshopPart;
 }) {
-  const [lengths, setLengths] = useState<BoxDimensions>({
-    width: 3,
-    height: 3,
-    depth: 3,
-  });
+  const [lengths, setLengths] = useState<BoxDimensions>(
+    initialReward?.dimensions ?? defaultDimensions,
+  );
   const { faces, replaceFaces, toolbar } = useWorkshopPartEditor(
     model,
     lengths,
+    initialReward?.faces,
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState(initialReward?.id ?? null);
   const [stock, setStock] = useState<Stock>(loadStock);
   const [celebrated, setCelebrated] = useState(false);
   const kind = kindOf(lengths);
@@ -185,7 +184,13 @@ export function WorkshopBuild({
         <span className="workbench-gesture">{gesture[toolbar.mode]}</span>
       }
     >
-      <h2>{mode === "edit" ? "저장한 부품 편집" : "도형 부품 만들기"}</h2>
+      <h2>
+        {initialReward
+          ? "받은 파츠 꾸미기"
+          : mode === "edit"
+            ? "저장한 부품 편집"
+            : "도형 부품 만들기"}
+      </h2>
       <p>가로, 세로, 높이를 정하고 여섯 면을 색칠하거나 그려 보세요.</p>
       {stock.rewards.length > 0 ? (
         <div className="workbench-stock">

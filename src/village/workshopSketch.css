@@ -1,0 +1,39 @@
+.workshop-topic-visual:has(.workshop-sketch-diagram) {
+  overflow: visible;
+  pointer-events: none;
+}
+
+.workshop-topic-visual .workshop-sketch-diagram {
+  position: absolute;
+  width: min(49vw, 29rem, 66dvh);
+  transform: translate(-50%, -50%);
+}
+
+.workshop-topic-visual .workshop-sketch-diagram .sketch-board-svg {
+  max-height: none;
+  border-radius: 0;
+  background: transparent;
+  filter: drop-shadow(0 1px 2px #202d38);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.workshop-sketch-diagram [role="button"],
+.workshop-sketch-diagram [data-point-id] {
+  cursor: pointer;
+  outline: none;
+}
+
+.workshop-sketch-diagram [role="button"]:focus-visible > :first-child {
+  stroke-width: 4;
+}
+
+.workbench-panel .workshop-sketch-number {
+  font-weight: 750;
+}
+
+@media (orientation: portrait) {
+  .workshop-topic-visual .workshop-sketch-diagram {
+    width: min(85vw, 29rem, 45dvh);
+  }
+}

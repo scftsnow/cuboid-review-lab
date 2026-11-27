@@ -1,4 +1,6 @@
-import type { SketchEdgeMap } from "../geometry/sketch";
+import type { EdgeStyle, SketchEdgeMap } from "../geometry/sketch";
+import type { MouseEvent } from "react";
+import { useSketchDrag } from "./useSketchDrag";
 
 interface Position {
   x: number;
@@ -12,8 +14,14 @@ export interface SketchBoardCanvasProps {
   firstPointId: string | null;
   selectedEdgeKey: string | null;
   disabled: boolean;
-  onPointClick: (pointId: string) => void;
-  onEdgeClick: (key: string, isLocked: boolean) => void;
+  onPointClick?: (pointId: string) => void;
+  onEdgeClick?: (key: string, isLocked: boolean) => void;
+  onConnect?: (from: string, to: string) => void;
+  dragStyle?: EdgeStyle;
+  markedEdges?: ReadonlySet<string>;
+  onWorkbench?: boolean;
+  showPoints?: boolean;
+  viewId?: string;
 }
 
 function viewBoxFor(positions: ReadonlyMap<string, Position>): string {
@@ -28,6 +36,18 @@ function viewBoxFor(positions: ReadonlyMap<string, Position>): string {
   return [minX, minY, width, height].join(" ");
 }
 
+function distanceToSegment(point: Position, start: Position, end: Position) {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const fraction =
+    ((point.x - start.x) * dx + (point.y - start.y) * dy) / (dx * dx + dy * dy);
+  const withinSegment = Math.max(0, Math.min(1, fraction));
+  return Math.hypot(
+    point.x - start.x - dx * withinSegment,
+    point.y - start.y - dy * withinSegment,
+  );
+}
+
 export function SketchBoardCanvas({
   positions,
   currentEdges,
@@ -37,14 +57,50 @@ export function SketchBoardCanvas({
   disabled,
   onPointClick,
   onEdgeClick,
+  onConnect,
+  dragStyle,
+  markedEdges,
+  onWorkbench,
+  showPoints,
+  viewId,
 }: SketchBoardCanvasProps) {
+  const { preview, pointer } = useSketchDrag(positions, onConnect);
+  const from = preview && positions.get(preview.from);
+  const ink = onWorkbench ? "#fff5d9" : "#243b55";
+  function selectNearestEdge(event: MouseEvent<SVGSVGElement>) {
+    const transform = event.currentTarget.getScreenCTM();
+    if (!transform) return;
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(
+      transform.inverse(),
+    );
+    let nearest: string | undefined;
+    let distance = 12;
+    for (const key of Object.keys(currentEdges)) {
+      const [a, b] = key.split("|");
+      const start = positions.get(a);
+      const end = positions.get(b);
+      if (!start || !end) continue;
+      const candidate = distanceToSegment(point, start, end);
+      if (candidate >= distance) continue;
+      nearest = key;
+      distance = candidate;
+    }
+    if (nearest) onEdgeClick?.(nearest, nearest in locked);
+  }
+
   return (
     <svg
       className="sketch-board-svg"
       data-testid="sketch-board-svg"
+      data-on-workbench={onWorkbench ? "" : undefined}
+      data-view-id={viewId}
       viewBox={viewBoxFor(positions)}
       role="group"
       aria-label="겨냥도 점판"
+      onClick={
+        onWorkbench && !disabled && onEdgeClick ? selectNearestEdge : undefined
+      }
+      {...pointer}
     >
       {Object.entries(currentEdges).map(([key, style]) => {
         const [a, b] = key.split("|");
@@ -52,6 +108,8 @@ export function SketchBoardCanvas({
         const to = positions.get(b);
         if (!from || !to) return null;
         const isLocked = key in locked;
+        const selected = selectedEdgeKey === key || markedEdges?.has(key);
+        const selectable = !disabled && !isLocked && !!onEdgeClick;
         return (
           <g
             key={key}
@@ -59,9 +117,10 @@ export function SketchBoardCanvas({
             data-edge-key={key}
             data-line-style={style}
             data-locked={isLocked}
-            data-selected={selectedEdgeKey === key}
-            role={disabled || isLocked ? undefined : "button"}
-            tabIndex={disabled || isLocked ? undefined : 0}
+            data-selected={!!selected}
+            role={selectable ? "button" : undefined}
+            tabIndex={selectable ? 0 : undefined}
+            aria-pressed={selectable && markedEdges ? !!selected : undefined}
             aria-label={
               disabled
                 ? undefined
@@ -69,11 +128,15 @@ export function SketchBoardCanvas({
                   ? "실선 모서리"
                   : "점선 모서리"
             }
-            onClick={() => onEdgeClick(key, isLocked)}
+            onClick={
+              !onWorkbench && !disabled && onEdgeClick
+                ? () => onEdgeClick(key, isLocked)
+                : undefined
+            }
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                onEdgeClick(key, isLocked);
+                onEdgeClick?.(key, isLocked);
               }
             }}
           >
@@ -82,14 +145,14 @@ export function SketchBoardCanvas({
               y1={from.y}
               x2={to.x}
               y2={to.y}
-              stroke={selectedEdgeKey === key ? "#b45309" : "#243b55"}
-              strokeWidth={selectedEdgeKey === key ? 3.5 : 2.5}
+              stroke={selected ? (onWorkbench ? "#ffcb61" : "#b45309") : ink}
+              strokeWidth={selected ? 4.5 : onWorkbench ? 3 : 2.5}
               strokeDasharray={style === "dashed" ? "7 5" : undefined}
               vectorEffect="non-scaling-stroke"
               strokeLinecap="round"
               pointerEvents="none"
             />
-            {!disabled ? (
+            {!disabled && onEdgeClick ? (
               <line
                 x1={from.x}
                 y1={from.y}
@@ -104,22 +167,38 @@ export function SketchBoardCanvas({
         );
       })}
 
-      {!disabled
+      {preview && from ? (
+        <line
+          x1={from.x}
+          y1={from.y}
+          x2={preview.cursor.x}
+          y2={preview.cursor.y}
+          stroke="#ffcb61"
+          strokeWidth={3}
+          strokeDasharray={dragStyle === "dashed" ? "7 5" : undefined}
+          vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
+        />
+      ) : null}
+
+      {!disabled && (showPoints || onPointClick || onConnect)
         ? Array.from(positions.entries()).map(([pointId, position], index) => {
             return (
               <g
                 key={pointId}
                 data-testid="sketch-point"
                 data-point-id={pointId}
-                role="button"
-                tabIndex={0}
+                role={onPointClick ? "button" : undefined}
+                tabIndex={onPointClick ? 0 : undefined}
                 aria-label={`꼭짓점 ${index + 1}`}
-                aria-pressed={firstPointId === pointId}
-                onClick={() => onPointClick(pointId)}
+                aria-pressed={
+                  onPointClick ? firstPointId === pointId : undefined
+                }
+                onClick={onPointClick ? () => onPointClick(pointId) : undefined}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
-                    onPointClick(pointId);
+                    onPointClick?.(pointId);
                   }
                 }}
               >

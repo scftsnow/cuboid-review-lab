@@ -2,6 +2,7 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  Vector3,
   type Camera,
   type Object3D,
   type Scene,
@@ -112,5 +113,31 @@ export function createWorkshopModel(
     original.clear();
   }
 
-  return { show, highlight, clear };
+  function anchorOverlay(element: HTMLElement) {
+    const anchor = benchSurface.clone();
+    anchor.y += 0.52;
+    const point = new Vector3();
+    let frame = 0;
+    function position() {
+      const parent = element.parentElement?.getBoundingClientRect();
+      if (!parent) return;
+      const bounds = canvas.getBoundingClientRect();
+      camera.updateMatrixWorld();
+      point.copy(anchor).project(camera);
+      element.style.left = `${bounds.left - parent.left + ((point.x + 1) * bounds.width) / 2}px`;
+      element.style.top = `${bounds.top - parent.top + ((1 - point.y) * bounds.height) / 2}px`;
+    }
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(position);
+    });
+    observer.observe(canvas);
+    position();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }
+
+  return { show, highlight, clear, anchorOverlay };
 }
