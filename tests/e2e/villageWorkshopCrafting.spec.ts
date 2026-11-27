@@ -1,10 +1,15 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import {
   createVillageTouchStudent,
+  finishStudentWelcome,
   type VillageTouchStudent,
   type WorkshopTopic,
 } from "./villageTouchStudent";
-import { verifyNetWorkshopFlow } from "./villageNetWorkshopFlow";
+import {
+  activeMemberId,
+  verifyNetWorkshopFlow,
+} from "./villageNetWorkshopFlow";
+import { progressStorageKey } from "../../src/progress/progressStorageKey";
 
 const PARTS = "boxcraft.workshop.parts.v1";
 const QUIZZES: Record<WorkshopTopic, readonly string[]> = {
@@ -60,19 +65,37 @@ const area = (page: Page, topic: WorkshopTopic) =>
       );
 
 // prettier-ignore
-async function seed(page: Page, options: Seed): Promise<void> {
+async function seed(page: Page, memberId: string, options: Seed): Promise<void> {
   const states: Record<string, unknown> = {};
   for (const topic of options.topics ?? []) {
     const ids = QUIZZES[topic].filter((id) => id !== (topic === options.omit ? QUIZZES[topic].at(-1) : ""));
     states[topic] = { stepId: STEPS[topic], quizzes: Object.fromEntries(ids.map((id) => [id, { lastResult: { quizId: id, correct: true, reasonCodes: [] }, awaitingAck: false, everAcknowledged: true }])) };
   }
-  const fixture = JSON.stringify({ progress: { version: 1, topicStates: states, exhibits: { "NET-C": null, "NET-R": null } }, parts: options.parts ?? [] });
-  await page.addInitScript((value: string) => { const input = JSON.parse(value) as { progress: unknown; parts: readonly unknown[] }; localStorage.setItem("cuboid-review-lab.progress.v1", JSON.stringify(input.progress)); localStorage.setItem("boxcraft.workshop.parts.v1", JSON.stringify(input.parts)); }, fixture);
+  const progress = JSON.stringify({ version: 1, topicStates: states, exhibits: { "NET-C": null, "NET-R": null } });
+  const partsJson = JSON.stringify(options.parts ?? []);
+  await page.evaluate((value: { key: string; progress: string; parts: string }) => {
+    localStorage.setItem(value.key, value.progress);
+    localStorage.setItem("boxcraft.workshop.parts.v1", value.parts);
+  }, { key: progressStorageKey(memberId), progress, parts: partsJson });
 }
 
 // prettier-ignore
-async function enter(page: Page, topic: WorkshopTopic): Promise<VillageTouchStudent> {
+async function reenter(page: Page): Promise<void> {
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await btn(page, "시작하기").tap();
+  await btn(page, "다음").tap();
+  await btn(page, "선택").tap();
+  await finishStudentWelcome(page);
+  await page.getByRole("group", { name: "이동 조이스틱" }).waitFor({ timeout: 35_000 });
+}
+
+// prettier-ignore
+async function enter(page: Page, topic: WorkshopTopic, options: Seed = {}): Promise<VillageTouchStudent> {
   const student = await createVillageTouchStudent(page);
+  const memberId = await activeMemberId(page);
+  await seed(page, memberId, options);
+  await reenter(page);
+  expect(await activeMemberId(page)).toBe(memberId);
   await expect(async () => student.openWorkshop(topic)).toPass({ timeout: 150_000, intervals: [1000, 2000, 5000] });
   await expect(area(page, topic)).toBeVisible();
   return student;
@@ -123,8 +146,7 @@ const anim = (page: Page, selector: string) =>
 
 // prettier-ignore
 test("B2: 면 색과 터치 획이 같은 부품으로 저장되고 재편집된다", async ({ page }) => {
-  await seed(page, { topics: ["SOLID"] });
-  const student = await enter(page, "SOLID");
+  const student = await enter(page, "SOLID", { topics: ["SOLID"] });
   await btn(page, "가로 늘리기").tap(); await btn(page, "가로 늘리기").tap();
   await expect(page.getByText("현재 도형", { exact: false })).toContainText("직육면체");
   await btn(page, "면 색칠").tap(); await page.locator('input[type="color"]').fill("#d1495b"); await paint(page);
@@ -147,8 +169,7 @@ test("B2: 면 색과 터치 획이 같은 부품으로 저장되고 재편집된
 
 // prettier-ignore
 test("B3: 첫 저장은 일반 성공, 두 종류 달성만 전체 완료 효과", async ({ page }) => {
-  await seed(page, { topics: ["SOLID"] });
-  const student = await enter(page, "SOLID");
+  const student = await enter(page, "SOLID", { topics: ["SOLID"] });
   const save = page.getByRole("button", { name: /^(저장|수정 저장)$/ });
   await save.tap(); await expect(page.locator('p[role="status"][data-outcome]')).toContainText("정육면체 부품을 저장했어요");
   await expect(page.locator('[data-celebration="complete"]')).toHaveCount(0);
@@ -162,8 +183,7 @@ test("B3: 첫 저장은 일반 성공, 두 종류 달성만 전체 완료 효과
 
 // prettier-ignore
 test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async ({ page }) => {
-  await seed(page, { topics: ["FACES"], omit: "FACES" });
-  const student = await enter(page, "FACES"); const activity = area(page, "FACES");
+  const student = await enter(page, "FACES", { topics: ["FACES"], omit: "FACES" }); const activity = area(page, "FACES");
   await expect(activity).toHaveAttribute("data-step", "faces-select");
   const faces = ["fBack", "fFront", "fBottom", "fTop", "fLeft", "fRight"];
   const opposite = (face: string) => faces[faces.indexOf(face) ^ 1] ?? face;
@@ -189,10 +209,10 @@ test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async 
 // prettier-ignore
 test("B4: 완료한 작업대는 재방문해 복습과 부품 수정을 유지한다", async ({ page }) => {
   const seedParts = [{ id: "seed-cube", dimensions: { width: 3, height: 3, depth: 3 }, faces: { front: { color: "#d1495b", strokes: [{ color: "#1d4ed8", points: [{ x: 0.2, y: 0.3 }, { x: 0.7, y: 0.3 }] }] } } }];
-  await seed(page, { topics: ["SOLID", "SKETCH", "FACES"], parts: seedParts });
-  const student = await enter(page, "SOLID");
+  const student = await enter(page, "SOLID", { topics: ["SOLID", "SKETCH", "FACES"], parts: seedParts });
   for (const topic of ["SOLID", "SKETCH", "FACES"] as const) {
-    if (topic !== "SOLID") await student.openWorkshop(topic);
+    if (topic !== "SOLID")
+      await expect(async () => student.openWorkshop(topic)).toPass({ timeout: 150_000, intervals: [1000, 2000, 5000] });
     const activity = area(page, topic);
     if (topic === "SOLID") await expect(page.getByText("도형 부품 만들기")).toBeVisible();
     else {
@@ -200,7 +220,7 @@ test("B4: 완료한 작업대는 재방문해 복습과 부품 수정을 유지�
       await expect(activity.locator('[data-celebration="complete"]')).toHaveCount(0);
       await page.getByRole("button", { name: "부품 수정" }).tap();
     }
-    await expect(page.getByText("저장한 부품 열기")).toBeVisible();
+    await expect(page.getByText("자유 제작 부품 열기")).toBeVisible();
     expect((await parts(page)).map((part) => part.id)).toEqual(["seed-cube"]);
     if (topic !== "SOLID") {
       await btn(page, "편집에서 돌아가기").tap();
@@ -212,8 +232,7 @@ test("B4: 완료한 작업대는 재방문해 복습과 부품 수정을 유지�
 
 // prettier-ignore
 test("B4: 저장한 전개도는 재방문에서 수정 저장된다", async ({ page }) => {
-  await seed(page, {});
-  const student = await enter(page, "NET-C");
+  const student = await enter(page, "NET-C", {});
   await verifyNetWorkshopFlow(page, "NET-C");
   await student.returnToDoor("NET-C"); await student.reopenWorkshop("NET-C");
   const activity = area(page, "NET-C");
