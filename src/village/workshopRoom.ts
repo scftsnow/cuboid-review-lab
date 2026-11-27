@@ -6,84 +6,18 @@ export const workshopSpawn = new Vector3(0, 0, 4.45);
 export const benchSurface = new Vector3(0, 1.12, -2.48);
 
 type BlocksApi = Awaited<ReturnType<typeof createBlocks>>;
-type TopicDecor = { id: TopicId; scene: Scene; dispose: () => void };
+type DecorTopic = Exclude<TopicId, "SOLID" | "SKETCH">;
+type TopicDecor = { id: DecorTopic; scene: Scene; dispose: () => void };
 
-const TOPIC_POINTS: Record<TopicId, BlockMaterial> = {
-  SOLID: "cream",
-  SKETCH: "blueRoof",
+const TOPIC_POINTS: Record<DecorTopic, BlockMaterial> = {
   FACES: "flowerRed",
   "NET-C": "light",
   "NET-R": "banner",
 };
 
-function addCuboidEdges(
-  blocks: BlocksApi,
-  x: number,
-  y: number,
-  z: number,
-  width: number,
-  height: number,
-  depth: number,
-  material: BlockMaterial,
-) {
-  for (const sideX of [-1, 1]) {
-    for (const sideY of [-1, 1]) {
-      blocks.box(
-        material,
-        x + (sideX * width) / 2,
-        y + (sideY * height) / 2,
-        z,
-        0.05,
-        0.05,
-        depth,
-      );
-    }
-  }
-  for (const sideX of [-1, 1]) {
-    for (const sideZ of [-1, 1]) {
-      blocks.box(
-        material,
-        x + (sideX * width) / 2,
-        y,
-        z + (sideZ * depth) / 2,
-        0.05,
-        height,
-        0.05,
-      );
-    }
-  }
-  for (const sideY of [-1, 1]) {
-    for (const sideZ of [-1, 1]) {
-      blocks.box(
-        material,
-        x,
-        y + (sideY * height) / 2,
-        z + (sideZ * depth) / 2,
-        width,
-        0.05,
-        0.05,
-      );
-    }
-  }
-}
-
-function addTopicTools(blocks: BlocksApi, id: TopicId) {
+function addTopicTools(blocks: BlocksApi, id: DecorTopic) {
   const z = benchSurface.z;
   switch (id) {
-    case "SOLID":
-      break;
-    case "SKETCH":
-      blocks.box("blueRoof", 0.45, 1.145, z, 2.55, 0.04, 1.4);
-      for (const x of [-0.5, 0.05, 0.6, 1.15]) {
-        blocks.box("cream", x, 1.17, z, 0.03, 0.02, 1.4);
-      }
-      for (const offset of [-0.45, 0, 0.45]) {
-        blocks.box("cream", 0.45, 1.17, z + offset, 2.55, 0.02, 0.03);
-      }
-      blocks.box("stone", 0.55, 1.48, z + 0.1, 0.78, 0.55, 0.59);
-      addCuboidEdges(blocks, 0.55, 1.48, z + 0.1, 0.85, 0.62, 0.66, "cream");
-      blocks.box("log", -0.95, 1.2, z - 0.42, 0.75, 0.06, 0.09);
-      break;
     case "FACES":
       blocks.box("stone", 0.62, 1.44, z, 1.12, 0.6, 0.86);
       blocks.box("flowerRed", 0.62, 1.44, z + 0.44, 0.86, 0.44, 0.04);
@@ -108,22 +42,20 @@ function addTopicTools(blocks: BlocksApi, id: TopicId) {
   }
 }
 
-async function buildTopicDecor(id: TopicId): Promise<TopicDecor> {
+async function buildTopicDecor(id: DecorTopic): Promise<TopicDecor> {
   const scene = new Scene();
   scene.name = `workshop-topic-${id}`;
   const blocks = await createBlocks(scene);
-  if (id !== "SOLID") {
-    blocks.box(
-      TOPIC_POINTS[id],
-      -1.78,
-      1.17,
-      benchSurface.z + 0.55,
-      0.42,
-      0.06,
-      0.28,
-    );
-    addTopicTools(blocks, id);
-  }
+  blocks.box(
+    TOPIC_POINTS[id],
+    -1.78,
+    1.17,
+    benchSurface.z + 0.55,
+    0.42,
+    0.06,
+    0.28,
+  );
+  addTopicTools(blocks, id);
   blocks.finish();
   return { id, scene, dispose: blocks.dispose };
 }
@@ -167,9 +99,12 @@ export async function createWorkshopRoom() {
     blocks.box("banner", x + 0.54, 1.14, -3.91, 0.35, 0.25, 0.37);
   }
   blocks.finish();
-  const topicDecor = await Promise.all(TOPIC_ORDER.map(buildTopicDecor));
+  const topicsWithDecor = TOPIC_ORDER.filter(
+    (id): id is DecorTopic => id !== "SOLID" && id !== "SKETCH",
+  );
+  const topicDecor = await Promise.all(topicsWithDecor.map(buildTopicDecor));
   for (const decor of topicDecor) {
-    decor.scene.visible = decor.id === "SOLID";
+    decor.scene.visible = false;
     scene.add(decor.scene);
   }
   return {

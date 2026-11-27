@@ -134,13 +134,32 @@ async function sketchFlow(page: Page, memberId: string) {
   const center = benchSurface.clone();
   center.y += 0.91;
   center.project(view.camera);
-  await page.touchscreen.tap(
-    canvas.x + ((1 + center.x) * canvas.width) / 2,
-    canvas.y + ((1 - center.y) * canvas.height) / 2,
-  );
-  await button(page, "수정 저장").tap();
+  const x = canvas.x + ((1 + center.x) * canvas.width) / 2;
+  const y = canvas.y + ((1 - center.y) * canvas.height) / 2;
+  await page.touchscreen.tap(x, y);
+  const brush = "#e36524";
+  await button(page, "그리기").tap();
+  await page.getByLabel("색상", { exact: true }).fill(brush);
+  const touch = await page.context().newCDPSession(page);
+  try {
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: x - 12, y }],
+    });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: x - 37, y: y + 16 }],
+    });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  } finally {
+    await touch.detach();
+  }
+  await button(page, "저장").tap();
   await expect(
-    page.getByText("선택한 보상 부품을 수정했어요.", { exact: true }),
+    page.getByText("파츠를 저장했어요.", { exact: true }),
   ).toBeVisible();
   const part = await page.evaluate((key) => {
     const value = JSON.parse(localStorage.getItem(key) ?? "{}");
@@ -149,12 +168,13 @@ async function sketchFlow(page: Page, memberId: string) {
     );
   }, MEMBER_REWARD_KEY + memberId);
   expect(Object.values(part.faces)).toContainEqual(
-    expect.objectContaining({ color }),
+    expect.objectContaining({
+      color,
+      strokes: expect.arrayContaining([
+        expect.objectContaining({ color: brush, points: expect.any(Array) }),
+      ]),
+    }),
   );
-  await button(page, "편집에서 돌아가기").tap();
-  await expect(
-    region(page, "SKETCH").getByTestId("topic-complete"),
-  ).toBeVisible();
 }
 const FACES = ["fBack", "fFront", "fBottom", "fTop", "fLeft", "fRight"];
 const opposite = (face: string) => FACES[FACES.indexOf(face) ^ 1] ?? face;

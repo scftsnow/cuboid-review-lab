@@ -94,11 +94,11 @@ function draw(view: WorkshopSketchView, segments: readonly Segment[]) {
 export const referenceSketch = rightTop;
 export const FIND_PROBLEMS = [
   find(rightTop, [["p2", "p3"]]),
-  find(leftTop, [
+  find(leftBottom, [
     ["p1", "p2"],
     ["p6", "p7"],
   ]),
-  find(rightBottom, [
+  find(leftTop, [
     ["p1", "p5"],
     ["p6", "p7"],
     ["p7", "p8"],
@@ -109,16 +109,16 @@ export const DRAW_PROBLEMS = [
     ["p1", "p4"],
     ["p4", "p8"],
   ]),
-  draw(leftBottom, [
+  draw(leftTop, [
     ["p1", "p2"],
     ["p3", "p7"],
-    ["p5", "p6"],
+    ["p5", "p8"],
   ]),
-  draw(leftTop, [
+  draw(rightBottom, [
     ["p2", "p6"],
     ["p3", "p4"],
-    ["p6", "p7"],
-    ["p7", "p8"],
+    ["p1", "p5"],
+    ["p5", "p8"],
   ]),
 ];
 

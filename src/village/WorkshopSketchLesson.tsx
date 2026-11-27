@@ -1,8 +1,16 @@
 import { useState } from "react";
-import { edgeKey, type EdgeStyle } from "../geometry/sketch";
+import {
+  edgeKey,
+  type EdgeStyle,
+  type SketchEdgeMap,
+} from "../geometry/sketch";
 import { renderLessonVisual } from "../lesson/lessonVisual";
 import type { LessonProps } from "../lesson/TopicPlayer";
 import { WorkshopSketchDiagram } from "./WorkshopSketchDiagram";
+import {
+  WorkshopSketchResult,
+  type SketchProblemResult,
+} from "./WorkshopSketchResult";
 import type { VillageWorld } from "./villageScene";
 import {
   DRAW_PROBLEMS,
@@ -80,58 +88,61 @@ function SketchProblem({
   const [marked, setMarked] = useState<ReadonlySet<string>>(() => new Set());
   const [style, setStyle] = useState<EdgeStyle | null>(null);
   const [first, setFirst] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
-  const [solved, setSolved] = useState(false);
+  const [result, setResult] = useState<SketchProblemResult | null>(null);
+  const missingCount =
+    Object.keys(problem.answer).length - Object.keys(initial).length;
 
   function toggleEdge(id: string) {
     const next = new Set(marked);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setMarked(next);
-    setMessage("");
   }
 
   function connect(from: string, to: string) {
     setFirst(null);
     if (style === null) return;
     const id = edgeKey(from, to);
-    if (id in initial) {
-      setMessage("이미 그려진 모서리예요. 빠진 모서리를 이어 보세요.");
-      return;
-    }
-    setEdges((current) => ({ ...current, [id]: style }));
-    setMessage("");
+    if (id in initial || style === edges[id]) return;
+    const next = { ...edges, [id]: style };
+    setEdges(next);
+    if (Object.keys(next).length - Object.keys(initial).length >= missingCount)
+      checkDrawing(next);
   }
 
-  function check() {
-    if (finding) {
-      const matches =
-        marked.size === find.expected.length &&
-        find.expected.every((id) => marked.has(id));
-      if (!matches) {
-        setMessage(
-          "보이는 모서리는 실선, 가려진 모서리는 점선이에요. 잘못 그린 모서리만 모두 골라 보세요.",
-        );
-        return;
-      }
-    } else {
-      const grade = gradeWorkshopDrawing(problem, edges);
-      if (!grade.ok) {
-        setMessage(
+  function showCorrect() {
+    if (index === 2) onCorrect();
+    else setResult({ correct: true });
+  }
+
+  function checkSelection() {
+    const matches =
+      marked.size === find.expected.length &&
+      find.expected.every((id) => marked.has(id));
+    if (matches) showCorrect();
+    else
+      setResult({
+        correct: false,
+        hint: "보이는 모서리는 실선, 가려진 모서리는 점선이에요. 잘못 그린 모서리만 모두 골라 보세요.",
+      });
+  }
+
+  function checkDrawing(next: SketchEdgeMap) {
+    const grade = gradeWorkshopDrawing(problem, next);
+    if (grade.ok) showCorrect();
+    else
+      setResult({
+        correct: false,
+        hint:
           grade.extra.length > 0
             ? "모서리가 아닌 선이 있어요. 다시 그리기로 지운 뒤 이어 보세요."
-            : grade.missing.length > 0
-              ? "아직 빠진 모서리가 있어요. 꼭짓점을 더 이어 보세요."
-              : "실선과 점선을 다시 확인하고, 같은 꼭짓점을 올바른 선으로 이어 보세요.",
-        );
-        return;
-      }
-    }
-    if (index === 2) onCorrect();
-    else {
-      setSolved(true);
-      setMessage("맞았어요!");
-    }
+            : "실선과 점선을 확인하고, 같은 꼭짓점을 올바른 선으로 다시 이어 보세요.",
+      });
+  }
+
+  function closeResult() {
+    if (result?.correct) onCorrect();
+    else setResult(null);
   }
 
   return (
@@ -149,14 +160,14 @@ function SketchProblem({
           currentEdges={edges}
           locked={finding ? {} : initial}
           markedEdges={finding ? marked : undefined}
-          disabled={solved}
+          disabled={false}
           firstPointId={first}
           selectedEdgeKey={null}
           onEdgeClick={finding ? toggleEdge : undefined}
           showPoints={!finding}
-          onConnect={finding || solved || style === null ? undefined : connect}
+          onConnect={finding || style === null ? undefined : connect}
           onPointClick={
-            finding || solved || style === null
+            finding || style === null
               ? undefined
               : (id) => {
                   if (first && first !== id) connect(first, id);
@@ -167,7 +178,7 @@ function SketchProblem({
         />,
         visualTarget,
       )}
-      {!finding && !solved ? (
+      {!finding ? (
         <div
           className="sketch-style-controls"
           role="group"
@@ -194,29 +205,26 @@ function SketchProblem({
             onClick={() => {
               setEdges(initial);
               setFirst(null);
-              setMessage("");
             }}
           >
             다시 그리기
           </button>
         </div>
       ) : null}
-      {message ? <p role="status">{message}</p> : null}
-      {solved ? (
-        <button type="button" className="workbench-primary" onClick={onCorrect}>
-          다음 문제
-        </button>
-      ) : (
+      {finding ? (
         <button
           type="button"
           className="workbench-primary"
           data-testid="sketch-submit"
-          disabled={finding ? marked.size === 0 : style === null}
-          onClick={check}
+          disabled={marked.size === 0}
+          onClick={checkSelection}
         >
           정답 확인
         </button>
-      )}
+      ) : null}
+      {result ? (
+        <WorkshopSketchResult result={result} onClose={closeResult} />
+      ) : null}
     </>
   );
 }

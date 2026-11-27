@@ -1,20 +1,19 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-const rewardId = "boxcraft-fountain-part-2";
 const find = [
   ["right-top", "p2|p3"],
-  ["left-top", "p1|p2", "p6|p7"],
-  ["right-bottom", "p1|p5", "p6|p7", "p7|p8"],
+  ["left-bottom", "p1|p2", "p6|p7"],
+  ["left-top", "p1|p5", "p6|p7", "p7|p8"],
 ];
 const draw = [
   ["right-top", ["p1|p4", "solid"], ["p4|p8", "dashed"]],
-  ["left-bottom", ["p1|p2", "solid"], ["p3|p7", "solid"], ["p5|p6", "dashed"]],
+  ["left-top", ["p1|p2", "solid"], ["p3|p7", "dashed"], ["p5|p8", "solid"]],
   [
-    "left-top",
+    "right-bottom",
     ["p2|p6", "solid"],
     ["p3|p4", "solid"],
-    ["p6|p7", "dashed"],
-    ["p7|p8", "dashed"],
+    ["p1|p5", "dashed"],
+    ["p5|p8", "dashed"],
   ],
 ] as const;
 
@@ -48,14 +47,14 @@ export async function verifySketchWorkshopFlow(
   const edge = (key: string) => board.locator(`[data-edge-key="${key}"]`);
   const check = () => activity.getByTestId("sketch-submit").tap();
   const result = activity.getByRole("status", { name: "결과 확인" });
+  const popup = activity.getByRole("dialog", { name: "문제 결과" });
   const advance = async (index: number) => {
-    await check();
-    if (index < 2) {
-      await button("다음 문제").tap();
-      return;
-    }
-    await expect(result).toContainText("정답입니다");
-    await result.getByRole("button", { name: "확인", exact: true }).tap();
+    const feedback = index < 2 ? popup : result;
+    await expect(feedback).toContainText(
+      index < 2 ? "맞았어요!" : "정답입니다",
+    );
+    await feedback.getByRole("button", { name: "확인", exact: true }).tap();
+    await expect(feedback).toHaveCount(0);
   };
 
   await expect(activity).toHaveAttribute("data-step", "sketch-view");
@@ -84,18 +83,19 @@ export async function verifySketchWorkshopFlow(
     if (index === 1) {
       await tapEdge(page, edge(keys[0]).locator("line").first());
       await check();
-      await expect(activity.getByRole("status")).toContainText(
-        "모두 골라 보세요",
-      );
+      await expect(popup).toContainText("모두 골라 보세요");
+      await popup.getByRole("button", { name: "확인" }).tap();
       await tapEdge(page, edge(keys[0]).locator("line").first());
     }
     for (const key of keys) {
       await tapEdge(page, edge(key).locator("line").first());
       await expect(edge(key)).toHaveAttribute("aria-pressed", "true");
     }
+    await check();
     await advance(index);
   }
   await expect(activity).toHaveAttribute("data-step", "sketch-full");
+  await expect(activity.getByTestId("sketch-submit")).toHaveCount(0);
   await expectUnawarded();
 
   const cdp = await page.context().newCDPSession(page);
@@ -130,15 +130,16 @@ export async function verifySketchWorkshopFlow(
         await drag(first);
         await expect(edge(first)).toHaveCount(0);
         await style("solid");
-        await check();
-        await expect(activity.getByRole("status")).toContainText("빠진 모서리");
+        await drag(first);
+        await expect(popup).toHaveCount(0);
+        await drag(segments[1][0]);
+        await expect(popup).toContainText("실선과 점선을 확인");
+        await popup.getByRole("button", { name: "확인" }).tap();
       }
       for (const [key, value] of segments) {
         await style(value);
         await drag(key);
-        await expect(edge(key)).toHaveAttribute("data-line-style", value);
       }
-      await expect(board.getByTestId("sketch-edge")).toHaveCount(12);
       if (index === 2) await expectUnawarded();
       await advance(index);
     }
@@ -148,8 +149,12 @@ export async function verifySketchWorkshopFlow(
   await expect(
     page.getByRole("heading", { name: "받은 파츠 꾸미기" }),
   ).toBeVisible();
-  await expect(page.locator(`[data-reward-id="${rewardId}"]`)).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  for (const label of [
+    "획득한 보상 부품",
+    "자유 제작 부품",
+    "편집에서 돌아가기",
+    "수정 저장",
+  ])
+    await expect(page.getByText(label, { exact: false })).toHaveCount(0);
+  await expect(button("저장")).toBeVisible();
 }

@@ -32,6 +32,38 @@
   font-weight: 750;
 }
 
+.workshop-sketch-result {
+  width: min(calc(100% - 2rem), 28rem);
+  padding: 1.4rem;
+  border: 2px solid #edc896;
+  border-radius: 0.55rem;
+  background: #fef3de;
+  color: #352c25;
+}
+
+.workshop-sketch-result::backdrop {
+  background: #131c18b0;
+}
+
+.workshop-sketch-result h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.35rem;
+}
+
+.workshop-sketch-result [data-outcome="correct"] {
+  color: #286047;
+}
+
+.workshop-sketch-result button {
+  min-height: 44px;
+  padding: 0.5rem 0.95rem;
+  border: 1px solid #ffe199;
+  border-radius: 0.32rem;
+  color: #352c25;
+  font-weight: 750;
+  cursor: pointer;
+}
+
 @media (orientation: portrait) {
   .workshop-topic-visual .workshop-sketch-diagram {
     width: min(93vw, 36rem, 52dvh);

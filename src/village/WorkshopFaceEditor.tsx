@@ -46,6 +46,7 @@ export function WorkshopFaceEditor({
             aria-label="색상"
             type="color"
             value={color}
+            onInput={(event) => onColorChange(event.currentTarget.value)}
             onChange={(event) => onColorChange(event.target.value)}
           />
         </label>

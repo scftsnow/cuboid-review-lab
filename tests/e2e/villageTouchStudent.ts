@@ -59,13 +59,18 @@ async function readDoor(page: Page): Promise<string | null> {
 }
 
 export async function finishStudentWelcome(page: Page): Promise<void> {
-  const next = page.locator(".village-welcome").getByText("다음");
+  const welcome = page.locator(".village-welcome");
+  const next = welcome.getByRole("button", { name: "다음", exact: true });
+  const finish = welcome.getByRole("button", { name: "마을 둘러보기" });
   const joystick = page.getByRole("group", { name: "이동 조이스틱" });
   for (let i = 0; i < 175; i += 1) {
+    if (await finish.isVisible()) {
+      await finish.tap();
+      return;
+    }
     if (await next.isVisible()) {
       await next.tap();
-      await button(page, "마을 둘러보기").tap();
-      return;
+      continue;
     }
     if (await joystick.isVisible()) return;
     await page.waitForTimeout(SAMPLE_MS);
@@ -221,7 +226,7 @@ export async function createVillageTouchStudent(
 
   async function returnToDoor(topic: WorkshopTopic): Promise<void> {
     try {
-      const workbench = region(page, topic);
+      const workbench = page.locator("aside.workbench-panel");
       await workbench.waitFor({ state: "visible", timeout: 10_000 });
       await workbench.getByRole("button", { name: "작업대 닫기" }).tap();
       await workbench.waitFor({ state: "detached", timeout: 10_000 });

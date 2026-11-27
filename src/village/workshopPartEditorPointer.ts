@@ -187,14 +187,22 @@ export function attachWorkshopPartEditorPointer({
       return;
     }
     if (gesture.kind !== "draw") return;
-    const hit = hitTest(event);
-    if (!hit || hit.face !== gesture.face) return;
-    const last = gesture.points[gesture.points.length - 1];
-    if (last?.x === hit.point.x && last.y === hit.point.y) return;
-    gesture.points.push(hit.point);
+    if (!appendPoint(gesture, event)) return;
     onPreview(
       withStroke(gesture.base, gesture.face, gesture.color, gesture.points),
     );
+  }
+
+  function appendPoint(
+    stroke: Extract<Gesture, { kind: "draw" }>,
+    event: PointerEvent,
+  ) {
+    const hit = hitTest(event);
+    if (!hit || hit.face !== stroke.face) return false;
+    const last = stroke.points[stroke.points.length - 1];
+    if (last?.x === hit.point.x && last.y === hit.point.y) return false;
+    stroke.points.push(hit.point);
+    return true;
   }
 
   function onPointerUp(event: PointerEvent): void {
@@ -205,6 +213,7 @@ export function attachWorkshopPartEditorPointer({
     release(current.pointerId);
     if (current.kind === "rotate") return;
     if (current.kind === "draw") {
+      appendPoint(current, event);
       onCommit(
         withStroke(current.base, current.face, current.color, current.points),
       );

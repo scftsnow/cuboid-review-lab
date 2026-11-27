@@ -8,14 +8,11 @@ import {
 import { TOPICS } from "../lesson/topics";
 import { isAcknowledgedCorrect } from "../progress/progressSnapshot";
 import { getExhibit, getState, isComplete } from "../progress/store";
-import {
-  applyWorkshopQuizReward,
-  readWorkshopRewardLedger,
-} from "../progress/workshopRewardInventory";
-import { findRewardRuleByTopic } from "../progress/workshopRewardRules";
+import { applyWorkshopQuizReward } from "../progress/workshopRewardInventory";
 import type { WorkshopPart } from "../progress/workshopParts";
 import { WorkshopBuild } from "./WorkshopBuild";
 import { WorkshopNetEditor } from "./WorkshopNetEditor";
+import { findSketchReward, WorkshopRewardEditor } from "./WorkshopRewardEditor";
 import { WorkshopSketchLesson } from "./WorkshopSketchLesson";
 import { WorkshopNavigation, WorkshopWorkbench } from "./WorkshopWorkbench";
 import {
@@ -34,11 +31,6 @@ function acknowledgedSketchQuizzes() {
   return TOPICS.SKETCH.quizzes
     .filter(({ id }) => isAcknowledgedCorrect(results?.[id]))
     .map(({ id }) => id);
-}
-
-function sketchReward() {
-  const id = findRewardRuleByTopic("SKETCH")?.parts[0]?.id;
-  return readWorkshopRewardLedger().parts.find((part) => part.id === id);
 }
 
 const explainSketch = (quizId: string) =>
@@ -125,7 +117,7 @@ export function WorkshopTopicActivity({
               message: "WORKSHOP_REWARDS_WRITE_FAILED, 다시 시도해 주세요.",
             };
           if (sketch && quizId === sketchDrawQuiz && correct) {
-            const part = sketchReward();
+            const part = findSketchReward();
             if (part) {
               setSelectedReward(part);
               setView("parts");
@@ -154,11 +146,18 @@ export function WorkshopTopicActivity({
     : null;
 
   if (view === "parts") {
+    if (selectedReward)
+      return (
+        <WorkshopRewardEditor
+          model={model}
+          part={selectedReward}
+          onClose={onClose}
+        />
+      );
     return (
       <WorkshopBuild
         model={model}
         mode="edit"
-        initialReward={selectedReward}
         onClose={onClose}
         onPrevious={() => setView("learning")}
       />
@@ -227,7 +226,7 @@ export function WorkshopTopicActivity({
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedReward(sketch ? sketchReward() : undefined);
+                    setSelectedReward(sketch ? findSketchReward() : undefined);
                     setView("parts");
                   }}
                 >

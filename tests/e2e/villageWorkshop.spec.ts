@@ -101,11 +101,12 @@ async function openStudentWorkshop(page: Page) {
   await button(page, "선택").tap();
   const selectedId = await readMemberId(await joined);
   const cdp = await page.context().newCDPSession(page);
-  await expectWelcomeNotice(page, "마을 소개", "이 마을에는 크기와 모양이 다른 상자 블록으로 작품을 만드는 공방들이 있어요. 문제를 해결하며 직육면체 박스들을 얻고 마음에 드는 색과 그림으로 꾸며, 나만의 작품을 만들고 마을 중앙에 있는 명예의 전당에 등록해봐요!");
-  await expect(button(page, "마을 둘러보기")).toHaveCount(0);
-  await expect(heading(page, "첫 공방 안내")).toHaveCount(0);
+  await expectWelcomeNotice(page, "마을 소개", "이 마을에는 크기와 모양이 다른 상자 블록으로 작품을 만드는 공방들이 있어요.");
   await button(page, "다음").tap();
-  await expectWelcomeNotice(page, "첫 공방 안내", "마을에는 공방이 다섯 곳 있어요. 공방에서 문제들을 해결하며 박스들을 얻어보세요. 먼저, 정면에 보이는 1번 ‘직육면체와 정육면체’ 공방으로 가볼까요? 화이팅!");
+  await expectWelcomeNotice(page, "작품 만들기", "공방에서 문제를 해결하며 직육면체 박스를 얻어 보세요. 마음에 드는 색과 그림으로 박스를 꾸며 나만의 작품을 만들고, 마을 중앙의 명예의 전당에 등록해 봐요!");
+  await expect(button(page, "마을 둘러보기")).toHaveCount(0);
+  await button(page, "다음").tap();
+  await expectWelcomeNotice(page, "첫 공방 안내", "마을에는 공방이 다섯 곳 있어요. 먼저, 정면에 보이는 1번 ‘직육면체와 정육면체’ 공방으로 가볼까요? 화이팅!");
   await expect(page.locator(".village-welcome strong")).toHaveText("1번 ‘직육면체와 정육면체’ 공방");
   await expect(button(page, "다음")).toHaveCount(0);
   await button(page, "마을 둘러보기").tap();

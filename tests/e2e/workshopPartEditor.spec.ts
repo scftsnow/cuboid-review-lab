@@ -34,18 +34,9 @@ const heading = (page: Page, name: string) =>
   page.getByRole("heading", { name, exact: true });
 
 async function readSavedParts(page: Page): Promise<SavedPart[]> {
-  return await page.evaluate(() => {
-    for (const [key, value] of Object.entries(localStorage)) {
-      if (!key.startsWith("boxcraft.workshop.rewards.v1.member.")) continue;
-      try {
-        const parsed = JSON.parse(value) as { parts?: SavedPart[] };
-        return parsed.parts ?? [];
-      } catch {
-        return [];
-      }
-    }
-    return [];
-  });
+  return page.evaluate(() =>
+    JSON.parse(localStorage.getItem("boxcraft.workshop.parts.v1") ?? "[]"),
+  );
 }
 
 async function touchCanvas(
@@ -211,7 +202,7 @@ test("학생 공방에서 파츠를 만들고 다시 열어 수정한다", async
   await expect(undo).toBeEnabled();
 
   await button(page, "저장").tap();
-  await expect(panel.locator('p[role="status"]')).toHaveText(/수정했어요/);
+  await expect(panel.locator('p[role="status"]')).toHaveText(/저장했어요/);
   const saved = await readSavedParts(page);
   const first = saved.find(
     (part) =>

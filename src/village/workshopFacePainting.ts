@@ -2,7 +2,7 @@ import type { WorkshopFaceDesign } from "../progress/workshopParts";
 
 export const DEFAULT_WORKSHOP_FACE_COLOR = "#65aa9b";
 
-const DOT_RADIUS_RATIO = 0.015;
+const BRUSH_WIDTH_RATIO = 0.04;
 
 export function drawWorkshopFace(
   canvas: HTMLCanvasElement,
@@ -18,6 +18,7 @@ export function drawWorkshopFace(
 
   context.lineCap = "round";
   context.lineJoin = "round";
+  context.lineWidth = Math.max(2, Math.min(width, height) * BRUSH_WIDTH_RATIO);
 
   for (const stroke of design?.strokes ?? []) {
     const points = stroke.points;
@@ -29,8 +30,13 @@ export function drawWorkshopFace(
     context.fillStyle = stroke.color;
 
     if (points.length === 1) {
-      const radius = Math.max(1, Math.min(width, height) * DOT_RADIUS_RATIO);
-      context.arc(first.x * width, first.y * height, radius, 0, Math.PI * 2);
+      context.arc(
+        first.x * width,
+        first.y * height,
+        context.lineWidth / 2,
+        0,
+        Math.PI * 2,
+      );
       context.fill();
       continue;
     }
