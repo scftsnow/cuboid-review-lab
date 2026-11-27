@@ -109,6 +109,11 @@ async function enterSolidWorkshop(
   return panel;
 }
 
+test.use({
+  screenshot: "only-on-failure",
+  trace: "off",
+  video: "off",
+});
 test.describe("교사 진행도 팝업", () => {
   test.skip(({ browserName }) => browserName !== "chromium");
 
@@ -117,7 +122,9 @@ test.describe("교사 진행도 팝업", () => {
   }) => {
     test.setTimeout(240_000);
     const context = await browser.newContext({
+      deviceScaleFactor: 1,
       hasTouch: true,
+      reducedMotion: "reduce",
       viewport: { width: 1180, height: 820 },
     });
     const teacherPage = await context.newPage();
