@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { edgeKey, type EdgeStyle } from "../geometry/sketch";
 import { renderLessonVisual } from "../lesson/lessonVisual";
-import { SketchBoardCanvas } from "../lesson/SketchBoardCanvas";
 import type { LessonProps } from "../lesson/TopicPlayer";
+import { WorkshopSketchDiagram } from "./WorkshopSketchDiagram";
 import type { VillageWorld } from "./villageScene";
 import {
   DRAW_PROBLEMS,
@@ -14,18 +14,6 @@ import "./workshopSketch.css";
 
 type Model = VillageWorld["model"];
 type SketchProps = LessonProps & { model: Model };
-
-function Diagram({ model, children }: { model: Model; children: ReactNode }) {
-  const [node, setNode] = useState<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (node) return model.anchorOverlay(node);
-  }, [model, node]);
-  return (
-    <div className="workshop-sketch-diagram" ref={setNode}>
-      {children}
-    </div>
-  );
-}
 
 export function WorkshopSketchLesson(props: SketchProps) {
   const { model, stepId, visualTarget, onSubmit, quizId } = props;
@@ -39,18 +27,15 @@ export function WorkshopSketchLesson(props: SketchProps) {
           그려요.
         </p>
         {renderLessonVisual(
-          <Diagram model={model}>
-            <SketchBoardCanvas
-              positions={referenceSketch.positions}
-              currentEdges={referenceSketch.answer}
-              locked={referenceSketch.answer}
-              disabled
-              firstPointId={null}
-              selectedEdgeKey={null}
-              onWorkbench
-              viewId={referenceSketch.id}
-            />
-          </Diagram>,
+          <WorkshopSketchDiagram
+            model={model}
+            view={referenceSketch}
+            currentEdges={referenceSketch.answer}
+            locked={referenceSketch.answer}
+            disabled
+            firstPointId={null}
+            selectedEdgeKey={null}
+          />,
           visualTarget,
         )}
       </section>
@@ -158,33 +143,28 @@ function SketchProblem({
           : "실선이나 점선을 고른 뒤, 한 꼭짓점에서 다른 꼭짓점까지 끌어서 빠진 모서리를 그려 보세요."}
       </p>
       {renderLessonVisual(
-        <Diagram model={model}>
-          <SketchBoardCanvas
-            positions={problem.positions}
-            viewId={problem.id}
-            currentEdges={edges}
-            locked={finding ? {} : initial}
-            markedEdges={finding ? marked : undefined}
-            disabled={solved}
-            firstPointId={first}
-            selectedEdgeKey={null}
-            onEdgeClick={finding ? toggleEdge : undefined}
-            showPoints={!finding}
-            onConnect={
-              finding || solved || style === null ? undefined : connect
-            }
-            onPointClick={
-              finding || solved || style === null
-                ? undefined
-                : (id) => {
-                    if (first && first !== id) connect(first, id);
-                    else setFirst(first === id ? null : id);
-                  }
-            }
-            dragStyle={style ?? undefined}
-            onWorkbench
-          />
-        </Diagram>,
+        <WorkshopSketchDiagram
+          model={model}
+          view={problem}
+          currentEdges={edges}
+          locked={finding ? {} : initial}
+          markedEdges={finding ? marked : undefined}
+          disabled={solved}
+          firstPointId={first}
+          selectedEdgeKey={null}
+          onEdgeClick={finding ? toggleEdge : undefined}
+          showPoints={!finding}
+          onConnect={finding || solved || style === null ? undefined : connect}
+          onPointClick={
+            finding || solved || style === null
+              ? undefined
+              : (id) => {
+                  if (first && first !== id) connect(first, id);
+                  else setFirst(first === id ? null : id);
+                }
+          }
+          dragStyle={style ?? undefined}
+        />,
         visualTarget,
       )}
       {!finding && !solved ? (

@@ -35,11 +35,19 @@ function makeView(side: Side, height: Height) {
     side === "left" ? "fLeft" : "fRight",
     height === "bottom" ? "fBottom" : "fTop",
   ]);
-  const visible = new Set(
-    SKETCH_TOPOLOGY.faces
-      .filter((face) => visibleFaces.has(face.id))
-      .flatMap((face) => face.edgeIds),
+  const faces = SKETCH_TOPOLOGY.faces.filter((face) =>
+    visibleFaces.has(face.id),
   );
+  const visible = new Set(faces.flatMap((face) => face.edgeIds));
+  const polygons = faces.map(({ id, vertexIds }) => ({
+    id,
+    points: vertexIds
+      .map((vertexId) => {
+        const { x, y } = positions.get(byVertex.get(vertexId)!)!;
+        return `${x},${y}`;
+      })
+      .join(" "),
+  }));
   const answer: SketchEdgeMap = Object.fromEntries(
     SKETCH_TOPOLOGY.edges.map(({ id, endpoints: [a, b] }) => [
       edgeKey(byVertex.get(a)!, byVertex.get(b)!),
@@ -56,7 +64,7 @@ function makeView(side: Side, height: Height) {
     })),
     answer,
   };
-  return { id: viewId, question, positions, answer };
+  return { id: viewId, question, positions, answer, polygons };
 }
 
 const rightTop = makeView("right", "top");
@@ -64,12 +72,12 @@ const leftTop = makeView("left", "top");
 const rightBottom = makeView("right", "bottom");
 const leftBottom = makeView("left", "bottom");
 
-type View = typeof rightTop;
+export type WorkshopSketchView = typeof rightTop;
 type Segment = readonly [string, string];
 const keys = (segments: readonly Segment[]) =>
   segments.map(([a, b]) => edgeKey(a, b));
 
-function find(view: View, segments: readonly Segment[]) {
+function find(view: WorkshopSketchView, segments: readonly Segment[]) {
   const expected = keys(segments);
   const initial = { ...view.answer };
   for (const id of expected)
@@ -77,7 +85,7 @@ function find(view: View, segments: readonly Segment[]) {
   return { ...view, initial, expected };
 }
 
-function draw(view: View, segments: readonly Segment[]) {
+function draw(view: WorkshopSketchView, segments: readonly Segment[]) {
   const initial = { ...view.answer };
   for (const id of keys(segments)) delete initial[id];
   return { ...view, initial };
@@ -114,5 +122,7 @@ export const DRAW_PROBLEMS = [
   ]),
 ];
 
-export const gradeWorkshopDrawing = (view: View, edges: SketchEdgeMap) =>
-  gradeSketch(view.question, edges);
+export const gradeWorkshopDrawing = (
+  view: WorkshopSketchView,
+  edges: SketchEdgeMap,
+) => gradeSketch(view.question, edges);

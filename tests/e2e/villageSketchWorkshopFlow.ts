@@ -62,6 +62,15 @@ export async function verifySketchWorkshopFlow(
   await expect(board).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(board.getByTestId("sketch-edge")).toHaveCount(12);
   await expect(board.locator('[data-line-style="dashed"]')).toHaveCount(3);
+  await expect(
+    board.locator('[data-line-style="dashed"] line[stroke-dasharray]'),
+  ).toHaveCount(3);
+  await expect(board.locator('line[stroke="#163b57"]')).toHaveCount(12);
+  await expect(
+    board.locator('polygon[fill="#74c7ff"][fill-opacity="0.28"]'),
+  ).toHaveCount(3);
+  const diagramWidth = (await board.boundingBox())?.width ?? 0;
+  expect(diagramWidth).toBeGreaterThan(500);
   await expect(board.getByRole("button")).toHaveCount(0);
   await expect(page.locator(".workbench-panel")).toContainText(
     "한눈에 볼 수 있도록",

@@ -5,7 +5,7 @@
 
 .workshop-topic-visual .workshop-sketch-diagram {
   position: absolute;
-  width: min(49vw, 29rem, 66dvh);
+  width: min(57vw, 36rem, 75dvh);
   transform: translate(-50%, -50%);
 }
 
@@ -13,7 +13,7 @@
   max-height: none;
   border-radius: 0;
   background: transparent;
-  filter: drop-shadow(0 1px 2px #202d38);
+  filter: drop-shadow(0 0 1px #c4eaff);
   pointer-events: auto;
   user-select: none;
 }
@@ -34,6 +34,6 @@
 
 @media (orientation: portrait) {
   .workshop-topic-visual .workshop-sketch-diagram {
-    width: min(85vw, 29rem, 45dvh);
+    width: min(93vw, 36rem, 52dvh);
   }
 }

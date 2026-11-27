@@ -1,5 +1,5 @@
 import type { EdgeStyle, SketchEdgeMap } from "../geometry/sketch";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useSketchDrag } from "./useSketchDrag";
 
 interface Position {
@@ -22,17 +22,22 @@ export interface SketchBoardCanvasProps {
   onWorkbench?: boolean;
   showPoints?: boolean;
   viewId?: string;
+  children?: ReactNode;
+  edgeColor?: string;
 }
 
-function viewBoxFor(positions: ReadonlyMap<string, Position>): string {
+function viewBoxFor(
+  positions: ReadonlyMap<string, Position>,
+  padding: number,
+): string {
   const values = Array.from(positions.values());
   if (values.length === 0) return "0 0 320 240";
   const xs = values.map((position) => position.x);
   const ys = values.map((position) => position.y);
-  const minX = Math.min(...xs) - 40;
-  const minY = Math.min(...ys) - 40;
-  const width = Math.max(Math.max(...xs) - Math.min(...xs) + 80, 1);
-  const height = Math.max(Math.max(...ys) - Math.min(...ys) + 80, 1);
+  const minX = Math.min(...xs) - padding;
+  const minY = Math.min(...ys) - padding;
+  const width = Math.max(Math.max(...xs) - Math.min(...xs) + 2 * padding, 1);
+  const height = Math.max(Math.max(...ys) - Math.min(...ys) + 2 * padding, 1);
   return [minX, minY, width, height].join(" ");
 }
 
@@ -63,10 +68,11 @@ export function SketchBoardCanvas({
   onWorkbench,
   showPoints,
   viewId,
+  children,
+  edgeColor = "#243b55",
 }: SketchBoardCanvasProps) {
   const { preview, pointer } = useSketchDrag(positions, onConnect);
   const from = preview && positions.get(preview.from);
-  const ink = onWorkbench ? "#fff5d9" : "#243b55";
   function selectNearestEdge(event: MouseEvent<SVGSVGElement>) {
     const transform = event.currentTarget.getScreenCTM();
     if (!transform) return;
@@ -94,7 +100,7 @@ export function SketchBoardCanvas({
       data-testid="sketch-board-svg"
       data-on-workbench={onWorkbench ? "" : undefined}
       data-view-id={viewId}
-      viewBox={viewBoxFor(positions)}
+      viewBox={viewBoxFor(positions, onWorkbench ? 28 : 40)}
       role="group"
       aria-label="겨냥도 점판"
       onClick={
@@ -102,6 +108,7 @@ export function SketchBoardCanvas({
       }
       {...pointer}
     >
+      {children}
       {Object.entries(currentEdges).map(([key, style]) => {
         const [a, b] = key.split("|");
         const from = positions.get(a);
@@ -145,8 +152,10 @@ export function SketchBoardCanvas({
               y1={from.y}
               x2={to.x}
               y2={to.y}
-              stroke={selected ? (onWorkbench ? "#ffcb61" : "#b45309") : ink}
-              strokeWidth={selected ? 4.5 : onWorkbench ? 3 : 2.5}
+              stroke={
+                selected ? (onWorkbench ? "#ffcb61" : "#b45309") : edgeColor
+              }
+              strokeWidth={selected ? 5 : onWorkbench ? 4 : 2.5}
               strokeDasharray={style === "dashed" ? "7 5" : undefined}
               vectorEffect="non-scaling-stroke"
               strokeLinecap="round"
@@ -215,7 +224,7 @@ export function SketchBoardCanvas({
                   cy={position.y}
                   r={firstPointId === pointId ? 5 : 3.5}
                   fill={firstPointId === pointId ? "#b45309" : "#ffffff"}
-                  stroke={firstPointId === pointId ? "#b45309" : "#243b55"}
+                  stroke={firstPointId === pointId ? "#b45309" : edgeColor}
                   strokeWidth={1.5}
                   vectorEffect="non-scaling-stroke"
                   pointerEvents="none"

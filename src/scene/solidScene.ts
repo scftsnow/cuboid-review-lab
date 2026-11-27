@@ -25,13 +25,13 @@ export interface SolidSceneResult {
   pickables: THREE.Object3D[];
 }
 
-const PART_COLORS: Record<PartKind, number> = {
-  face: 0x74c7ff,
-  edge: 0x163b57,
-  vertex: 0xffc857,
+export const SOLID_PART_COLORS: Readonly<Record<PartKind, string>> = {
+  face: "#74c7ff",
+  edge: "#163b57",
+  vertex: "#ffc857",
 };
 const HIGHLIGHT_COLOR = 0xff7a3d;
-const FACE_OPACITY = 0.28;
+export const SOLID_FACE_OPACITY = 0.28;
 const HIGHLIGHTED_FACE_OPACITY = 0.72;
 const SCALE = 1.5;
 
@@ -46,10 +46,10 @@ function createPickable(
     kind === "face" && !opaqueFaces
       ? highlighted
         ? HIGHLIGHTED_FACE_OPACITY
-        : FACE_OPACITY
+        : SOLID_FACE_OPACITY
       : 1;
   const material = new THREE.MeshBasicMaterial({
-    color: highlighted ? HIGHLIGHT_COLOR : PART_COLORS[kind],
+    color: highlighted ? HIGHLIGHT_COLOR : SOLID_PART_COLORS[kind],
     transparent: opacity < 1,
     opacity,
     side: THREE.DoubleSide,
