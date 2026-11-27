@@ -40,7 +40,7 @@ function loadStock(): Stock {
       legacy: readWorkshopParts().filter(
         (part) => !ledger.rewardIds.includes(part.id),
       ),
-      message: ledger.count === 0 ? "아직 획득한 보상 부품이 없어요." : "",
+      message: ledger.count === 0 ? "아직 획득한 보상 박스이 없어요." : "",
       success: false,
     };
   } catch {
@@ -48,7 +48,7 @@ function loadStock(): Stock {
       rewards: [],
       rewardCount: 0,
       legacy: [],
-      message: "보상 원장 또는 저장한 부품을 불러오지 못했어요.",
+      message: "보상 원장 또는 저장한 박스을 불러오지 못했어요.",
       success: false,
     };
   }
@@ -120,7 +120,7 @@ export function WorkshopBuild({
       setStock((current) => ({
         ...current,
         success: false,
-        message: "보상 부품을 저장하지 못했어요. 다시 시도해 주세요.",
+        message: "보상 박스을 저장하지 못했어요. 다시 시도해 주세요.",
       }));
       return;
     }
@@ -130,7 +130,7 @@ export function WorkshopBuild({
       message:
         result.status === "success-empty"
           ? "변경된 내용이 없어요."
-          : "선택한 보상 부품을 수정했어요.",
+          : "선택한 보상 박스을 수정했어요.",
     });
   }
 
@@ -147,7 +147,7 @@ export function WorkshopBuild({
         ...current,
         legacy: parts,
         success: true,
-        message: `${kindName[kind]} 부품을 ${savedForKind ? "수정했어요" : "저장했어요"}. 정육면체 ${next.cube}개 · 직육면체 ${next.cuboid}개`,
+        message: `${kindName[kind]} 박스을 ${savedForKind ? "수정했어요" : "저장했어요"}. 정육면체 ${next.cube}개 · 직육면체 ${next.cuboid}개`,
       }));
       if (!wasComplete && next.cube > 0 && next.cuboid > 0) {
         setCelebrated(true);
@@ -157,33 +157,33 @@ export function WorkshopBuild({
         ...current,
         success: false,
         message:
-          "부품을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.",
+          "박스을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.",
       }));
     }
   }
 
   return (
     <WorkshopWorkbench
-      label={mode === "edit" ? "저장한 도형 부품 편집" : "도형 부품 만들기"}
+      label={mode === "edit" ? "저장한 도형 박스 편집" : "도형 박스 만들기"}
       title="직육면체와 정육면체"
       onClose={onClose}
       visual={
         <span className="workbench-gesture">{gesture[toolbar.mode]}</span>
       }
     >
-      <h2>{mode === "edit" ? "저장한 부품 편집" : "도형 부품 만들기"}</h2>
+      <h2>{mode === "edit" ? "저장한 박스 편집" : "도형 박스 만들기"}</h2>
       <p>가로, 세로, 높이를 정하고 여섯 면을 색칠하거나 그려 보세요.</p>
       {stock.rewards.length > 0 ? (
         <div className="workbench-stock">
           <p>
-            획득한 보상 부품 <strong>{stock.rewardCount}개</strong>
+            획득한 보상 박스 <strong>{stock.rewardCount}개</strong>
           </p>
           {partButtons(stock.rewards, true)}
         </div>
       ) : null}
       {stock.legacy.length > 0 ? (
         <div className="workbench-stock">
-          <p>자유 제작 부품 열기</p>
+          <p>자유 제작 박스 열기</p>
           {partButtons(stock.legacy, false)}
         </div>
       ) : null}
@@ -194,7 +194,7 @@ export function WorkshopBuild({
       </button>
       <div className="workbench-stock">
         {/* prettier-ignore */}
-        <p>자유 제작 부품 <strong>정육면체 {cubeCount}개 · 직육면체 {cuboidCount}개</strong></p>
+        <p>자유 제작 박스 <strong>정육면체 {cubeCount}개 · 직육면체 {cuboidCount}개</strong></p>
         {stock.message ? (
           // prettier-ignore
           <p role="status" aria-live="polite" data-outcome={stock.success ? "correct" : undefined}>{stock.message}</p>

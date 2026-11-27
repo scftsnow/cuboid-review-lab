@@ -155,7 +155,7 @@ export function FountainAssemblyCanvas(
         role="img"
         aria-label={
           mode === "assembly"
-            ? "분수대 파츠 조립 화면"
+            ? "분수대 박스 조립 화면"
             : "분수대 학급 작품 전시 화면"
         }
         style={{

@@ -1,0 +1,98 @@
+.workbench-tools {
+  position: absolute;
+  right: calc(var(--workbench-panel-width) + 2rem);
+  bottom: 1.15rem;
+  left: 0.75rem;
+  justify-self: center;
+  width: fit-content;
+  max-width: calc(100% - 1.5rem);
+  max-height: min(24dvh, 11rem);
+  overflow: auto;
+  padding: 0.42rem 0.65rem;
+  border: 1px solid #edc896;
+  border-radius: 0.55rem;
+  background: #fef3de;
+  color: #352c25;
+  color-scheme: light;
+  pointer-events: auto;
+}
+
+.workbench-tools:empty {
+  display: none;
+}
+
+.workbench-tools button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.38rem 0.62rem;
+  border: 1px solid #d6b585;
+  border-radius: 0.32rem;
+  background: #f8e8cc;
+  color: #3d2c23;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.workbench-tools button[aria-pressed="true"] {
+  background: #3c624c;
+  color: #fff8ea;
+}
+
+.workbench-tools button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.workbench-tools form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.workbench-tools .workshop-count-inputs {
+  width: min(17rem, 100%);
+}
+
+.workshop-activity-side {
+  position: absolute;
+  inset: 1rem calc(var(--workbench-panel-width) + 2rem) 1rem 0.75rem;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  pointer-events: none;
+}
+
+.workshop-activity-side .workshop-topic-visual {
+  position: relative;
+  inset: auto;
+  grid-row: 1;
+}
+
+.workshop-activity-side .workbench-tools {
+  position: static;
+  grid-row: 2;
+  z-index: 1;
+}
+
+.workbench-tools .net-lesson__fold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.workbench-tools
+  :is(.net-board-actions, .face-palette-list, .sketch-style-controls) {
+  margin-block: 0.18rem;
+}
+
+@media (orientation: portrait) {
+  .workbench-tools {
+    right: 0.5rem;
+    bottom: 44%;
+    left: 0.5rem;
+  }
+  .workshop-activity-side {
+    inset: 0.55rem 0.55rem 44% 0.55rem;
+  }
+}

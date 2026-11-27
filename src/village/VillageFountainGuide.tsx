@@ -16,17 +16,16 @@ type FountainGuidanceInput = {
   viewerRole: "student" | "teacher" | "solo";
 };
 
+export const FOUNTAIN_REWARD_COUNT = ALL_REWARD_IDS.length;
+
 export const FOUNTAIN_GUIDE_LABELS = Object.freeze({
-  preparing: "공방에서 파츠를 더 모으고 있어요.",
-  ready: "일곱 파츠를 모두 모았어요. 분수대로 가 보세요.",
+  preparing: "공방에서 박스를 더 모으고 있어요.",
+  ready: `박스 ${FOUNTAIN_REWARD_COUNT}개를 모두 모았어요. 분수대로 가 보세요.`,
   assembly: "분수대에서 조립을 시작할 수 있어요.",
   hall: "분수대에서 같은 학급 작품을 볼 수 있어요.",
 });
 
-const REQUIRED_REWARD_COUNT = 7;
-
 function hasAllRewards(acquiredRewardIds: readonly string[]): boolean {
-  if (ALL_REWARD_IDS.length !== REQUIRED_REWARD_COUNT) return false;
   const acquired = new Set(
     acquiredRewardIds.filter((id) => ALL_REWARD_IDS.includes(id)),
   );

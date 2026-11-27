@@ -27,11 +27,15 @@ type HallStatus = "loading" | "ready" | "empty" | "error";
 type FountainHallProps = {
   session: ClassroomSession;
   onClose: () => void;
+  onEdit?: () => void;
+  onAssemble?: () => void;
 };
 
 export function FountainHall({
   session,
   onClose,
+  onEdit,
+  onAssemble,
 }: FountainHallProps): ReactElement {
   const [works, setWorks] = useState<readonly ClassroomWorkSummary[]>([]);
   const [index, setIndex] = useState(0);
@@ -106,14 +110,33 @@ export function FountainHall({
 
   return (
     <section className="fountain-hall" data-testid="fountain-hall">
-      <button
-        type="button"
-        className="fountain-assembly__control"
-        style={{ justifySelf: "end" }}
-        onClick={onClose}
-      >
-        닫기
-      </button>
+      <div className="fountain-hall__actions">
+        {onEdit && (
+          <button
+            type="button"
+            className="fountain-assembly__control"
+            onClick={onEdit}
+          >
+            내 박스 꾸미기
+          </button>
+        )}
+        {onAssemble && (
+          <button
+            type="button"
+            className="fountain-assembly__control"
+            onClick={onAssemble}
+          >
+            조립 시작
+          </button>
+        )}
+        <button
+          type="button"
+          className="fountain-assembly__control"
+          onClick={onClose}
+        >
+          닫기
+        </button>
+      </div>
       {status === "error" ? (
         <>
           <div role="alert" className="fountain-hall__error">

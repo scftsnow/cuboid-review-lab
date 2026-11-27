@@ -16,5 +16,9 @@ export type StudyModel = {
 
 export type StudyDisplay = {
   show(model: StudyModel): () => void;
-  highlight(pickables: readonly Object3D[], selected: readonly string[]): void;
+  highlight(
+    pickables: readonly Object3D[],
+    selected: readonly string[],
+    colors?: Readonly<Record<string, number>>,
+  ): void;
 };

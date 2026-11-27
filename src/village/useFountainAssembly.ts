@@ -38,8 +38,8 @@ const BOUNDS: GridBounds = {
 const PLACEMENT_MESSAGE: Record<PlacementFailureCode, string> = {
   INVALID_INPUT: "놓을 수 없는 위치예요.",
   OUT_OF_BOUNDS: "분수대 범위를 벗어났어요.",
-  OVERLAP: "이미 놓인 파츠와 겹쳐요.",
-  NO_CONTACT: "바닥이나 다른 파츠의 면에 붙여 주세요.",
+  OVERLAP: "이미 놓인 박스와 겹쳐요.",
+  NO_CONTACT: "바닥이나 다른 박스의 면에 붙여 주세요.",
 };
 
 function originFromIntent(
@@ -77,6 +77,7 @@ export function useFountainAssembly({
   const [isRegistering, setIsRegistering] = useState(false);
   const targetRef = useRef<FountainCellIntent | null>(null);
   const placementSerial = useRef(1);
+  const usedPartIds = new Set(placements.map(({ partId }) => partId));
 
   const selectedPart = parts.find((part) => part.id === selectedPartId) ?? null;
   const previewMessage = ghost
@@ -84,15 +85,15 @@ export function useFountainAssembly({
       ? "이 위치에 놓을 수 있어요."
       : PLACEMENT_MESSAGE[ghost.result.code]
     : selectedPart
-      ? "파츠를 놓을 바닥이나 면을 눌러 주세요."
+      ? "박스를 놓을 바닥이나 면을 눌러 주세요."
       : parts.length === 0
-        ? "획득한 파츠가 없어요."
-        : "먼저 파츠를 선택해 주세요.";
+        ? "획득한 박스가 없어요."
+        : "먼저 박스를 선택해 주세요.";
   const registrationMessage =
     registrationError === "FOUNTAIN_TITLE_REQUIRED"
       ? "작품 이름을 입력해 주세요."
       : registrationError === "FOUNTAIN_PLACEMENTS_REQUIRED"
-        ? "배치한 파츠가 없어요. 파츠를 놓은 뒤 등록할 수 있어요."
+        ? "배치한 박스가 없어요. 박스를 놓은 뒤 등록할 수 있어요."
         : registrationError;
 
   function cancelPreview(): void {
@@ -128,6 +129,7 @@ export function useFountainAssembly({
   }
 
   function selectPart(partId: string): void {
+    if (usedPartIds.has(partId)) return;
     setSelectedPartId(partId);
     setRotation(0);
     cancelPreview();
@@ -147,9 +149,15 @@ export function useFountainAssembly({
 
   function confirmPlacement(): void {
     const result = ghost?.result;
-    if (!result || !result.ok) return;
-    setPlacements((current) => [...current, result.placement]);
+    if (!result?.ok || usedPartIds.has(result.placement.partId)) return;
+    setPlacements((current) =>
+      current.some(({ partId }) => partId === result.placement.partId)
+        ? current
+        : [...current, result.placement],
+    );
     placementSerial.current += 1;
+    setSelectedPartId(null);
+    setRotation(0);
     cancelPreview();
   }
 
@@ -208,6 +216,7 @@ export function useFountainAssembly({
     rotation,
     ghost,
     placements,
+    usedPartIds,
     title,
     registrationError,
     registrationMessage,

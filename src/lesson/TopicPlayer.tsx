@@ -15,7 +15,6 @@ import {
 } from "./topicSteps";
 import { findTopic } from "./topics";
 export type { TopicSpec, TopicStepInput };
-
 // prettier-ignore
 export type LessonSubmission = { quizId: string; correct: boolean; reason?: string; hint?: string; netLayout?: unknown; [key: string]: unknown };
 // prettier-ignore
@@ -33,11 +32,11 @@ export type ProgressStore = {
   getNotice?(): string | null;
 };
 // prettier-ignore
-export type LessonProps = { topicId: string; stepId: string; quizId?: string; onSubmit(result: LessonSubmission): void; onBackToMap?: () => void; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; onPracticeComplete?: () => void };
+export type LessonProps = { topicId: string; stepId: string; quizId?: string; onSubmit(result: LessonSubmission): void; onBackToMap?: () => void; visualTarget?: HTMLElement | null; toolTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; onPracticeComplete?: () => void };
 // prettier-ignore
 export type LessonRegistry = Readonly<Record<string, (props: LessonProps) => ReactNode>>;
 // prettier-ignore
-export type TopicPlayerProps = { topicId: string; resumeStepId?: string | null; topicSpec: TopicSpec | null; store: ProgressStore | null; lessons: LessonRegistry | null; onReturnToMap: () => void; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; explainQuiz?: (quizId: string) => string; renderStep?: (view: TopicStepView) => ReactNode };
+export type TopicPlayerProps = { topicId: string; resumeStepId?: string | null; topicSpec: TopicSpec | null; store: ProgressStore | null; lessons: LessonRegistry | null; onReturnToMap: () => void; visualTarget?: HTMLElement | null; toolTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; explainQuiz?: (quizId: string) => string; renderStep?: (view: TopicStepView) => ReactNode };
 // prettier-ignore
 type PendingView = QuizFeedbackResult & { netLayout?: unknown };
 
@@ -104,6 +103,7 @@ export function TopicPlayer({
   lessons,
   onReturnToMap,
   visualTarget,
+  toolTarget,
   studyDisplay,
   explainQuiz,
   renderStep,
@@ -229,7 +229,7 @@ export function TopicPlayer({
   // prettier-ignore
   const activity = !pending || renderStep ? createElement("section", { "aria-label": "활동", "data-step-id": step.id },
     step.description ? createElement("p", null, step.description) : null,
-    Lesson ? createElement(Lesson, { topicId, stepId: step.id, quizId: step.quizId, onSubmit: handleSubmit, visualTarget, studyDisplay, onPracticeComplete: renderStep && !step.quizId ? () => goTo(safeIndex + 1) : undefined, key: (step.quizId ?? step.id) + "-" + retryKey })
+    Lesson ? createElement(Lesson, { topicId, stepId: step.id, quizId: step.quizId, onSubmit: handleSubmit, visualTarget, toolTarget, studyDisplay, onPracticeComplete: renderStep && !step.quizId ? () => goTo(safeIndex + 1) : undefined, key: (step.quizId ?? step.id) + "-" + retryKey })
       : createElement("p", null, step.kind === "quiz" ? "조작 후 제출해 주세요." : "내용을 확인하고 다음 단계로 넘어가세요."),
     !renderStep && !step.quizId ? createElement("button", { type: "button", onClick: () => goTo(safeIndex + 1) }, "다음 단계") : null) : null;
   // prettier-ignore

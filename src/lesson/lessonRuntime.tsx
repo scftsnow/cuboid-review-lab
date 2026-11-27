@@ -113,7 +113,7 @@ function netTopicState(topicId: TopicId) {
 
 export function buildLessons(activeTopicId: TopicId): LessonRegistry {
   // prettier-ignore
-  const netLesson = (props: LessonProps) => (<NetLesson topicId={props.topicId} stepId={props.stepId} quizId={props.quizId} visualTarget={props.visualTarget} studyDisplay={props.studyDisplay} onPracticeComplete={props.onPracticeComplete} topicState={netTopicState(activeTopicId)} onStepChange={store.setStep} onSubmit={(payload) => props.onSubmit({ ...payload })} onAcknowledge={store.acknowledgeFeedback} />);
+  const netLesson = (props: LessonProps) => (<NetLesson topicId={props.topicId} stepId={props.stepId} quizId={props.quizId} visualTarget={props.visualTarget} toolTarget={props.toolTarget} studyDisplay={props.studyDisplay} onPracticeComplete={props.onPracticeComplete} topicState={netTopicState(activeTopicId)} onStepChange={store.setStep} onSubmit={(payload) => props.onSubmit({ ...payload })} onAcknowledge={store.acknowledgeFeedback} />);
   return {
     // prettier-ignore
     SOLID: (props: LessonProps) => (<SolidLesson topicId={props.topicId} stepId={props.stepId} quizId={props.quizId} onSubmit={(result) => props.onSubmit({ ...result })} />),

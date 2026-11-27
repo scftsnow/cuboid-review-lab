@@ -17,7 +17,7 @@ import { expectCenteredCorrect } from "./workshopResult";
 const solidRule = findRewardRuleByTopic("SOLID");
 if (solidRule === null) throw new Error("SOLID_REWARD_RULE_MISSING");
 const solidPart = solidRule.parts[0];
-if (solidPart === undefined || solidRule.parts.length !== 1)
+if (solidPart === undefined || solidRule.parts.length !== 2)
   throw new Error("SOLID_REWARD_PART_INVALID");
 const solidRewardId = solidPart.id;
 // prettier-ignore
@@ -155,8 +155,8 @@ async function expectSolidReward(page: Page, member: string, count: number) {
     part.dimensions.height === solidPart.dimensions.height &&
     part.dimensions.depth === solidPart.dimensions.depth);
   expect(ledger.count).toBe(count);
-  expect(awarded).toHaveLength(count);
-  expect(designed).toBe(count === 1);
+  expect(awarded).toHaveLength(count > 0 ? 1 : 0);
+  expect(designed).toBe(count === 2);
 }
 // prettier-ignore
 async function expectRequiredQuizzes(page: Page, member: string) {
@@ -201,7 +201,7 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   await expect(page.getByText("문제 2 / 4", { exact: true })).toBeVisible();
   const cuboidAnswer = choices.getByRole("button", { name: "직육면체", exact: true });
   await checkExplanation(page, () => cuboidAnswer.tap(), "모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");
-  await expect(page.locator('.workbench-panel button[aria-pressed="true"]')).toHaveCount(2);
+  await expect(page.locator('.workbench-tools button[aria-pressed="true"]')).toHaveCount(2);
   await expectSolidReward(page, memberId, 0); await button(page, "확인").tap();
   for (const [problem, explanation] of [[3, "직사각형 여섯 면이 아니에요."], [4, "삼각형 면이 있는 기둥이에요."]] as const) {
     await expect(page.getByText(`문제 ${problem} / 4`, { exact: true })).toBeVisible();
@@ -229,17 +229,15 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   await checkExplanation(page, () => button(page, "세기 제출").tap(), "직육면체는 면 6개, 모서리 12개, 꼭짓점 8개가 있어요.", "정답입니다");
   await expect(button(page, "확인")).toBeVisible();
   await button(page, "확인").tap();
-  await expect(heading(page, "받은 파츠 꾸미기")).toBeVisible();
+  await expect(heading(page, "박스 2개 획득")).toBeVisible();
   await expectRequiredQuizzes(page, memberId);
-  await expectSolidReward(page, memberId, 1);
-  await expect(button(page, "저장")).toBeVisible();
+  await expectSolidReward(page, memberId, 2);
   await button(page, "작업대 닫기").tap();
   await button(page, "방 나가기").tap();
   await walkTo(page, cdp, "들어가기");
   await walkTo(page, cdp, "작업대 열기");
-  await expect(heading(page, "받은 파츠 꾸미기")).toBeVisible();
-  await expectSolidReward(page, memberId, 1);
-  await expect(button(page, "저장")).toBeVisible();
+  await expect(heading(page, "박스 2개 획득")).toBeVisible();
+  await expectSolidReward(page, memberId, 2);
   const other = await page.request.post("/api/classroom/join", {
     data: { className, name: "무지개", avatarId: "robot" },
   });

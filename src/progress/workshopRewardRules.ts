@@ -26,9 +26,18 @@ function seed(
 }
 
 const REWARD_SEEDS: Readonly<Record<TopicId, readonly RewardPartSeed[]>> = {
-  SOLID: Object.freeze([seed("boxcraft-fountain-part-1", 2, 2, 2)]),
-  SKETCH: Object.freeze([seed("boxcraft-fountain-part-2", 3, 2, 2)]),
-  FACES: Object.freeze([seed("boxcraft-fountain-part-3", 3, 3, 2)]),
+  SOLID: Object.freeze([
+    seed("boxcraft-fountain-part-1", 2, 2, 2),
+    seed("boxcraft-fountain-part-8", 2, 3, 2),
+  ]),
+  SKETCH: Object.freeze([
+    seed("boxcraft-fountain-part-2", 3, 2, 2),
+    seed("boxcraft-fountain-part-9", 3, 1, 3),
+  ]),
+  FACES: Object.freeze([
+    seed("boxcraft-fountain-part-3", 3, 3, 2),
+    seed("boxcraft-fountain-part-10", 2, 2, 4),
+  ]),
   "NET-C": Object.freeze([
     seed("boxcraft-fountain-part-4", 2, 2, 2),
     seed("boxcraft-fountain-part-5", 3, 3, 3),
@@ -56,6 +65,23 @@ export const WORKSHOP_REWARD_RULES: readonly WorkshopRewardRule[] =
 export const ALL_REWARD_IDS: readonly string[] = Object.freeze(
   WORKSHOP_REWARD_RULES.flatMap((rule) => rule.parts.map((part) => part.id)),
 );
+
+// A v1 ledger may contain the original single reward from these workshops.
+const LEGACY_REWARD_PREDECESSORS: Readonly<Record<string, string>> =
+  Object.freeze({
+    "boxcraft-fountain-part-8": "boxcraft-fountain-part-1",
+    "boxcraft-fountain-part-9": "boxcraft-fountain-part-2",
+    "boxcraft-fountain-part-10": "boxcraft-fountain-part-3",
+  });
+
+export function ownedRewardIds(storedIds: readonly unknown[]): string[] {
+  return ALL_REWARD_IDS.filter(
+    (id) =>
+      storedIds.includes(id) ||
+      (Object.hasOwn(LEGACY_REWARD_PREDECESSORS, id) &&
+        storedIds.includes(LEGACY_REWARD_PREDECESSORS[id])),
+  );
+}
 
 export function findRewardRuleByTopic(
   topicId: string,

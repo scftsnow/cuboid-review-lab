@@ -181,16 +181,8 @@ export async function verifyNetWorkshopFlow(
   await expectCenteredCorrect(page);
   await acknowledge(page);
   await expect(
-    page.getByRole("heading", { name: "받은 파츠 꾸미기" }),
+    page.getByRole("heading", { name: "박스 2개 획득" }),
   ).toBeVisible();
-  const picker = page.getByRole("group", { name: "꾸밀 파츠 선택" });
-  await expect(picker.getByRole("button", { name: "파츠 1" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  const secondPart = picker.getByRole("button", { name: "파츠 2" });
-  await secondPart.tap();
-  await expect(secondPart).toHaveAttribute("aria-pressed", "true");
   const saved = await readExhibits(page, accepted);
   const other = topic === "NET-C" ? "NET-R" : "NET-C";
   expect(saved[topic]).toBeTruthy();

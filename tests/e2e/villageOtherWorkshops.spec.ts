@@ -1,11 +1,8 @@
 import { verifyFacesWorkshopFlow } from "./villageFacesWorkshopFlow";
 import { expect, test, type Page } from "@playwright/test";
-import { Vector3 } from "three";
 import { verifySketchWorkshopFlow } from "./villageSketchWorkshopFlow";
 import { progressStorageKey } from "../../src/progress/progressStorageKey";
 import { findRewardRuleByTopic } from "../../src/progress/workshopRewardRules";
-import { createVillageCamera } from "../../src/village/villageCamera";
-import { benchSurface } from "../../src/village/workshopRoom";
 import {
   activeMemberId,
   verifyNetWorkshopFlow,
@@ -122,59 +119,6 @@ async function scenario(page: Page, topic: WorkshopTopic, run: Run) {
 }
 async function sketchFlow(page: Page, memberId: string) {
   await verifySketchWorkshopFlow(page, () => expectRewards(page, memberId, []));
-  const color = "#347b95";
-  await button(page, "면 색칠").tap();
-  await page.getByLabel("색상", { exact: true }).fill(color);
-  const canvas = await page.locator("canvas.village-canvas").boundingBox();
-  if (!canvas) throw new Error("Workshop preview has no canvas");
-  const view = createVillageCamera();
-  view.resize(canvas.width, canvas.height, false);
-  view.update(new Vector3(), 0, "study", 1);
-  view.camera.updateMatrixWorld();
-  const center = benchSurface.clone();
-  center.y += 0.91;
-  center.project(view.camera);
-  const x = canvas.x + ((1 + center.x) * canvas.width) / 2;
-  const y = canvas.y + ((1 - center.y) * canvas.height) / 2;
-  await page.touchscreen.tap(x, y);
-  const brush = "#e36524";
-  await button(page, "그리기").tap();
-  await page.getByLabel("색상", { exact: true }).fill(brush);
-  const touch = await page.context().newCDPSession(page);
-  try {
-    await touch.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x: x - 12, y }],
-    });
-    await touch.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: x - 37, y: y + 16 }],
-    });
-    await touch.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-  } finally {
-    await touch.detach();
-  }
-  await button(page, "저장").tap();
-  await expect(
-    page.getByText("파츠를 저장했어요.", { exact: true }),
-  ).toBeVisible();
-  const part = await page.evaluate((key) => {
-    const value = JSON.parse(localStorage.getItem(key) ?? "{}");
-    return value.parts?.find(
-      (item: { id: string }) => item.id === "boxcraft-fountain-part-2",
-    );
-  }, MEMBER_REWARD_KEY + memberId);
-  expect(Object.values(part.faces)).toContainEqual(
-    expect.objectContaining({
-      color,
-      strokes: expect.arrayContaining([
-        expect.objectContaining({ color: brush, points: expect.any(Array) }),
-      ]),
-    }),
-  );
 }
 async function facesFlow(page: Page, memberId: string) {
   await verifyFacesWorkshopFlow(page, () => expectRewards(page, memberId, []));

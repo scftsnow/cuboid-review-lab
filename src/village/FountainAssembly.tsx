@@ -25,7 +25,7 @@ export type FountainAssemblyProps = {
 
 function partLabel(part: WorkshopPart): string {
   const { width, height, depth } = part.dimensions;
-  return "파츠 " + width + "×" + height + "×" + depth;
+  return "박스 " + width + "×" + height + "×" + depth;
 }
 
 function ControlButton({
@@ -71,7 +71,7 @@ export function FountainAssembly({
   return (
     <section
       className="fountain-assembly"
-      aria-label="분수대 파츠 조립"
+      aria-label="분수대 박스 조립"
       data-testid="fountain-assembly"
       data-placement-count={assembly.placements.length}
       data-preview-state={previewState}
@@ -97,10 +97,10 @@ export function FountainAssembly({
       <div
         className="fountain-assembly__parts"
         role="group"
-        aria-label="획득한 파츠 선택"
+        aria-label="획득한 박스 선택"
       >
         {parts.length === 0 ? (
-          <p role="status">획득한 파츠가 없어요.</p>
+          <p role="status">획득한 박스가 없어요.</p>
         ) : (
           parts.map((part) => (
             <button
@@ -110,9 +110,11 @@ export function FountainAssembly({
               data-testid="fountain-part"
               data-part-id={part.id}
               aria-pressed={assembly.selectedPartId === part.id}
+              disabled={assembly.usedPartIds.has(part.id)}
               onClick={() => assembly.selectPart(part.id)}
             >
               {partLabel(part)}
+              {assembly.usedPartIds.has(part.id) ? " · 배치됨" : ""}
             </button>
           ))
         )}
@@ -174,7 +176,7 @@ export function FountainAssembly({
       />
       {assembly.placements.length === 0 ? (
         <p className="fountain-assembly__status" role="status">
-          배치한 파츠가 없어요. 파츠를 놓은 뒤 등록할 수 있어요.
+          배치한 박스가 없어요. 박스를 놓은 뒤 등록할 수 있어요.
         </p>
       ) : null}
       {assembly.registrationMessage === null ? null : (

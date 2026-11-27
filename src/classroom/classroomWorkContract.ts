@@ -204,9 +204,11 @@ export function parseRegisterClassroomWorkRequest(
   const title = normalizeClassroomWorkTitle(value.title);
   const parts = parseSnapshots(value.parts);
   if (title === null || parts === null) return null;
-  const partIds = new Set(parts.map((part) => part.id));
+  const partIds = new Set(parts.map(({ id }) => id));
   const placements = parsePlacements(value.placements, partIds);
-  return placements === null ? null : { title, parts, placements };
+  if (placements === null) return null;
+  const usedBoxes = new Set(placements.map(({ partId }) => partId)).size;
+  return usedBoxes === placements.length ? { title, parts, placements } : null;
 }
 function parseSummary(value: unknown): ClassroomWorkSummary | null {
   if (!isRecord(value)) return null;
@@ -234,8 +236,10 @@ export function parseClassroomWorkDetailResponse(
   const summary = parseSummary(value);
   const parts = parseSnapshots(value.parts);
   if (summary === null || parts === null) return null;
-  const partIds = new Set(parts.map((part) => part.id));
-  const placements = parsePlacements(value.placements, partIds);
+  const placements = parsePlacements(
+    value.placements,
+    new Set(parts.map(({ id }) => id)),
+  );
   return placements === null ? null : { ...summary, parts, placements };
 }
 export function classroomWorkErrorStatus(code: ClassroomWorkErrorCode): number {

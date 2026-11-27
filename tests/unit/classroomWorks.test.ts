@@ -22,9 +22,9 @@ const teacherA = profile("ClassA", "모래", "robot");
 const studentA = profile("ClassA", "별빛", "hero");
 const teacherB = profile("ClassB", "바람", "robot");
 const studentB = profile("ClassB", "구름", "hero");
-const placement = (id: string, x: number, rotation: 0 | 1 | 2 | 3) => ({
+const placement = (id: string, x: number, rotation: 0 | 1, partId: string) => ({
   id,
-  partId: "part-a",
+  partId,
   position: { x, y: 0, z: 0 },
   rotation,
 });
@@ -51,8 +51,12 @@ function makeWork(title: string, points = 2): ClassroomWorkRegistration {
           },
         },
       },
+      { id: "part-b", dimensions: { width: 1, height: 1, depth: 2 } },
     ],
-    placements: [placement("place-1", 0, 0), placement("place-2", 2, 1)],
+    placements: [
+      placement("place-1", 0, 0, "part-a"),
+      placement("place-2", 2, 1, "part-b"),
+    ],
   };
 }
 

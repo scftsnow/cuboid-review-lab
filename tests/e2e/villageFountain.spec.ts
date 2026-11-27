@@ -1,10 +1,13 @@
 import { verifyFacesWorkshopFlow } from "./villageFacesWorkshopFlow";
 import { verifySketchWorkshopFlow } from "./villageSketchWorkshopFlow";
-import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { PerspectiveCamera, Vector3 } from "three";
 import { FOUNTAIN_PART_SCALE } from "../../src/village/fountainPartMesh";
-import { FOUNTAIN_CENTER } from "../../src/village/villageBuildings";
-import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
+import {
+  observeVillagePose,
+  walkFountain,
+  type VillagePose,
+} from "./villageFountainWalk";
 import { readWorkshopRewardLedger } from "../../src/progress/workshopRewardInventory";
 import {
   ALL_REWARD_IDS,
@@ -44,7 +47,6 @@ test.use({
 });
 test.skip(({ browserName }) => browserName !== "chromium", "CDP only");
 test.setTimeout(900_000);
-type Pose = { x: number; z: number; yaw: number };
 type WorkBody = { title?: unknown; placements?: unknown; parts?: unknown };
 type SavedEntry = {
   className: string;
@@ -56,12 +58,6 @@ const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { name, exact: true });
-const region = (page: Page, topic: WorkshopTopic) =>
-  page.locator(
-    topic === "SOLID"
-      ? "aside.workbench-panel"
-      : `section[aria-label="주제 학습"][data-topic="${topic}"]`,
-  );
 // prettier-ignore
 async function ledger(page: Page, member: string) {
  const entries=await page.evaluate(()=>Object.fromEntries(Array.from({length:localStorage.length},(_,i)=>{const k=localStorage.key(i)!;return [k,localStorage.getItem(k)??""];})));
@@ -94,14 +90,14 @@ async function explanation(page: Page, act: () => Promise<void>, text: string, m
 // prettier-ignore
 async function solidFlow(page: Page) {
  await expect(heading(page,"두 도형 살펴보기")).toBeVisible();await button(page,"다음 활동").tap();
- const choices=region(page,"SOLID").getByRole("group",{name:"정답 고르기"});
+ const choices=page.getByRole("group",{name:"정답 고르기"});
  await choices.getByRole("button",{name:"그 외"}).tap();await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.")).toBeVisible();await button(page,"확인").tap();
  await explanation(page,()=>choices.getByRole("button",{name:"직육면체"}).tap(),"직사각형 여섯 면이에요.","정답입니다");await button(page,"확인").tap();
  const cube=choices.getByRole("button",{name:"정육면체"});const cuboid=choices.getByRole("button",{name:"직육면체"});
  await cube.tap();await expect(cube).toHaveAttribute("aria-pressed","true");await expect(page.getByText("알맞은 이름을 하나 더 골라요.",{exact:true})).toBeVisible();
  await cube.tap();await expect(page.getByText("알맞은 이름을 하나 더 골라요.",{exact:true})).toBeVisible();
  await choices.getByRole("button",{name:"그 외"}).tap();await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.")).toBeVisible();await button(page,"확인").tap();
- await explanation(page,()=>cuboid.tap(),"모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");await expect(page.locator('.workbench-panel button[aria-pressed="true"]')).toHaveCount(2);
+ await explanation(page,()=>cuboid.tap(),"모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");await expect(page.locator('.workbench-tools button[aria-pressed="true"]')).toHaveCount(2);
  await button(page,"확인").tap();
  for(const [problem,text] of [[3,"직사각형 여섯 면이 아니에요."],[4,"삼각형 면이 있는 기둥이에요."]] as const){await expect(page.getByText(`문제 ${problem} / 4`,{exact:true})).toBeVisible();await explanation(page,()=>choices.getByRole("button",{name:"그 외"}).tap(),text);await button(page,"확인").tap();}
  await expect(heading(page,"구성 요소 알아보기")).toBeVisible();await verifyWorkshopPartTouches(page);await expect(heading(page,"구성 요소 찾아 세기")).toBeVisible();
@@ -110,43 +106,21 @@ async function solidFlow(page: Page) {
  await button(page,"세기 제출").tap();await expect(page.getByText("다시 생각해 보세요",{exact:true})).toBeVisible();await expect(button(page,"확인")).toHaveCount(0);
  await button(page,"다시 하기").tap();await fields.getByRole("textbox",{name:"면",exact:true}).fill("6");
  await explanation(page,()=>button(page,"세기 제출").tap(),"직육면체는 면 6개, 모서리 12개, 꼭짓점 8개가 있어요.","정답입니다");
- await button(page,"확인").tap();await expect(heading(page,"받은 파츠 꾸미기")).toBeVisible();await page.setViewportSize({width:820,height:1180});
+ await button(page,"확인").tap();await expect(heading(page,"박스 2개 획득")).toBeVisible();await page.setViewportSize({width:820,height:1180});
 }
 async function sketchFlow(page: Page, member: string) {
   await verifySketchWorkshopFlow(page, async () => {
-    expect((await ledger(page, member)).count).toBe(1);
+    expect((await ledger(page, member)).count).toBe(2);
   });
 }
 async function facesFlow(page: Page, member: string) {
   await verifyFacesWorkshopFlow(page, async () => {
-    expect((await ledger(page, member)).count).toBe(2);
+    expect((await ledger(page, member)).count).toBe(4);
   });
 }
 // prettier-ignore
 async function openWorkshop(student: VillageTouchStudent, topic: WorkshopTopic) {
  await expect(async()=>student.openWorkshop(topic)).toPass({timeout:150_000,intervals:[1000,2000,5000]});
-}
-// prettier-ignore
-async function dragJoystick(page: Page, cdp: CDPSession, dx: number, dy: number, wait: number) {
- const stick=page.getByRole("group",{name:"이동 조이스틱"});const box=(await stick.boundingBox())!;const center={x:box.x+box.width/2,y:box.y+box.height/2};
- await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[center]});
- try{await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:center.x+dx,y:center.y+dy}]});await page.waitForTimeout(wait);}finally{await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});}
- await page.waitForTimeout(260);
-}
-// prettier-ignore
-async function goTo(page: Page, cdp: CDPSession, poseRef: {current:Pose|null}, x: number, z: number, near = 0.9, action?: string) {
- for(let i=0;i<42;i+=1){if(action && await button(page,action).isVisible())return;const here=poseRef.current;if(!here){await page.waitForTimeout(260);continue;}const [dx,dz]=[x-here.x,z-here.z];if(Math.hypot(dx,dz)<near)return;
-  const heading=Math.atan2(dx,dz);const error=Math.atan2(Math.sin(heading-here.yaw),Math.cos(heading-here.yaw));
-  if(Math.abs(error)>0.15){const strength=Math.abs(error)<0.35?16:37;const wait=Math.min(630,Math.max(100,(Math.abs(error)/2.7)*1000+65));await dragJoystick(page,cdp,error>0?-strength:strength,0,wait);}
-  else{const wait=Math.min(1050,Math.max(125,((Math.hypot(dx,dz)-0.18)/VILLAGE_WALK_SPEED)*1000+45));await dragJoystick(page,cdp,0,-42,wait);}}
- throw new Error("FOUNTAIN_WALK_FAILED");
-}
-// prettier-ignore
-async function walkFountain(page: Page, cdp: CDPSession, poseRef: {current:Pose|null}, action: string) {
- const here=poseRef.current;if(!here)throw new Error("FOUNTAIN_POSE_MISSING");
- await goTo(page,cdp,poseRef,0,here.z,1.4);await goTo(page,cdp,poseRef,0,FOUNTAIN_CENTER.z+1.8,1.4);
- await goTo(page,cdp,poseRef,FOUNTAIN_CENTER.x-1.95,FOUNTAIN_CENTER.z,0.65,action);
- await expect(button(page,action),`분수대 도착 위치 ${JSON.stringify(poseRef.current)}`).toBeVisible();
 }
 // prettier-ignore
 async function floorPoint(page: Page, cellX: number, cellZ: number) {
@@ -171,7 +145,7 @@ async function joinStudent(page: Page, className: string, name: string) {
  return {member:session.id,token:session.token,entry:{className,token:session.token,name,avatarId:"robot"} satisfies SavedEntry};
 }
 // prettier-ignore
-async function enterSaved(page: Page, poseRef: {current:Pose|null}) {
+async function enterSaved(page: Page, poseRef: VillagePose) {
  poseRef.current=null;await page.goto("/student/");await button(page,"시작하기").tap();await button(page,"다음").tap();await button(page,"선택").tap();
  await finishStudentWelcome(page);await expect(page.getByRole("group",{name:"이동 조이스틱"})).toBeVisible();
  await expect.poll(()=>poseRef.current!==null).toBe(true);
@@ -181,9 +155,8 @@ async function copyLedger(page: Page, from: string, to: string) {
  await page.evaluate(({from,to})=>{const key=Object.keys(localStorage).find((item)=>item.includes("rewards")&&item.endsWith("."+from));if(!key)throw new Error("FOUNTAIN_LEDGER_SOURCE_MISSING");localStorage.setItem(key.slice(0,-from.length)+to,localStorage.getItem(key)!);},{from,to});
 }
 // prettier-ignore
-test("분수대: 일곱 파츠 획득부터 같은 학급 전시까지", async ({ page }) => {
- const poseRef:{current:Pose|null}={current:null};
- page.on("request",(request)=>{if(request.method()!=="POST"||!request.url().endsWith("/api/classroom/presence"))return;try{const body=request.postDataJSON() as (Pose&{area?:string})|null;if(body?.area==="village"&&[body.x,body.z,body.yaw].every(Number.isFinite))poseRef.current={x:body.x,z:body.z,yaw:body.yaw};}catch{return;}});
+test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async ({ page }) => {
+ const poseRef=observeVillagePose(page);
  const student=await createVillageTouchStudent(page);const member=await activeMemberId(page);const cdp=await page.context().newCDPSession(page);
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("boxcraft.classroom.student.v1")??"null") as SavedEntry|null);if(!saved)throw new Error("CLASSROOM_ENTRY_MISSING");
  const token=saved.token;const empty=await page.request.post("/api/classroom/work-list",{data:{token}});expect(empty.ok()).toBe(true);const emptyBody=(await empty.json()) as {works?:unknown[]};expect(emptyBody.works).toEqual([]);
@@ -197,26 +170,34 @@ test("분수대: 일곱 파츠 획득부터 같은 학급 전시까지", async (
  poseRef.current=null;await page.reload();await button(page,"시작하기").tap();await button(page,"다음").tap();await button(page,"선택").tap();await finishStudentWelcome(page);await expect.poll(()=>poseRef.current!==null).toBe(true);
  expect(await activeMemberId(page)).toBe(member);await expectRewards(page,member);await expectProgress(page,member);
  const soloRewards=await page.evaluate(()=>{const raw=localStorage.getItem("boxcraft.workshop.rewards.v1");if(raw===null)return true;const value=JSON.parse(raw) as {rewardIds?:unknown[]};return Array.isArray(value.rewardIds)&&value.rewardIds.length===0;});expect(soloRewards).toBe(true);
- const guide=page.getByTestId("fountain-guide");await expect(guide).toContainText("일곱 파츠를 모두 모았어요. 분수대로 가 보세요.");
- await walkFountain(page,cdp,poseRef,"조립 시작");await expect(guide).toContainText("분수대에서 조립을 시작할 수 있어요.");await button(page,"조립 시작").tap();
- await expect(page.getByTestId("fountain-assembly")).toBeInViewport({ratio:0.9});await expect(page.getByTestId("fountain-part").first()).toBeInViewport({ratio:0.7});const part=findRewardPartSeed("boxcraft-fountain-part-7");if(!part)throw new Error("FOUNTAIN_PART_MISSING");
- await page.evaluate(({id,color})=>{const key=Object.keys(localStorage).find((item)=>item.includes("rewards")&&item.includes("member."));if(!key)throw new Error("FOUNTAIN_LEDGER_MISSING");const value=JSON.parse(localStorage.getItem(key)!) as {parts?:{id:string,faces?:object}[]};const target=value.parts?.find((item)=>item.id===id);if(!target)throw new Error("FOUNTAIN_PART_MISSING");target.faces={top:{color,strokes:[{color:"#1d4ed8",points:[{x:0.2,y:0.3},{x:0.8,y:0.7}]}]}};localStorage.setItem(key,JSON.stringify(value));},{id:part.id,color:"#d1495b"});
- poseRef.current=null;await page.reload();await button(page,"시작하기").tap();await button(page,"다음").tap();await button(page,"선택").tap();await finishStudentWelcome(page);await expect.poll(()=>poseRef.current!==null).toBe(true);
- await walkFountain(page,cdp,poseRef,"조립 시작");await button(page,"조립 시작").tap();
- const assembly=page.getByTestId("fountain-assembly");await placePart(page,part.id,1,4);await expect(assembly).toHaveAttribute("data-placement-count","1");
- const point=(await floorPoint(page,1,1));await page.touchscreen.tap(point.x,point.y);await expect(assembly).toHaveAttribute("data-preview-state","valid");
- await page.getByTestId("fountain-rotate").tap();await expect(page.getByTestId("fountain-rotation")).toHaveText("90°");await expect(assembly).toHaveAttribute("data-preview-state","invalid");await expect(page.getByTestId("fountain-confirm")).toBeDisabled();
+ const guide=page.getByTestId("fountain-guide");await expect(guide).toContainText("박스 10개를 모두 모았어요. 분수대로 가 보세요.");
+ await walkFountain(page,cdp,poseRef,"조립 시작");await expect(guide).toContainText("분수대에서 조립을 시작할 수 있어요.");
+ await button(page,"명예의 전당 열기").tap();await button(page,"내 박스 꾸미기").tap();
+ const part=findRewardPartSeed("boxcraft-fountain-part-7");const secondPart=findRewardPartSeed("boxcraft-fountain-part-6");if(!part||!secondPart)throw new Error("FOUNTAIN_PART_MISSING");
+ const picker=page.getByRole("group",{name:"꾸밀 박스 선택"});await expect(picker.getByRole("button")).toHaveCount(10);
+ await picker.locator(`[data-reward-part-id="${part.id}"]`).tap();await button(page,"면 색칠").tap();await page.getByLabel("색상",{exact:true}).fill("#d1495b");
+ const editCanvas=(await page.locator(".fountain-edit canvas").boundingBox())!;await page.touchscreen.tap(editCanvas.x+editCanvas.width/2,editCanvas.y+editCanvas.height/2);
+ await button(page,"저장").tap();await expect(page.getByText("박스를 저장했어요.")).toBeVisible();
+ const colors=(faces?:Record<string,{color?:string}>)=>Object.values(faces??{}).map((face)=>face.color);
+ expect(colors((await ledger(page,member)).parts.find(({id})=>id===part.id)?.faces)).toContain("#d1495b");
+ await button(page,"작업대 닫기").tap();await button(page,"조립 시작").tap();
+ const assembly=page.getByTestId("fountain-assembly");await expect(assembly).toBeInViewport({ratio:0.9});
+ const partButton=(id:string)=>page.locator(`[data-testid="fountain-part"][data-part-id="${id}"]`);
+ await expect(partButton(part.id)).toBeInViewport({ratio:0.7});await placePart(page,part.id,1,4);
+ await expect(partButton(part.id)).toBeDisabled();await expect(partButton(part.id)).toContainText("배치됨");
+ await partButton(secondPart.id).tap();const point=await floorPoint(page,1,2);await page.touchscreen.tap(point.x,point.y);await expect(assembly).toHaveAttribute("data-preview-state","valid");
+ await page.getByTestId("fountain-rotate").tap();await expect(page.getByTestId("fountain-rotation")).toHaveText("90°");
  await page.getByTestId("fountain-rotate").tap();await expect(assembly).toHaveAttribute("data-preview-state","valid");await page.getByTestId("fountain-confirm").tap();await expect(assembly).toHaveAttribute("data-placement-count","2");
- await page.getByTestId("fountain-undo").tap();await expect(assembly).toHaveAttribute("data-placement-count","1");
- const again=await floorPoint(page,1,1);await page.touchscreen.tap(again.x,again.y);await expect(assembly).toHaveAttribute("data-preview-state","valid");await page.getByTestId("fountain-confirm").tap();await expect(assembly).toHaveAttribute("data-placement-count","2");
+ await page.getByTestId("fountain-undo").tap();await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(partButton(secondPart.id)).toBeEnabled();
+ await placePart(page,secondPart.id,1,2,2);await expect(assembly).toHaveAttribute("data-placement-count","2");
  let registerCount=0;let failRegister=true;const bodies:WorkBody[]=[];
  await page.route("**/api/classroom/work-register",async(route)=>{registerCount+=1;const body=route.request().postDataJSON() as WorkBody;bodies.push({title:body.title,placements:body.placements,parts:body.parts});if(failRegister){failRegister=false;await route.fulfill({status:500,contentType:"application/json",body:JSON.stringify({message:"WORK_STORAGE_FAILED"})});}else await route.continue();});
  const title=page.getByTestId("fountain-title");await title.fill("   ");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-error")).toContainText("작품 이름을 입력해 주세요.");expect(registerCount).toBe(0);
  await title.fill("분수대 첫 작품");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-error")).toContainText("WORK_STORAGE_FAILED");await expect(title).toHaveValue("분수대 첫 작품");await expect(assembly).toHaveAttribute("data-placement-count","2");
  await page.getByTestId("fountain-register").tap();await expect(assembly).toHaveCount(0);expect(registerCount).toBe(2);const registered=bodies.at(-1)!;const placements=registered.placements as {id:string,partId:string,position:{x:number,y:number,z:number},rotation:number}[];
- expect(placements).toHaveLength(2);expect(new Set(placements.map((item)=>item.id)).size).toBe(2);expect(new Set(placements.map((item)=>JSON.stringify(item.position))).size).toBe(2);expect(placements.map((item)=>item.rotation).sort()).toEqual([0,2]);expect(placements.every((item)=>item.partId===part.id)).toBe(true);
- const snapshots=registered.parts as {id:string,faces?:{top?:{color?:string,strokes?:unknown[]}}}[];expect(snapshots).toHaveLength(1);expect(snapshots[0]?.id).toBe(part.id);expect(snapshots[0]?.faces?.top?.color).toBe("#d1495b");expect((snapshots[0]?.faces?.top?.strokes??[]).length).toBe(1);
- await button(page,"명예의 전당 열기").tap();await expect(page.getByTestId("fountain-hall")).toBeInViewport({ratio:0.9});await expect(page.locator(".fountain-hall__title")).toHaveText("분수대 첫 작품");await expect(page.locator("[data-testid='fountain-canvas'][data-mode='hall']")).toHaveAttribute("data-state","ready");await button(page,"닫기").tap();
+ expect(placements).toHaveLength(2);expect(new Set(placements.map((item)=>item.id)).size).toBe(2);expect(new Set(placements.map((item)=>JSON.stringify(item.position))).size).toBe(2);expect(placements.map((item)=>item.rotation).sort()).toEqual([0,2]);expect(placements.map(({partId})=>partId).sort()).toEqual([part.id,secondPart.id].sort());
+ const snapshots=registered.parts as {id:string,faces?:Record<string,{color?:string}>}[];expect(snapshots).toHaveLength(2);expect(colors(snapshots.find(({id})=>id===part.id)?.faces)).toContain("#d1495b");
+ await expect(page.getByTestId("fountain-hall")).toBeInViewport({ratio:0.9});await expect(page.locator(".fountain-hall__title")).toHaveText("분수대 첫 작품");await expect(page.locator("[data-testid='fountain-canvas'][data-mode='hall']")).toHaveAttribute("data-state","ready");await button(page,"닫기").tap();
  const second=await joinStudent(page,saved.className,"바람");expect((await ledger(page,second.member)).count).toBe(0);await copyLedger(page,member,second.member);await page.evaluate((entry)=>localStorage.setItem("boxcraft.classroom.student.v1",JSON.stringify(entry)),second.entry);
  poseRef.current=null;await enterSaved(page,poseRef);expect(await activeMemberId(page)).toBe(second.member);await walkFountain(page,cdp,poseRef,"조립 시작");await button(page,"조립 시작").tap();await placePart(page,part.id,4,4);await page.getByTestId("fountain-title").fill("분수대 둘째 작품");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-assembly")).toHaveCount(0);
  const viewer=await joinStudent(page,saved.className,"구름");expect((await ledger(page,viewer.member)).count).toBe(0);await page.evaluate((entry)=>localStorage.setItem("boxcraft.classroom.student.v1",JSON.stringify(entry)),viewer.entry);
@@ -233,6 +214,6 @@ test("분수대: 일곱 파츠 획득부터 같은 학급 전시까지", async (
  await next.tap();await expect.poll(async()=>(await pair())[0]===firstPair[0]).toBe(true);await previous.tap();await expect.poll(async()=>(await pair())[0]===secondPair[0]).toBe(true);await previous.tap();await expect.poll(async()=>(await pair())[0]===firstPair[0]).toBe(true);expect(await sceneLocator.count()).toBe(1);
  const listResponse=await page.request.post("/api/classroom/work-list",{data:{token:viewer.token}});expect(listResponse.ok()).toBe(true);const list=(await listResponse.json()) as {works:{workId:string,title:string,authorName:string}[]};expect(list.works).toHaveLength(2);
  expect(new Set(list.works.map((work)=>work.title))).toEqual(new Set(["분수대 첫 작품","분수대 둘째 작품"]));const firstWork=list.works.find((work)=>work.title==="분수대 첫 작품");if(!firstWork)throw new Error("FOUNTAIN_WORK_MISSING");
- const detailResponse=await page.request.post("/api/classroom/work-detail",{data:{token:viewer.token,workId:firstWork.workId}});expect(detailResponse.ok()).toBe(true);const detail=(await detailResponse.json()) as {placements?:unknown[],parts?:{faces?:{top?:{color?:string,strokes?:unknown[]}}}[]};expect(detail.placements).toHaveLength(2);expect(detail.parts?.[0]?.faces?.top?.color).toBe("#d1495b");expect((detail.parts?.[0]?.faces?.top?.strokes??[]).length).toBe(1);
+ const detailResponse=await page.request.post("/api/classroom/work-detail",{data:{token:viewer.token,workId:firstWork.workId}});expect(detailResponse.ok()).toBe(true);const detail=(await detailResponse.json()) as {placements?:unknown[],parts?:{id:string,faces?:Record<string,{color?:string}>}[]};expect(detail.placements).toHaveLength(2);expect(colors(detail.parts?.find(({id})=>id===part.id)?.faces)).toContain("#d1495b");
  const outsiderToken=(await (await page.request.post("/api/classroom/create",{data:{className:"다른학급",name:"구름",avatarId:"robot"}})).json()) as {token:string};const blocked=await page.request.post("/api/classroom/work-detail",{data:{token:outsiderToken.token,workId:firstWork.workId}});expect(blocked.status()).toBe(401);
 });

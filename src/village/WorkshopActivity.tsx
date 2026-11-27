@@ -6,10 +6,8 @@ import {
   applyWorkshopQuizReward,
   type WorkshopRewardResult,
 } from "../progress/workshopRewardInventory";
-import {
-  readWorkshopRewards,
-  WorkshopRewardEditor,
-} from "./WorkshopRewardEditor";
+import { findRewardRuleByTopic } from "../progress/workshopRewardRules";
+import { WorkshopRewardNotice } from "./WorkshopRewardNotice";
 import { WorkshopClassification } from "./WorkshopClassification";
 import { WorkshopCount } from "./WorkshopCount";
 import { WorkshopParts } from "./WorkshopParts";
@@ -95,8 +93,8 @@ export function WorkshopActivity({
   const [index, setIndex] = useState(resume.index);
   const [pending, setPending] = useState(resume.pending);
   const [complete, setComplete] = useState(resume.complete);
-  const [rewards, setRewards] = useState(() => readWorkshopRewards(topic.id));
   const [status, setStatus] = useState<string | null>(null);
+  const [toolTarget, setToolTarget] = useState<HTMLDivElement | null>(null);
   const restoredRewards = useRef(new Set<string>());
   const moveTo = useCallback((next: number) => {
     progress.setStep(topic.id, topic.stepIds[next]);
@@ -116,7 +114,6 @@ export function WorkshopActivity({
       restoredRewards.current.add(quiz.id);
       if (!grantSaved(quiz.id).ok) setStatus(retryMessage);
     }
-    setRewards(readWorkshopRewards(topic.id));
   }, []);
 
   const classifyComplete = useCallback(() => {
@@ -169,16 +166,14 @@ export function WorkshopActivity({
   function confirm() {
     if (!pending?.correct || !savedCorrect(countQuiz.id)) return;
     setPending(null);
-    setRewards(readWorkshopRewards(topic.id));
     setComplete(true);
   }
 
-  if (complete && rewards.length > 0)
+  if (complete)
     return (
-      <WorkshopRewardEditor
-        model={model}
-        topicId={topic.id}
-        parts={rewards}
+      <WorkshopRewardNotice
+        title={topic.titleKo}
+        count={findRewardRuleByTopic(topic.id)?.parts.length ?? 0}
         onClose={onClose}
       />
     );
@@ -188,7 +183,13 @@ export function WorkshopActivity({
       label={topic.titleKo}
       title={`${topic.titleKo} · ${index + 1}/${topic.stepIds.length}`}
       onClose={onClose}
-      visual={<span className="workbench-gesture">도형을 밀어서 돌리기</span>}
+      visual={
+        <div
+          className="workbench-tools"
+          ref={setToolTarget}
+          inert={!!pending}
+        />
+      }
       feedback={
         pending ? (
           <>
@@ -206,15 +207,25 @@ export function WorkshopActivity({
       }
     >
       <h2>{labels[index]}</h2>
-      {index === 0 ? <WorkshopSolidView model={model} /> : null}
+      {index === 0 ? (
+        <WorkshopSolidView model={model} toolTarget={toolTarget} />
+      ) : null}
       {index === 1 ? (
-        <WorkshopClassification model={model} onComplete={classifyComplete} />
+        <WorkshopClassification
+          model={model}
+          toolTarget={toolTarget}
+          onComplete={classifyComplete}
+        />
       ) : null}
       {index === 2 ? (
         <WorkshopParts model={model} onComplete={partsComplete} />
       ) : null}
       {index === 3 ? (
-        <WorkshopCount model={model} onSubmit={submitCount} />
+        <WorkshopCount
+          model={model}
+          toolTarget={toolTarget}
+          onSubmit={submitCount}
+        />
       ) : null}
       <WorkshopNavigation
         onPrevious={index > 0 ? () => moveTo(index - 1) : undefined}

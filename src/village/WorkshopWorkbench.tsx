@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { LessonResultDialog } from "../lesson/LessonResultDialog";
 import "./workbench.css";
+import "./workbenchTools.css";
 
 export function WorkshopWorkbench({
   label,

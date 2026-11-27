@@ -92,21 +92,21 @@ afterEach(() => {
 });
 
 describe("workshop reward inventory", () => {
-  it("grants fixed 1/1/1/2/2 parts and guards duplicates", async () => {
+  it("grants two boxes per workshop and guards duplicate rewards", async () => {
     const { progress, rewards } = await setup();
     progress.selectProgressMember("m-1");
     await grantAllWorkshops(rewards);
 
     expect(TOPIC_ORDER.map((topicId) => rewardIdsFor(topicId).length)).toEqual([
-      1, 1, 1, 2, 2,
+      2, 2, 2, 2, 2,
     ]);
     const ledger = rewards.readWorkshopRewardLedger();
     expect(ledger.memberId).toBe("m-1");
     expect(ledger.rewardIds).toEqual(ALL_REWARD_IDS);
-    expect(ledger.count).toBe(7);
+    expect(ledger.count).toBe(10);
     expect(ledger.parts.map((part) => part.id)).toEqual(ALL_REWARD_IDS);
     expect(ledger.parts.every(isWorkshopPart)).toBe(true);
-    expect(rewards.getWorkshopRewardCount()).toBe(7);
+    expect(rewards.getWorkshopRewardCount()).toBe(10);
 
     const before = storage.setItemCalls;
     const repeated = rewards.applyWorkshopQuizReward({
@@ -118,7 +118,7 @@ describe("workshop reward inventory", () => {
     expect(["already-granted", "success-empty"]).toContain(repeated.status);
     expect(repeated.grantedRewardIds).toEqual([]);
     expect(storage.setItemCalls).toBe(before);
-    expect(rewards.getWorkshopRewardCount()).toBe(7);
+    expect(rewards.getWorkshopRewardCount()).toBe(10);
   });
 
   it("returns success-empty or invalid quiz without writes", async () => {
@@ -160,7 +160,7 @@ describe("workshop reward inventory", () => {
     });
   });
 
-  it("reports a failed write and grants one fixed part on retry", async () => {
+  it("reports a failed write and grants the two boxes on retry", async () => {
     const { progress, rewards } = await setup();
     progress.selectProgressMember("m-1");
     for (const quizId of ruleFor("SOLID").requiredQuizIds) {
@@ -193,7 +193,7 @@ describe("workshop reward inventory", () => {
     expect(retried.status).toBe("granted");
     expect(retried.grantedRewardIds).toEqual(rewardIdsFor("SOLID"));
     expect(storage.setItemCalls - beforeRetry).toBe(1);
-    expect(rewards.getWorkshopRewardCount()).toBe(1);
+    expect(rewards.getWorkshopRewardCount()).toBe(2);
   });
 
   it("restores decorated parts for m-1 while m-2 stays empty", async () => {
@@ -237,7 +237,7 @@ describe("workshop reward inventory", () => {
     progress.selectProgressMember("m-1");
     const restored = rewards.readWorkshopRewardLedger();
     expect(rewards.readWorkshopRewardLedger()).toEqual(restored);
-    expect(restored.count).toBe(7);
+    expect(restored.count).toBe(10);
     expect(restored.rewardIds).toEqual(rewardIds);
     expect(requirePart(restored.parts, targetId)).toEqual(decorated);
     expect(storage.setItemCalls).toBe(before);

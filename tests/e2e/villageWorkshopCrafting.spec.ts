@@ -11,6 +11,8 @@ import {
 } from "./villageNetWorkshopFlow";
 import { progressStorageKey } from "../../src/progress/progressStorageKey";
 import { expectCenteredCorrect, workshopResult } from "./workshopResult";
+import { answerFaceRelation } from "./villageFacesWorkshopFlow";
+import { observeVillagePose, walkFountain } from "./villageFountainWalk";
 
 const PARTS = "boxcraft.workshop.parts.v1";
 const QUIZZES: Record<WorkshopTopic, readonly string[]> = {
@@ -146,39 +148,44 @@ const anim = (page: Page, selector: string) =>
     .evaluate((el) => getComputedStyle(el).animationName);
 
 // prettier-ignore
-test("B2: 면 색과 터치 획이 같은 부품으로 저장되고 재편집된다", async ({ page }) => {
-  const student = await enter(page, "SOLID", { topics: ["SOLID"] });
+async function openBoxEditorFixture(page: Page) {
+  const pose = observeVillagePose(page);
+  await createVillageTouchStudent(page);
+  const member = await activeMemberId(page);
+  const key = "boxcraft.workshop.rewards.v1.member." + member;
+  await page.evaluate((storageKey) => localStorage.setItem(storageKey, JSON.stringify({ version: 1, parts: [], rewardIds: ["boxcraft-fountain-part-1"] })), key);
+  const cdp = await page.context().newCDPSession(page);
+  try { await walkFountain(page, cdp, pose, "명예의 전당 열기"); } finally { await cdp.detach(); }
+  await btn(page, "명예의 전당 열기").tap(); await btn(page, "내 박스 꾸미기").tap();
+  return () => page.evaluate((storageKey) => (JSON.parse(localStorage.getItem(storageKey) ?? "{}").parts ?? []) as Part[], key);
+}
+
+// prettier-ignore
+test("B2: 명예의 전당에서 색과 터치 획을 같은 박스로 저장하고 다시 편집한다", async ({ page }) => {
+  const readBoxes = await openBoxEditorFixture(page);
+  await expect(page.getByRole("group", { name: "꾸밀 박스 선택" }).getByRole("button")).toHaveCount(2);
   await btn(page, "가로 늘리기").tap(); await btn(page, "가로 늘리기").tap();
-  await expect(page.getByText("현재 도형", { exact: false })).toContainText("직육면체");
   await btn(page, "면 색칠").tap(); await page.locator('input[type="color"]').fill("#d1495b"); await paint(page);
-  const save = page.getByRole("button", { name: /^(저장|수정 저장)$/ });
-  await save.tap(); await expect(page.locator('p[role="status"][data-outcome]')).toContainText("직육면체 부품을 저장했어요");
-  const first = (await parts(page))[0];
-  expect(first.dimensions).toEqual({ width: 5, height: 3, depth: 3 });
+  const save = btn(page, "저장");
+  await save.tap(); await expect(page.getByText("박스를 저장했어요.")).toBeVisible();
+  const first = (await readBoxes())[0];
+  expect(first.dimensions).toEqual({ width: 4, height: 2, depth: 2 });
   const designs = Object.values(first.faces ?? {});
   expect(designs.some((d) => d.color === "#d1495b")).toBe(true);
-  expect(designs.some((d) => d.strokes.some((s) => s.color === "#1d4ed8" && s.points.length >= 2))).toBe(true);
-  await student.returnToDoor("SOLID"); await student.reopenWorkshop("SOLID");
-  const reopened = (await parts(page))[0];
+  expect(designs.some((d) => d.strokes.some((stroke) => stroke.color === "#1d4ed8" && stroke.points.length >= 2))).toBe(true);
+  await btn(page, "작업대 닫기").tap(); await btn(page, "내 박스 꾸미기").tap();
+  const reopened = (await readBoxes())[0];
   expect(reopened.id).toBe(first.id); expect(reopened.faces).toEqual(first.faces);
-  await page.getByRole("button", { name: /^직육면체 5×3×3$/ }).tap();
-  await btn(page, "면 색칠").tap(); await page.locator('input[type="color"]').fill("#0f766e"); await paint(page); await save.tap();
-  const edited = await parts(page);
-  expect(edited).toHaveLength(1); expect(edited[0].id).toBe(first.id);
-  expect(Object.values(edited[0].faces ?? {}).some((d) => d.color === "#0f766e")).toBe(true);
+  await btn(page, "가로 줄이기").tap(); await save.tap();
+  const edited = await readBoxes();
+  expect(edited).toHaveLength(2); expect(edited[0].id).toBe(first.id);
+  expect(edited[0].dimensions.width).toBe(3); expect(edited[0].faces).toEqual(first.faces);
 });
 
 // prettier-ignore
-test("B3: 첫 저장은 일반 성공, 두 종류 달성만 전체 완료 효과", async ({ page }) => {
-  const student = await enter(page, "SOLID", { topics: ["SOLID"] });
-  const save = page.getByRole("button", { name: /^(저장|수정 저장)$/ });
-  await save.tap(); await expect(page.locator('p[role="status"][data-outcome]')).toContainText("정육면체 부품을 저장했어요");
-  await expect(page.locator('[data-celebration="complete"]')).toHaveCount(0);
-  await btn(page, "가로 늘리기").tap(); await save.tap();
-  await expect(page.locator('[data-celebration="complete"]')).toBeVisible();
-  expect(await anim(page, '[data-celebration="complete"]')).toContain("village-complete-bloom");
-  expect(await page.locator('.village[data-stage="study"]').first().evaluate((el) => getComputedStyle(el, "::after").animationName)).toContain("village-study-edge");
-  await student.returnToDoor("SOLID"); await student.reopenWorkshop("SOLID");
+test("B3: 박스 꾸미기 저장은 공방 완료 효과를 다시 띄우지 않는다", async ({ page }) => {
+  await openBoxEditorFixture(page);
+  await btn(page, "저장").tap(); await expect(page.getByText("박스를 저장했어요.")).toBeVisible();
   await expect(page.locator('[data-celebration="complete"]')).toHaveCount(0);
 });
 
@@ -186,11 +193,7 @@ test("B3: 첫 저장은 일반 성공, 두 종류 달성만 전체 완료 효과
 test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async ({ page }) => {
   const student = await enter(page, "FACES", { topics: ["FACES"], omit: "FACES" }); const activity = area(page, "FACES");
   await expect(activity).toHaveAttribute("data-step", "faces-select");
-  const faces = ["fBack", "fFront", "fBottom", "fTop", "fLeft", "fRight"];
-  const opposite = (face: string) => faces[faces.indexOf(face) ^ 1] ?? face;
-  await activity.getByTestId("base-face-fLeft").tap();
-  await activity.getByTestId("parallel-face-option-" + opposite("fLeft")).tap();
-  for (const face of faces.filter((id) => id !== "fLeft" && id !== opposite("fLeft"))) await activity.getByTestId("perpendicular-face-option-" + face).tap();
+  await answerFaceRelation(page);
   await expect(activity.getByTestId("faces-submit")).toHaveCount(0);
   const feedback = page.getByRole("status", { name: "결과 확인" });
   await expect(feedback).toContainText("정답입니다");
@@ -200,15 +203,15 @@ test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async 
   await expect(explanation).toHaveCSS("text-align", "center");
   expect(await page.locator(".village").evaluate((el) => getComputedStyle(el, "::after").animationName)).toContain("village-study-edge");
   await feedback.getByRole("button", { name: "확인" }).tap();
-  await expect(page.getByRole("heading", { name: "받은 파츠 꾸미기" })).toBeVisible();
-  await expect(btn(page, "저장")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "박스 2개 획득" })).toBeVisible();
+  expect(await anim(page, "[data-celebration=complete]")).toContain("village-complete-bloom");
   await student.returnToDoor("FACES"); await student.reopenWorkshop("FACES");
   await expect(workshopResult(page)).toHaveCount(0);
-  await expect(btn(page, "받은 파츠 꾸미기")).toBeVisible();
+  await expect(page.getByText("획득한 박스는 명예의 전당에서 꾸밀 수 있어요.")).toBeVisible();
 });
 
 // prettier-ignore
-test("B4: 완료한 작업대는 재방문해 복습과 부품 수정을 유지한다", async ({ page }) => {
+test("B4: 완료한 작업대는 재방문해 복습과 박스 수정을 유지한다", async ({ page }) => {
   const seedParts = [{ id: "seed-cube", dimensions: { width: 3, height: 3, depth: 3 }, faces: { front: { color: "#d1495b", strokes: [{ color: "#1d4ed8", points: [{ x: 0.2, y: 0.3 }, { x: 0.7, y: 0.3 }] }] } } }];
   const student = await enter(page, "SOLID", { topics: ["SOLID", "SKETCH", "FACES"], parts: seedParts });
   for (const topic of ["SOLID", "SKETCH", "FACES"] as const) {
@@ -218,10 +221,10 @@ test("B4: 완료한 작업대는 재방문해 복습과 부품 수정을 유지�
     if (topic !== "SOLID") {
       await expect(activity.getByTestId("topic-complete")).toBeVisible();
       await expect(activity.locator('[data-celebration="complete"]')).toHaveCount(0);
-      await page.getByRole("button", { name: "받은 파츠 꾸미기" }).tap();
+      await expect(page.getByText("획득한 박스는 명예의 전당에서 꾸밀 수 있어요.")).toBeVisible();
     }
-    await expect(page.getByRole("heading", { name: "받은 파츠 꾸미기" })).toBeVisible();
-    await expect(page.getByText("자유 제작 부품 열기")).toHaveCount(0);
+    if (topic === "SOLID") await expect(page.getByRole("heading", { name: "박스 2개 획득" })).toBeVisible();
+    await expect(page.getByText("자유 제작 박스 열기")).toHaveCount(0);
     expect((await parts(page)).map((part) => part.id)).toEqual(["seed-cube"]);
     await student.returnToDoor(topic);
   }

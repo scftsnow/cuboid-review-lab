@@ -10,7 +10,7 @@
   gap: 0.65rem;
 }
 
-.workshop-count-inputs label {
+.workshop-count-field {
   display: grid;
   gap: 0.25rem;
   font-weight: 700;

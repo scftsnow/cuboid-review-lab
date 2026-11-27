@@ -158,7 +158,7 @@ export function createClassroomWorkStore(
     if (registration === null)
       throw new ClassroomWorkStoreError(
         "INVALID_PARTS",
-        "작품에 사용한 파츠와 배치를 확인해 주세요.",
+        "작품에 사용한 박스와 배치를 확인해 주세요.",
       );
     return registration;
   }

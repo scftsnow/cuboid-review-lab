@@ -21,7 +21,7 @@ type Model = VillageWorld["model"];
 type SketchProps = LessonProps & { model: Model };
 
 export function WorkshopSketchLesson(props: SketchProps) {
-  const { model, stepId, visualTarget, onSubmit, quizId } = props;
+  const { model, stepId, visualTarget, toolTarget, onSubmit, quizId } = props;
   const [index, setIndex] = useState(0);
   if (stepId === "sketch-view") {
     return (
@@ -55,6 +55,7 @@ export function WorkshopSketchLesson(props: SketchProps) {
         mode={mode}
         model={model}
         visualTarget={visualTarget}
+        toolTarget={toolTarget}
         onCorrect={() => {
           if (index < 2) setIndex(index + 1);
           else if (quizId) onSubmit({ quizId, correct: true });
@@ -69,12 +70,14 @@ function SketchProblem({
   mode,
   model,
   visualTarget,
+  toolTarget,
   onCorrect,
 }: {
   index: number;
   mode: "find" | "draw";
   model: Model;
   visualTarget: HTMLElement | null | undefined;
+  toolTarget?: HTMLElement | null;
   onCorrect: () => void;
 }) {
   const finding = mode === "find";
@@ -178,50 +181,52 @@ function SketchProblem({
         />,
         visualTarget,
       )}
-      {!finding ? (
-        <div
-          className="sketch-style-controls"
-          role="group"
-          aria-label="선 종류"
-        >
-          {(["solid", "dashed"] as const).map((choice) => (
+      {renderLessonVisual(
+        !finding ? (
+          <div
+            className="sketch-style-controls"
+            role="group"
+            aria-label="선 종류"
+          >
+            {(["solid", "dashed"] as const).map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                data-testid="sketch-line-style"
+                data-style={choice}
+                aria-pressed={style === choice}
+                onClick={() => {
+                  setStyle(choice);
+                  setFirst(null);
+                }}
+              >
+                {choice === "solid" ? "실선" : "점선"}
+              </button>
+            ))}
             <button
-              key={choice}
               type="button"
-              data-testid="sketch-line-style"
-              data-style={choice}
-              aria-pressed={style === choice}
+              disabled={edges === initial}
               onClick={() => {
-                setStyle(choice);
+                setEdges(initial);
                 setFirst(null);
               }}
             >
-              {choice === "solid" ? "실선" : "점선"}
+              다시 그리기
             </button>
-          ))}
+          </div>
+        ) : (
           <button
             type="button"
-            disabled={edges === initial}
-            onClick={() => {
-              setEdges(initial);
-              setFirst(null);
-            }}
+            className="workbench-primary"
+            data-testid="sketch-submit"
+            disabled={marked.size === 0}
+            onClick={checkSelection}
           >
-            다시 그리기
+            정답 확인
           </button>
-        </div>
-      ) : null}
-      {finding ? (
-        <button
-          type="button"
-          className="workbench-primary"
-          data-testid="sketch-submit"
-          disabled={marked.size === 0}
-          onClick={checkSelection}
-        >
-          정답 확인
-        </button>
-      ) : null}
+        ),
+        toolTarget,
+      )}
       {result ? (
         <PracticeResultDialog
           correct={result.correct}

@@ -8,13 +8,9 @@ import {
 import { TOPICS } from "../lesson/topics";
 import { getExhibit, getState } from "../progress/store";
 import { applyWorkshopQuizReward } from "../progress/workshopRewardInventory";
-import type { WorkshopPart } from "../progress/workshopParts";
-import { WorkshopBuild } from "./WorkshopBuild";
+import { findRewardRuleByTopic } from "../progress/workshopRewardRules";
 import { WorkshopNetEditor } from "./WorkshopNetEditor";
-import {
-  readWorkshopRewards,
-  WorkshopRewardEditor,
-} from "./WorkshopRewardEditor";
+import { WorkshopRewardNotice } from "./WorkshopRewardNotice";
 import { WorkshopSketchLesson } from "./WorkshopSketchLesson";
 import { WorkshopNavigation, WorkshopWorkbench } from "./WorkshopWorkbench";
 import {
@@ -27,11 +23,11 @@ import {
 import type { VillageWorld } from "./villageScene";
 import "./workshopTopic.css";
 
-type WorkshopView = "learning" | "parts" | "net";
+type WorkshopView = "learning" | "complete" | "net";
 
 const explainSketch = (quizId: string) =>
   quizId === sketchDrawQuiz
-    ? "빠진 모서리를 모두 그렸어요. 이제 받은 파츠를 꾸며 보세요."
+    ? "빠진 모서리를 모두 그렸어요."
     : "잘못 그린 모서리를 모두 찾았어요. 보는 방향에 따라 가려지는 모서리가 달라져요.";
 
 export type WorkshopTopicActivityProps = {
@@ -52,8 +48,8 @@ export function WorkshopTopicActivity({
     () => correctWorkshopQuizzes(topicId).length === topic.quizzes.length,
   );
   const [view, setView] = useState<WorkshopView>("learning");
-  const [rewards, setRewards] = useState<WorkshopPart[]>([]);
   const [visualTarget, setVisualTarget] = useState<HTMLDivElement | null>(null);
+  const [toolTarget, setToolTarget] = useState<HTMLDivElement | null>(null);
   const lessons = useMemo<LessonRegistry>(
     () =>
       sketch
@@ -109,13 +105,8 @@ export function WorkshopTopicActivity({
           const complete =
             correctWorkshopQuizzes(topicId).length === topic.quizzes.length;
           setCompleted(complete);
-          if (complete && correct && quizId === topic.quizzes.at(-1)?.id) {
-            const parts = readWorkshopRewards(topicId);
-            if (parts.length > 0) {
-              setRewards(parts);
-              setView("parts");
-            }
-          }
+          if (complete && correct && quizId === topic.quizzes.at(-1)?.id)
+            setView("complete");
         } catch {
           return {
             ok: false,
@@ -133,30 +124,12 @@ export function WorkshopTopicActivity({
     ? getExhibit(netTopicId === "NET-C" ? "cube" : "cuboid")
     : null;
 
-  function openRewards() {
-    const lastQuiz = topic.quizzes.at(-1);
-    if (lastQuiz)
-      applyWorkshopQuizReward({ topicId, quizId: lastQuiz.id, correct: true });
-    setRewards(readWorkshopRewards(topicId));
-    setView("parts");
-  }
-
-  if (view === "parts") {
-    if (rewards.length > 0)
-      return (
-        <WorkshopRewardEditor
-          model={model}
-          topicId={topicId}
-          parts={rewards}
-          onClose={onClose}
-        />
-      );
+  if (view === "complete") {
     return (
-      <WorkshopBuild
-        model={model}
-        mode="edit"
+      <WorkshopRewardNotice
+        title={topic.titleKo}
+        count={findRewardRuleByTopic(topicId)?.parts.length ?? 0}
         onClose={onClose}
-        onPrevious={() => setView("learning")}
       />
     );
   }
@@ -190,6 +163,7 @@ export function WorkshopTopicActivity({
         lessons={lessons}
         onReturnToMap={onClose}
         visualTarget={visualTarget}
+        toolTarget={toolTarget}
         studyDisplay={model}
         explainQuiz={sketch ? explainSketch : undefined}
         renderStep={({
@@ -207,11 +181,10 @@ export function WorkshopTopicActivity({
             title={`${title} · ${position}/${total}`}
             onClose={onClose}
             visual={
-              <div
-                className="workshop-topic-visual"
-                ref={setVisualTarget}
-                inert={!!feedback}
-              />
+              <div className="workshop-activity-side" inert={!!feedback}>
+                <div className="workshop-topic-visual" ref={setVisualTarget} />
+                <div className="workbench-tools" ref={setToolTarget} />
+              </div>
             }
             feedback={feedback}
           >
@@ -220,9 +193,7 @@ export function WorkshopTopicActivity({
             <WorkshopNavigation onPrevious={previous} onNext={next} />
             {completed && position === total ? (
               <div role="group" aria-label="복습과 수정">
-                <button type="button" onClick={openRewards}>
-                  받은 파츠 꾸미기
-                </button>
+                <p>획득한 박스는 명예의 전당에서 꾸밀 수 있어요.</p>
                 {savedNet && netTopicId ? (
                   <button type="button" onClick={() => setView("net")}>
                     전개도 작품 수정

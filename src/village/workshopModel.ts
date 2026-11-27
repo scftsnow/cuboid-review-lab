@@ -17,10 +17,10 @@ export function createWorkshopModel(
   room: Scene,
   canvas: HTMLCanvasElement,
   camera: Camera,
+  position = benchSurface.clone().add(new Vector3(0, 0.91, 0)),
 ) {
   const display = new Group();
-  display.position.copy(benchSurface);
-  display.position.y += 0.91;
+  display.position.copy(position);
   display.rotation.set(0, -0.54, 0);
   room.add(display);
   const original = new Map<
@@ -84,6 +84,7 @@ export function createWorkshopModel(
   function highlight(
     pickables: readonly Object3D[],
     selectedIds: readonly string[],
+    colors?: Readonly<Record<string, number>>,
   ) {
     const selected = new Set(selectedIds);
     for (const part of pickables) {
@@ -94,8 +95,11 @@ export function createWorkshopModel(
         continue;
       const baseline = original.get(part.material);
       if (!baseline) continue;
-      const highlighted = selected.has(part.userData.pickId);
-      part.material.color.setHex(highlighted ? 0xff7438 : baseline.color);
+      const id = part.userData.pickId;
+      const highlighted = selected.has(id);
+      part.material.color.setHex(
+        highlighted ? (colors?.[id] ?? 0xff7438) : baseline.color,
+      );
       part.material.opacity = highlighted
         ? Math.max(0.7, baseline.opacity)
         : baseline.opacity;
@@ -124,14 +128,19 @@ export function createWorkshopModel(
       const bounds = canvas.getBoundingClientRect();
       camera.updateMatrixWorld();
       point.copy(anchor).project(camera);
-      element.style.left = `${bounds.left - parent.left + ((point.x + 1) * bounds.width) / 2}px`;
-      element.style.top = `${bounds.top - parent.top + ((1 - point.y) * bounds.height) / 2}px`;
+      const x = bounds.left - parent.left + ((point.x + 1) * bounds.width) / 2;
+      const y = bounds.top - parent.top + ((1 - point.y) * bounds.height) / 2;
+      const halfWidth = Math.min(element.offsetWidth, parent.width) / 2;
+      const halfHeight = Math.min(element.offsetHeight, parent.height) / 2;
+      element.style.left = `${Math.max(halfWidth, Math.min(x, parent.width - halfWidth))}px`;
+      element.style.top = `${Math.max(halfHeight, Math.min(y, parent.height - halfHeight))}px`;
     }
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(position);
     });
     observer.observe(canvas);
+    if (element.parentElement) observer.observe(element.parentElement);
     position();
     return () => {
       observer.disconnect();

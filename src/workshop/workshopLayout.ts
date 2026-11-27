@@ -59,7 +59,7 @@ const BENCH_DETAILS: Readonly<Record<TopicId, readonly BenchDetail[]>> =
     SOLID: [
       { labelKo: "도형 관찰대", tool: "turntable" },
       { labelKo: "분류 선택대", tool: "blocks" },
-      { labelKo: "부품 살피대", tool: "glass" },
+      { labelKo: "박스 살피대", tool: "glass" },
       { labelKo: "개수 세기대", tool: "blocks" },
     ],
     SKETCH: [

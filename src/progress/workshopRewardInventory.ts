@@ -1,10 +1,10 @@
 import { findTopic, type TopicId } from "../lesson/topics";
 import { isValidProgressMemberId } from "./progressStorageKey";
 import {
-  ALL_REWARD_IDS,
   findRewardPartSeed,
   findRewardRuleByQuizId,
   findRewardRuleByTopic,
+  ownedRewardIds,
 } from "./workshopRewardRules";
 import { getProgressMemberId, getState } from "./store";
 import { isWorkshopPart, type WorkshopPart } from "./workshopParts";
@@ -96,8 +96,7 @@ function parseLedger(value: unknown): InternalLedger | null {
     !Array.isArray(value.parts)
   )
     return null;
-  const storedIds = value.rewardIds;
-  const rewardIds = ALL_REWARD_IDS.filter((id) => storedIds.includes(id));
+  const rewardIds = ownedRewardIds(value.rewardIds);
   const partsById = new Map<string, WorkshopPart>();
   for (const candidate of value.parts) {
     if (

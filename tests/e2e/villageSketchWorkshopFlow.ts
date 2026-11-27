@@ -149,14 +149,14 @@ export async function verifySketchWorkshopFlow(
     await cdp.detach();
   }
   await expect(
-    page.getByRole("heading", { name: "받은 파츠 꾸미기" }),
+    page.getByRole("heading", { name: "박스 2개 획득" }),
   ).toBeVisible();
   for (const label of [
-    "획득한 보상 부품",
-    "자유 제작 부품",
+    "획득한 보상 박스",
+    "자유 제작 박스",
     "편집에서 돌아가기",
     "수정 저장",
   ])
     await expect(page.getByText(label, { exact: false })).toHaveCount(0);
-  await expect(button("저장")).toBeVisible();
+  await expect(button("저장")).toHaveCount(0);
 }

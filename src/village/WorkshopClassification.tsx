@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { SolidLabel } from "../geometry/solid";
 import { PracticeResultDialog } from "../lesson/LessonResultDialog";
+import { renderLessonVisual } from "../lesson/lessonVisual";
 import {
   readClassifiedCount,
   saveClassifiedCount,
@@ -20,9 +21,11 @@ const correctExplanations: Record<WorkshopFigureId, string> = {
 
 export function WorkshopClassification({
   model,
+  toolTarget,
   onComplete,
 }: {
   model: WorkshopModel;
+  toolTarget?: HTMLElement | null;
   onComplete: () => void;
 }) {
   const [solved, setSolved] = useState(() => readClassifiedCount(total));
@@ -86,21 +89,26 @@ export function WorkshopClassification({
       <p className="workshop-question" aria-label="분류 문제 진행">
         문제 {question + 1} / {total}
       </p>
-      <div className="workbench-row" role="group" aria-label="정답 고르기">
-        {answers.map((choice) => (
-          <button
-            key={choice}
-            type="button"
-            disabled={outcome === "correct"}
-            onClick={() => answer(choice)}
-            aria-pressed={
-              isCubeQuestion ? selectedCubeAnswers.includes(choice) : undefined
-            }
-          >
-            {choice}
-          </button>
-        ))}
-      </div>
+      {renderLessonVisual(
+        <div className="workbench-row" role="group" aria-label="정답 고르기">
+          {answers.map((choice) => (
+            <button
+              key={choice}
+              type="button"
+              disabled={outcome === "correct"}
+              onClick={() => answer(choice)}
+              aria-pressed={
+                isCubeQuestion
+                  ? selectedCubeAnswers.includes(choice)
+                  : undefined
+              }
+            >
+              {choice}
+            </button>
+          ))}
+        </div>,
+        toolTarget,
+      )}
       <div role="status" aria-live="polite">
         {needsAnotherName && !outcome ? (
           <p>알맞은 이름을 하나 더 골라요.</p>

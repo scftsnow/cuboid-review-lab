@@ -6,6 +6,7 @@
 .workshop-topic-visual .workshop-sketch-diagram {
   position: absolute;
   width: min(57vw, 36rem, 75dvh);
+  max-width: 100%;
   transform: translate(-50%, -50%);
 }
 

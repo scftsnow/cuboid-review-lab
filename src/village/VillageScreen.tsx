@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
 import { TOPICS, type TopicId } from "../lesson/topics";
 import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
-import { FountainAssembly } from "./FountainAssembly";
-import { FountainHall } from "./FountainHall";
-import { readFountainGuidance } from "./VillageFountainGuide";
+import { VillageFountain } from "./VillageFountain";
+import {
+  FOUNTAIN_REWARD_COUNT,
+  readFountainGuidance,
+} from "./VillageFountainGuide";
 import { VillageJoystick } from "./VillageJoystick";
 import { VillageWelcome } from "./VillageWelcome";
 import { WorkshopActivity } from "./WorkshopActivity";
@@ -16,7 +18,6 @@ import {
 } from "./villageScene";
 import "./village.css";
 import "./workshopCelebrations.css";
-
 type Stage =
   | "loading"
   | "overview"
@@ -28,7 +29,6 @@ type Stage =
   | "assembly"
   | "hall"
   | "error";
-
 export function VillageScreen({
   session,
   onRequestStart,
@@ -159,8 +159,6 @@ export function VillageScreen({
     stage === "study" && world.current
       ? { model: world.current.model, onClose: closeBench }
       : null;
-  const fountainProps =
-    session === undefined ? null : { session, onClose: closeFountain };
   return (
     <main className="village" data-stage={stage}>
       <canvas ref={canvas} className="village-canvas" aria-hidden="true" />
@@ -170,7 +168,7 @@ export function VillageScreen({
           {!doorAction && !benchAction ? (
             <p className="village-entry-hint" data-testid="fountain-guide">
               {stage === "walk" && session?.role === "student"
-                ? `모은 부품 ${rewards.count}/7 · `
+                ? `모은 박스 ${rewards.count}/${FOUNTAIN_REWARD_COUNT} · `
                 : ""}
               {stage === "walk" && guidance.label
                 ? guidance.label
@@ -216,10 +214,13 @@ export function VillageScreen({
           <WorkshopTopicActivity {...workshopProps} topicId={activeTopic} />
         )
       ) : null}
-      {stage === "assembly" && fountainProps ? (
-        <FountainAssembly parts={rewards.parts} {...fountainProps} />
-      ) : stage === "hall" && fountainProps ? (
-        <FountainHall {...fountainProps} />
+      {(stage === "assembly" || stage === "hall") && session ? (
+        <VillageFountain
+          session={session}
+          initialView={stage}
+          canAssemble={guidance.ready && session.role === "student"}
+          onClose={closeFountain}
+        />
       ) : null}
       {title ? (
         <div className="village-hero">

@@ -39,7 +39,7 @@ export type NetLessonProps = {
   onStepChange?: ((topicId: string, stepId: string) => void) | null;
   onSubmit?: ((payload: NetSubmitPayload) => void) | null;
   onAcknowledge?: ((quizId: string) => void) | null;
-  onReturnToMap?: (() => void) | null; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; onPracticeComplete?: () => void;
+  onReturnToMap?: (() => void) | null; visualTarget?: HTMLElement | null; toolTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; onPracticeComplete?: () => void;
 };
 
 // prettier-ignore
@@ -158,7 +158,7 @@ function highlightedPartIdsOf(fold: FoldResult, selection: Selection): string[] 
 
 // prettier-ignore
 export function NetLesson({
-  topicId, stepId, quizId, topicState, onSubmit, visualTarget, studyDisplay, onPracticeComplete,
+  topicId, stepId, quizId, topicState, onSubmit, visualTarget, toolTarget, studyDisplay, onPracticeComplete,
 }: NetLessonProps): ReactElement | null {
   const topic = resolveTopic(topicId);
   if (topic === null) return null;
@@ -180,7 +180,6 @@ export function NetLesson({
   const observe = activeStep.endsWith("observe") || activeStep.endsWith("predict");
   const [showFold, setShowFold] = useState(observe);
   const [notice, setNotice] = useState<string | null>(null);
-  const [controls, setControls] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     setLayout(makeLayout(kind, activeStep));
     setSelection(activeStep.endsWith("correspond")
@@ -229,13 +228,12 @@ export function NetLesson({
       <p>{netStepPrompt(activeStep, kind, !!studyDisplay)}</p>
       {!showFold && renderLessonVisual(<NetBoard kind={kind} mode={mode} sideLengths={target.sideLengths} layout={layout}
         selectedPartId={activeSelection.flatPartId} highlightedPartIds={highlightedPartIds} editable={mode !== "predict"}
-        fixedFaceIds={fixedFaceIds} controlTarget={studyDisplay ? controls : null}
+        fixedFaceIds={fixedFaceIds} controlTarget={toolTarget}
         onChange={(next) => { setLayout(next); if (studyDisplay && quiz && next.faces.length === 6) handleSubmit(next); }}
         onSelect={handleSelect} onNotice={setNotice} />, visualTarget)}
-      {studyDisplay && <div ref={setControls} />}
       <div className="net-lesson__fold">
-        <NetViewControls showFold={showFold} foldProgress={foldProgress} onShowFlat={() => setShowFold(false)}
-          onFold={(progress) => { setShowFold(true); setFoldProgress(progress); }} />
+        {renderLessonVisual(<div className="net-lesson__fold"><NetViewControls showFold={showFold} foldProgress={foldProgress} onShowFlat={() => setShowFold(false)}
+          onFold={(progress) => { setShowFold(true); setFoldProgress(progress); }} /></div>, toolTarget)}
         <FoldView layout={layout} foldResult={fold} foldProgress={foldProgress} studyDisplay={studyDisplay}
           visible={showFold} selectedPartId={activeSelection.foldedPartId} onSelectPart={handleSelect} />
       </div>
