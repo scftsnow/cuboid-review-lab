@@ -33,10 +33,6 @@
   font-size: 1.3rem;
 }
 
-.lesson-result-dialog .feedback-panel--success .feedback-outcome {
-  color: #286047;
-}
-
 .lesson-result-dialog [aria-label="결과 조작"] {
   margin-top: 0.9rem;
 }
@@ -52,4 +48,117 @@
   color: #3d2c23;
   font-weight: 750;
   cursor: pointer;
+}
+
+.lesson-result-dialog:has(> .feedback-panel--success) {
+  width: min(35.5rem, 100%);
+  padding: clamp(0.9rem, 4vw, 2rem);
+  overflow: visible;
+}
+
+.lesson-result-dialog:has(> .feedback-panel--success)::backdrop {
+  background: radial-gradient(ellipse at 50% 49%, #6c542e5e, #131c18cf 72%);
+}
+
+.lesson-result-dialog .feedback-panel.feedback-panel--success {
+  padding-block: clamp(1.15rem, 4vw, 1.85rem);
+  border: 2px solid #ca842e;
+  border-radius: 1rem;
+  outline: 2px solid #ffe398;
+  outline-offset: 3px;
+  background:
+    radial-gradient(ellipse at 50% 0%, #ffe6a0, transparent 68%),
+    linear-gradient(#fff9e5, #fff1cd);
+  box-shadow:
+    inset 0 0 0 3px #fff5d3,
+    0 0 2rem #ffca655c,
+    0 1rem 2.7rem #1d150e96;
+}
+
+.lesson-result-dialog .feedback-panel--success .feedback-outcome {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7rem;
+  color: #234e3b;
+  font-size: clamp(1.45rem, 4vw, 2.1rem);
+  line-height: 1.1;
+}
+
+.lesson-result-dialog .feedback-panel--success .feedback-outcome > span {
+  display: grid;
+  width: clamp(2.9rem, 8vw, 4rem);
+  aspect-ratio: 1;
+  place-items: center;
+  border: 2px solid #fff4b5;
+  border-radius: 50%;
+  background: linear-gradient(150deg, #fff4ad, #f5bf57 65%, #de8e32);
+  color: #2d4a37;
+  box-shadow:
+    0 0 0 1px #b96e26,
+    0 0 0 5px #ffda7cad,
+    0 0 1.15rem #ffb846c4;
+  font-size: 1.14em;
+  font-weight: 850;
+}
+
+.lesson-result-dialog .feedback-panel--success .feedback-explanation {
+  margin-block: 0.75rem 0;
+  color: #4c3e30;
+}
+
+.lesson-result-dialog .feedback-panel--success button {
+  min-width: 5.5rem;
+  border-color: #f5cd75;
+  border-radius: 0.45rem;
+  background: #2d634c;
+  box-shadow: 0 3px #194230;
+  color: #fff7df;
+}
+
+.lesson-result-dialog:has(> .feedback-panel--success)::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle, #ffe48d 52%, transparent 66%) 7% 13% / 12px 12px,
+    radial-gradient(circle, #83e0c2 52%, transparent 66%) 17% 5% / 8px 8px,
+    radial-gradient(circle, #f6a672 52%, transparent 66%) 30% 1% / 10px 10px,
+    radial-gradient(circle, #ffe48d 52%, transparent 66%) 70% 4% / 9px 9px,
+    radial-gradient(circle, #f6a672 52%, transparent 66%) 86% 8% / 11px 11px,
+    radial-gradient(circle, #83e0c2 52%, transparent 66%) 97% 19% / 8px 8px,
+    radial-gradient(circle, #ffe48d 52%, transparent 66%) 4% 71% / 10px 10px,
+    radial-gradient(circle, #f6a672 52%, transparent 66%) 13% 93% / 8px 8px,
+    radial-gradient(circle, #83e0c2 52%, transparent 66%) 24% 98% / 9px 9px,
+    radial-gradient(circle, #f6a672 52%, transparent 66%) 77% 98% / 9px 9px,
+    radial-gradient(circle, #ffe48d 52%, transparent 66%) 87% 94% / 13px 13px,
+    radial-gradient(circle, #83e0c2 52%, transparent 66%) 97% 76% / 9px 9px;
+  background-repeat: no-repeat;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  animation: lesson-correct-confetti 1.15s ease-out;
+}
+
+@keyframes lesson-correct-confetti {
+  0% {
+    opacity: 0;
+    transform: scale(0.64);
+  }
+  30% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lesson-result-dialog:has(> .feedback-panel--success)::after {
+    opacity: 0.65;
+    animation: none;
+  }
 }

@@ -10,6 +10,7 @@ import {
   verifyNetWorkshopFlow,
 } from "./villageNetWorkshopFlow";
 import { progressStorageKey } from "../../src/progress/progressStorageKey";
+import { expectCenteredCorrect, workshopResult } from "./workshopResult";
 
 const PARTS = "boxcraft.workshop.parts.v1";
 const QUIZZES: Record<WorkshopTopic, readonly string[]> = {
@@ -190,20 +191,20 @@ test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async 
   await activity.getByTestId("base-face-fLeft").tap();
   await activity.getByTestId("parallel-face-option-" + opposite("fLeft")).tap();
   for (const face of faces.filter((id) => id !== "fLeft" && id !== opposite("fLeft"))) await activity.getByTestId("perpendicular-face-option-" + face).tap();
-  await activity.getByTestId("faces-submit").tap();
+  await expect(activity.getByTestId("faces-submit")).toHaveCount(0);
   const feedback = page.getByRole("status", { name: "결과 확인" });
   await expect(feedback).toContainText("정답입니다");
+  await expectCenteredCorrect(page);
   const explanation = page.locator(".feedback-explanation");
   await expect(explanation).toHaveText("마주 보는 면은 평행하고, 이웃한 면은 수직으로 만나요.");
   await expect(explanation).toHaveCSS("text-align", "center");
-  expect(await anim(page, ".feedback-panel--success")).toContain("village-correct-flash");
   expect(await page.locator(".village").evaluate((el) => getComputedStyle(el, "::after").animationName)).toContain("village-study-edge");
   await feedback.getByRole("button", { name: "확인" }).tap();
-  await expect(activity.getByTestId("topic-complete")).toBeVisible();
-  expect(await anim(page, '[data-testid="topic-complete"]')).toContain("village-complete-bloom");
+  await expect(page.getByRole("heading", { name: "받은 파츠 꾸미기" })).toBeVisible();
+  await expect(btn(page, "저장")).toBeVisible();
   await student.returnToDoor("FACES"); await student.reopenWorkshop("FACES");
-  await expect(activity.getByTestId("topic-complete")).toBeVisible();
-  await expect(activity.locator('[data-celebration="complete"]')).toHaveCount(0);
+  await expect(workshopResult(page)).toHaveCount(0);
+  await expect(btn(page, "받은 파츠 꾸미기")).toBeVisible();
 });
 
 // prettier-ignore

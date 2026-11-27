@@ -15,12 +15,16 @@ export async function expectCenteredCorrect(page: Page) {
       dy: Math.abs(box.top + box.height / 2 - window.innerHeight / 2),
       reduced: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       animation: getComputedStyle(panel).animationName,
+      confetti: getComputedStyle(element, "::after").animationName,
       outline: getComputedStyle(panel).outlineStyle,
     };
   });
   expect(actual.dx).toBeLessThan(3);
   expect(actual.dy).toBeLessThan(3);
   expect(actual.outline).toBe("solid");
+  expect(actual.confetti).toBe(
+    actual.reduced ? "none" : "lesson-correct-confetti",
+  );
   if (!actual.reduced)
     expect(actual.animation).toContain("village-correct-flash");
   return dialog;
