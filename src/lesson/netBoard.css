@@ -1,0 +1,47 @@
+.net-cell {
+  fill: #ffffff;
+  stroke: #c6d4e8;
+}
+.net-face-shape {
+  fill: #dce9ff;
+  stroke: #2f6feb;
+  stroke-width: 0.06;
+}
+.net-edge-hit {
+  fill: #e9eef6;
+  stroke: #6b7f99;
+  stroke-width: 0.04;
+}
+.net-vertex-hit {
+  fill: #ffffff;
+  stroke: #6b7f99;
+  stroke-width: 0.06;
+}
+[data-highlighted-2d] .net-face-shape {
+  fill: #ffd166;
+  stroke: #8a5a00;
+  stroke-width: 0.14;
+}
+[data-highlighted-2d] .net-face-label {
+  fill: #5a3400;
+  font-weight: 700;
+}
+.net-edge-hit[data-highlighted-2d] {
+  fill: #ffd166;
+  stroke: #8a5a00;
+  stroke-width: 0.1;
+}
+.net-vertex-hit[data-highlighted-2d] {
+  fill: #ffd166;
+  stroke: #8a5a00;
+  stroke-width: 0.1;
+}
+.is-highlighted {
+  fill: #ffd166;
+  stroke: #8a5a00;
+  stroke-width: 3;
+}
+.net-face-label {
+  fill: #17345f;
+  font-size: 0.22px;
+}

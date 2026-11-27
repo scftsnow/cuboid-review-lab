@@ -198,7 +198,7 @@ test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async 
   await expect(explanation).toHaveCSS("text-align", "center");
   expect(await anim(page, ".feedback-panel--success")).toContain("village-correct-flash");
   expect(await page.locator(".village").evaluate((el) => getComputedStyle(el, "::after").animationName)).toContain("village-study-edge");
-  await feedback.getByRole("button", { name: "계속" }).tap();
+  await feedback.getByRole("button", { name: "확인" }).tap();
   await expect(activity.getByTestId("topic-complete")).toBeVisible();
   expect(await anim(page, '[data-testid="topic-complete"]')).toContain("village-complete-bloom");
   await student.returnToDoor("FACES"); await student.reopenWorkshop("FACES");
@@ -240,8 +240,8 @@ test("B4: 저장한 전개도는 재방문에서 수정 저장된다", async ({ 
   await page.getByRole("button", { name: "전개도 작품 수정" }).tap();
   const editor = page.locator(".workshop-net-editor");
   await expect(editor.getByTestId("net-editor-review")).toBeVisible();
-  await editor.locator('g.net-board[data-face-id="F1"] rect.net-face-shape').dispatchEvent("click");
-  for (let turn = 0; turn < 4; turn += 1) await editor.locator('[data-board-action="rotate"]').dispatchEvent("click");
+  await page.locator('g.net-board[data-face-id="F1"] rect.net-face-shape').dispatchEvent("click");
+  for (let turn = 0; turn < 4; turn += 1) await page.locator('[data-board-action="rotate"]').dispatchEvent("click");
   await editor.getByTestId("net-editor-save").tap();
   await expect(editor.getByTestId("net-editor-complete")).toBeVisible();
 });

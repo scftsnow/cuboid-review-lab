@@ -64,12 +64,9 @@ const region = (page: Page, topic: WorkshopTopic) =>
       ? "aside.workbench-panel"
       : `section[aria-label="주제 학습"][data-topic="${topic}"]`,
   );
-async function openWorkshop(student: Student, topic: WorkshopTopic) {
-  await expect(async () => student.openWorkshop(topic)).toPass({
-    timeout: 150_000,
-    intervals: [1000, 2000, 5000],
-  });
-}
+// prettier-ignore
+const openWorkshop = (student: Student, topic: WorkshopTopic) =>
+  expect(() => student.openWorkshop(topic)).toPass({ timeout: 150_000, intervals: [1000, 2000, 5000] });
 async function expectResumed(
   page: Page,
   student: Student,
@@ -110,7 +107,7 @@ async function scenario(page: Page, topic: WorkshopTopic, run: Run) {
   const memberId = await activeMemberId(page);
   await expectRewards(page, memberId, []);
   await openWorkshop(student, topic);
-  await expect(region(page, topic)).toBeInViewport();
+  await expect(page.locator("aside.workbench-panel")).toBeInViewport();
   await run(page, memberId);
   await expectRewards(page, memberId, rewardIds(topic));
   await student.returnToDoor(topic);
@@ -143,7 +140,7 @@ async function sketchFlow(page: Page, memberId: string): Promise<void> {
   const activity = sketch(page);
   const canvas = activity.locator("canvas");
   const submit = () => activity.getByTestId("sketch-submit").tap();
-  const next = () => button(page, "다음 단계").tap();
+  const next = () => button(page, "다음 활동").tap();
   const feedback = (name: string) =>
     sketchStatus(page).getByRole("button", { name });
   const before = await canvas.screenshot();
@@ -172,7 +169,7 @@ async function sketchFlow(page: Page, memberId: string): Promise<void> {
   await sketchDraw(page, "p4-p1");
   await submit();
   await expect(sketchStatus(page)).toContainText("SKETCH_OK");
-  await feedback("계속").tap();
+  await feedback("확인").tap();
   await sketchStyle(page, "solid");
   const solid = "p1-p2 p2-p3 p3-p4 p4-p1 p1-p5 p2-p6 p3-p7".split(" ");
   for (const pair of solid) await sketchDraw(page, pair);
@@ -185,7 +182,7 @@ async function sketchFlow(page: Page, memberId: string): Promise<void> {
   await expect(edges).toHaveCount(12);
   await submit();
   await expect(sketchStatus(page)).toContainText("SKETCH_OK");
-  await feedback("계속").tap();
+  await feedback("확인").tap();
   await expect(activity.getByTestId("topic-complete")).toBeVisible();
 }
 const FACES = ["fBack", "fFront", "fBottom", "fTop", "fLeft", "fRight"];
@@ -213,7 +210,7 @@ async function answerFaces(
     await activity.getByTestId(pair[1] + "-face-option-" + face).tap();
   await activity.getByTestId("faces-submit").tap();
   await expect(status).toContainText("정답입니다");
-  await status.getByRole("button", { name: "계속" }).tap();
+  await status.getByRole("button", { name: "확인" }).tap();
 }
 async function facesFlow(page: Page, memberId: string): Promise<void> {
   const activity = region(page, "FACES");
@@ -224,27 +221,30 @@ async function facesFlow(page: Page, memberId: string): Promise<void> {
   for (const [step, base, first, second] of rows) {
     let attempt = 0;
     while (attempt++ < 8 && (await activity.getAttribute("data-step")) !== step)
-      await button(page, "다음 단계").tap();
+      await button(page, "다음 활동").tap();
     await expect(activity).toHaveAttribute("data-step", step);
     await answerFaces(page, memberId, base, [first, second]);
   }
   await expect(activity.getByTestId("topic-complete")).toBeVisible();
 }
-const workshopTest = (title: string, topic: WorkshopTopic, run: Run) =>
-  test(title, async ({ page }) => scenario(page, topic, run));
-const netC: Run = (page, id) => verifyNetWorkshopFlow(page, "NET-C", id);
-const netR: Run = (page, id) => verifyNetWorkshopFlow(page, "NET-R", id);
-workshopTest("W2: 겨냥도 공방 경로와 부분·전체 제출", "SKETCH", sketchFlow);
-workshopTest("W3: 면의 성질 공방 경로와 두 퀴즈", "FACES", facesFlow);
-workshopTest("W4: 정육면체 전개도 공방 경로와 전체 제작", "NET-C", netC);
-workshopTest("W5: 직육면체 전개도 공방 경로와 전체 제작", "NET-R", netR);
+const flows: Record<Exclude<WorkshopTopic, "SOLID">, Run> = {
+  SKETCH: sketchFlow,
+  FACES: facesFlow,
+  "NET-C": (page, id) => verifyNetWorkshopFlow(page, "NET-C", id),
+  "NET-R": (page, id) => verifyNetWorkshopFlow(page, "NET-R", id),
+};
+for (const [topic, run] of Object.entries(flows))
+  test(`${topic} 공방 활동과 복습`, ({ page }) =>
+    scenario(page, topic as WorkshopTopic, run));
 test("WV: 다섯 문 접근과 공방 복귀", async ({ page }) => {
   const student = await createVillageTouchStudent(page);
   for (const topic of Object.keys(DOORS) as WorkshopTopic[]) {
-    const door = DOORS[topic];
     await student.openWorkshop(topic);
-    await expect(region(page, topic)).toContainText(door.title);
+    const panel = page.locator("aside.workbench-panel");
+    await expect(panel).toContainText(DOORS[topic].title);
     await student.returnToDoor(topic);
-    await expect(page.locator(".village-action span")).toHaveText(door.label);
+    await expect(page.locator(".village-action span")).toHaveText(
+      DOORS[topic].label,
+    );
   }
 });

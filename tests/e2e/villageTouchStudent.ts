@@ -223,13 +223,9 @@ export async function createVillageTouchStudent(
     try {
       const workbench = region(page, topic);
       await workbench.waitFor({ state: "visible", timeout: 10_000 });
-      const exit =
-        topic === "SOLID"
-          ? workbench.getByRole("button", { name: "작업대 닫기" })
-          : workbench.getByRole("button", { name: "지도로 돌아가기" });
-      await exit.tap();
+      await workbench.getByRole("button", { name: "작업대 닫기" }).tap();
       await workbench.waitFor({ state: "detached", timeout: 10_000 });
-      if (topic === "SOLID") await button(page, "방 나가기").tap();
+      await button(page, "방 나가기").tap();
       await waitForDoor("return", topic);
     } catch (error) {
       wrap("return", topic, error);

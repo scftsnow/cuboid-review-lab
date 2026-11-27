@@ -209,13 +209,9 @@ export function VillageScreen({
       {workshopProps && activeTopic ? (
         activeTopic === "SOLID" ? (
           <WorkshopActivity {...workshopProps} />
-        ) : activeTopic ? (
-          <WorkshopTopicActivity
-            {...workshopProps}
-            topicId={activeTopic}
-            onReturnToVillage={leaveRoom}
-          />
-        ) : null
+        ) : (
+          <WorkshopTopicActivity {...workshopProps} topicId={activeTopic} />
+        )
       ) : null}
       {stage === "assembly" && fountainProps ? (
         <FountainAssembly parts={rewards.parts} {...fountainProps} />

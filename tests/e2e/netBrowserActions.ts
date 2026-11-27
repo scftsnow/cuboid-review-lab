@@ -50,7 +50,7 @@ export async function openTopic(page: Page, topic: Topic): Promise<void> {
 export async function acknowledge(page: Page): Promise<void> {
   const feedback = page.getByRole("status", { name: "결과 확인" });
   await expect(feedback).toBeVisible();
-  await feedback.getByRole("button", { name: "계속" }).click();
+  await feedback.getByRole("button", { name: /^(계속|확인)$/ }).click();
 }
 
 export async function retryFeedback(page: Page): Promise<void> {
@@ -83,7 +83,9 @@ export async function gotoStep(page: Page, step: string): Promise<void> {
       await submit(page, true);
       await acknowledge(page);
     } else {
-      await page.getByRole("button", { name: "다음 단계" }).click();
+      await page
+        .getByRole("button", { name: /^(다음 단계|다음 활동)$/ })
+        .click();
     }
   }
   throw new Error(`step ${step} was not reached`);

@@ -15,32 +15,53 @@ import {
 import { applyWorkshopQuizReward } from "../progress/workshopRewardInventory";
 import { WorkshopBuild } from "./WorkshopBuild";
 import { WorkshopNetEditor } from "./WorkshopNetEditor";
+import { WorkshopNavigation, WorkshopWorkbench } from "./WorkshopWorkbench";
 import type { VillageWorld } from "./villageScene";
 import "./workshopTopic.css";
 
 type WorkshopTopicId = Exclude<TopicId, "SOLID">;
 type WorkshopView = "learning" | "parts" | "net";
+const netSteps = [
+  "전개도 살펴보기",
+  "접히는 모양 예상하기",
+  "같은 면과 모서리 찾기",
+  "전개도 고치기",
+  "빠진 면 채우기",
+  "전개도 만들기",
+];
+const stepHeadings: Record<WorkshopTopicId, readonly string[]> = {
+  SKETCH: [
+    "도형과 겨냥도 살펴보기",
+    "가려진 모서리 예상하기",
+    "잘못 그린 선 고치기",
+    "빠진 모서리 그리기",
+    "겨냥도 완성하기",
+  ],
+  FACES: [
+    "밑면과 옆면 살펴보기",
+    "밑면과 옆면 찾기",
+    "평행과 수직 살펴보기",
+    "평행인 면과 수직인 면 찾기",
+  ],
+  "NET-C": netSteps,
+  "NET-R": netSteps,
+};
 
 export type WorkshopTopicActivityProps = {
   topicId: WorkshopTopicId;
   model: VillageWorld["model"];
   onClose: () => void;
-  onReturnToVillage: () => void;
 };
 
 export function WorkshopTopicActivity({
   topicId,
   model,
   onClose,
-  onReturnToVillage,
 }: WorkshopTopicActivityProps) {
   const topic = TOPICS[topicId];
-  const [summary] = useState(() => getTopicSummary(topicId));
-  const [resumeStepId] = useState(summary.stepId);
-  const [completed, setCompleted] = useState(
-    () => summary.complete || isComplete(topicId),
-  );
+  const [completed, setCompleted] = useState(() => isComplete(topicId));
   const [view, setView] = useState<WorkshopView>("learning");
+  const [visualTarget, setVisualTarget] = useState<HTMLDivElement | null>(null);
   const lessons = useMemo(() => buildLessons(topicId), [topicId]);
   const topicSpec = useMemo<TopicSpec>(() => {
     const stepQuizIds = Object.fromEntries(
@@ -51,13 +72,13 @@ export function WorkshopTopicActivity({
       titleKo: topic.titleKo,
       requiredQuizIds: topic.quizzes.map((quiz) => quiz.id),
       stepQuizIds,
-      steps: topic.stepIds.map((stepId) => ({
+      steps: topic.stepIds.map((stepId, index) => ({
         id: stepId,
-        label: stepId,
+        label: stepHeadings[topicId][index],
         quizId: stepQuizIds[stepId],
       })),
     };
-  }, [topic]);
+  }, [topic, topicId]);
   const playerStore = useMemo<ProgressStore>(
     () => ({
       ...progressStore,
@@ -110,53 +131,88 @@ export function WorkshopTopicActivity({
     ? getExhibit(netTopicId === "NET-C" ? "cube" : "cuboid")
     : null;
 
-  return (
-    <section className="workshop-topic" aria-label={topic.titleKo}>
-      <header>
-        <p>{topic.titleKo}</p>
-        {view === "learning" ? (
-          <button type="button" aria-label="작업대 닫기" onClick={onClose}>
-            ×
-          </button>
-        ) : null}
-      </header>
-      {view === "parts" ? (
-        <WorkshopBuild
-          model={model}
-          mode="edit"
+  if (view === "parts") {
+    return (
+      <WorkshopBuild
+        model={model}
+        mode="edit"
+        onClose={onClose}
+        onPrevious={() => setView("learning")}
+      />
+    );
+  }
+  if (view === "net" && netTopicId) {
+    return (
+      <div className="workshop-topic">
+        <WorkshopWorkbench
+          label="전개도 작품 수정"
+          title={topic.titleKo}
           onClose={onClose}
-          onPrevious={() => setView("learning")}
-        />
-      ) : view === "net" && netTopicId ? (
-        <WorkshopNetEditor
-          topicId={netTopicId}
-          onBack={() => setView("learning")}
-        />
-      ) : (
-        <>
-          <TopicPlayer
-            topicId={topicId}
-            resumeStepId={resumeStepId}
-            topicSpec={topicSpec}
-            store={playerStore}
-            lessons={lessons}
-            onReturnToMap={onReturnToVillage}
+          visual={
+            <div className="workshop-topic-visual" ref={setVisualTarget} />
+          }
+        >
+          <WorkshopNetEditor
+            topicId={netTopicId}
+            visualTarget={visualTarget}
+            onBack={() => setView("learning")}
           />
-          {completed ? (
-            <div role="group" aria-label="복습과 수정">
-              <button type="button" onClick={() => setView("parts")}>
-                부품 수정
-              </button>
-              {savedNet && netTopicId ? (
-                <button type="button" onClick={() => setView("net")}>
-                  전개도 작품 수정
+        </WorkshopWorkbench>
+      </div>
+    );
+  }
+  return (
+    <div className="workshop-topic">
+      <TopicPlayer
+        topicId={topicId}
+        resumeStepId={getTopicSummary(topicId).stepId}
+        topicSpec={topicSpec}
+        store={playerStore}
+        lessons={lessons}
+        onReturnToMap={onClose}
+        visualTarget={visualTarget}
+        renderStep={({
+          title,
+          heading,
+          position,
+          total,
+          content,
+          feedback,
+          previous,
+          next,
+        }) => (
+          <WorkshopWorkbench
+            label={title}
+            title={`${title} · ${position}/${total}`}
+            onClose={onClose}
+            visual={
+              <div
+                className="workshop-topic-visual"
+                ref={setVisualTarget}
+                inert={!!feedback}
+              />
+            }
+            feedback={feedback}
+          >
+            <h2>{heading}</h2>
+            {content}
+            <WorkshopNavigation onPrevious={previous} onNext={next} />
+            {completed ? (
+              <div role="group" aria-label="복습과 수정">
+                <button type="button" onClick={() => setView("parts")}>
+                  부품 수정
                 </button>
-              ) : null}
-            </div>
-          ) : null}
-        </>
-      )}
-    </section>
+                {savedNet && netTopicId ? (
+                  <button type="button" onClick={() => setView("net")}>
+                    전개도 작품 수정
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </WorkshopWorkbench>
+        )}
+      />
+    </div>
   );
 }
 

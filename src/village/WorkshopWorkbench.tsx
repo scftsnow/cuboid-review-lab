@@ -1,0 +1,63 @@
+import type { ReactNode } from "react";
+import "./workbench.css";
+
+export function WorkshopWorkbench({
+  label,
+  title,
+  onClose,
+  children,
+  feedback,
+  visual,
+}: {
+  label: string;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  feedback?: ReactNode;
+  visual?: ReactNode;
+}) {
+  return (
+    <>
+      {visual}
+      <aside
+        key={title}
+        className="workbench-panel"
+        aria-label={label}
+        inert={!!feedback}
+      >
+        <header className="workbench-header">
+          <p>{title}</p>
+          <button type="button" aria-label="작업대 닫기" onClick={onClose}>
+            ×
+          </button>
+        </header>
+        {children}
+      </aside>
+      {feedback ? <div className="workbench-curtain">{feedback}</div> : null}
+    </>
+  );
+}
+
+export function WorkshopNavigation({
+  onPrevious,
+  onNext,
+}: {
+  onPrevious?: () => void;
+  onNext?: () => void;
+}) {
+  if (!onPrevious && !onNext) return null;
+  return (
+    <div className="workbench-navigation">
+      {onPrevious ? (
+        <button type="button" onClick={onPrevious}>
+          이전 단계
+        </button>
+      ) : null}
+      {onNext ? (
+        <button type="button" className="workbench-primary" onClick={onNext}>
+          다음 활동
+        </button>
+      ) : null}
+    </div>
+  );
+}

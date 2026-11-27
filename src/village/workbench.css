@@ -1,3 +1,6 @@
+.village {
+  --workbench-panel-width: min(38vw, 25rem);
+}
 .village[data-stage="study"] canvas {
   touch-action: none;
   cursor: grab;
@@ -24,6 +27,7 @@
 }
 .village-action button,
 .workbench-panel button,
+.workshop-topic-visual button,
 .workbench-curtain button {
   min-height: 44px;
   min-width: 44px;
@@ -59,7 +63,7 @@ button.workbench-primary {
   position: absolute;
   top: 50%;
   right: max(1.25rem, env(safe-area-inset-right));
-  width: min(38vw, 25rem);
+  width: var(--workbench-panel-width);
   max-height: calc(100% - 2rem);
   overflow: auto;
   padding: clamp(0.8rem, 2.2vw, 1.35rem);
@@ -67,19 +71,19 @@ button.workbench-primary {
   color-scheme: light;
   overscroll-behavior: contain;
 }
-.workbench-panel header {
+.workbench-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 0.25rem;
 }
-.workbench-panel header p {
+.workbench-header p {
   margin: 0;
   color: #725440;
   font-size: 0.87rem;
   font-weight: 750;
 }
-.workbench-panel header button {
+.workbench-header button {
   flex: 0 0 auto;
   padding: 0;
   font-size: 1.46rem;

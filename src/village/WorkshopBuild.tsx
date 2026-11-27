@@ -14,6 +14,7 @@ import {
   type WorkshopPart,
 } from "../progress/workshopParts";
 import { WorkshopFaceEditor } from "./WorkshopFaceEditor";
+import { WorkshopWorkbench } from "./WorkshopWorkbench";
 import { useWorkshopPartEditor } from "./useWorkshopPartEditor";
 import type { VillageWorld } from "./villageScene";
 
@@ -174,38 +175,32 @@ export function WorkshopBuild({
   }
 
   return (
-    <>
-      <span className="workbench-gesture">{gesture[toolbar.mode]}</span>
-      <aside
-        className="workbench-panel"
-        aria-label={
-          mode === "edit" ? "저장한 도형 부품 편집" : "도형 부품 만들기"
-        }
-      >
-        <header>
-          <p>직육면체와 정육면체</p>
-          <button type="button" aria-label="작업대 닫기" onClick={onClose}>
-            ×
-          </button>
-        </header>
-        <h2>{mode === "edit" ? "저장한 부품 편집" : "도형 부품 만들기"}</h2>
-        <p>가로, 세로, 높이를 정하고 여섯 면을 색칠하거나 그려 보세요.</p>
-        {stock.rewards.length > 0 ? (
-          <div className="workbench-stock">
-            <p>
-              획득한 보상 부품 <strong>{stock.rewardCount}개</strong>
-            </p>
-            {partButtons(stock.rewards, true)}
-          </div>
-        ) : null}
-        {stock.legacy.length > 0 ? (
-          <div className="workbench-stock">
-            <p>자유 제작 부품 열기</p>
-            {partButtons(stock.legacy, false)}
-          </div>
-        ) : null}
-        {/* prettier-ignore */}
-        <div className="workbench-dimensions">
+    <WorkshopWorkbench
+      label={mode === "edit" ? "저장한 도형 부품 편집" : "도형 부품 만들기"}
+      title="직육면체와 정육면체"
+      onClose={onClose}
+      visual={
+        <span className="workbench-gesture">{gesture[toolbar.mode]}</span>
+      }
+    >
+      <h2>{mode === "edit" ? "저장한 부품 편집" : "도형 부품 만들기"}</h2>
+      <p>가로, 세로, 높이를 정하고 여섯 면을 색칠하거나 그려 보세요.</p>
+      {stock.rewards.length > 0 ? (
+        <div className="workbench-stock">
+          <p>
+            획득한 보상 부품 <strong>{stock.rewardCount}개</strong>
+          </p>
+          {partButtons(stock.rewards, true)}
+        </div>
+      ) : null}
+      {stock.legacy.length > 0 ? (
+        <div className="workbench-stock">
+          <p>자유 제작 부품 열기</p>
+          {partButtons(stock.legacy, false)}
+        </div>
+      ) : null}
+      {/* prettier-ignore */}
+      <div className="workbench-dimensions">
           {axes.map(({ id, label }) => (
             <div className="workbench-dimension" key={id} role="group">
               <span>{label}</span>
@@ -215,35 +210,34 @@ export function WorkshopBuild({
             </div>
           ))}
         </div>
-        <p>
-          현재 도형 <strong>{kindName[kind]}</strong>
-        </p>
-        <WorkshopFaceEditor {...toolbar} />
-        <button type="button" className="workbench-primary" onClick={save}>
-          {savedForKind ? "수정 저장" : "저장"}
+      <p>
+        현재 도형 <strong>{kindName[kind]}</strong>
+      </p>
+      <WorkshopFaceEditor {...toolbar} />
+      <button type="button" className="workbench-primary" onClick={save}>
+        {savedForKind ? "수정 저장" : "저장"}
+      </button>
+      <div className="workbench-stock">
+        {/* prettier-ignore */}
+        <p>자유 제작 부품 <strong>정육면체 {cubeCount}개 · 직육면체 {cuboidCount}개</strong></p>
+        {stock.message ? (
+          // prettier-ignore
+          <p role="status" aria-live="polite" data-outcome={stock.success ? "correct" : undefined}>{stock.message}</p>
+        ) : null}
+        {celebrated && cubeCount > 0 && cuboidCount > 0 ? (
+          <div data-celebration="complete">
+            {/* prettier-ignore */}
+            <p><strong>첫 학습 완료</strong></p>
+            {/* prettier-ignore */}
+            <button type="button" onClick={onClose}>공방으로 돌아가기</button>
+          </div>
+        ) : null}
+      </div>
+      <div className="workbench-navigation">
+        <button type="button" onClick={onPrevious}>
+          {mode === "edit" ? "편집에서 돌아가기" : "이전 단계"}
         </button>
-        <div className="workbench-stock">
-          {/* prettier-ignore */}
-          <p>자유 제작 부품 <strong>정육면체 {cubeCount}개 · 직육면체 {cuboidCount}개</strong></p>
-          {stock.message ? (
-            // prettier-ignore
-            <p role="status" aria-live="polite" data-outcome={stock.success ? "correct" : undefined}>{stock.message}</p>
-          ) : null}
-          {celebrated && cubeCount > 0 && cuboidCount > 0 ? (
-            <div data-celebration="complete">
-              {/* prettier-ignore */}
-              <p><strong>첫 학습 완료</strong></p>
-              {/* prettier-ignore */}
-              <button type="button" onClick={onClose}>공방으로 돌아가기</button>
-            </div>
-          ) : null}
-        </div>
-        <div className="workbench-navigation">
-          <button type="button" onClick={onPrevious}>
-            {mode === "edit" ? "편집에서 돌아가기" : "이전 단계"}
-          </button>
-        </div>
-      </aside>
-    </>
+      </div>
+    </WorkshopWorkbench>
   );
 }

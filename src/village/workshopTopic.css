@@ -3,66 +3,76 @@
   --topic-panel: #fef3de;
   --topic-ink: #352c25;
   position: absolute;
-  inset: 0.5rem;
-  display: grid;
-  align-content: start;
-  min-width: 0;
-  gap: clamp(0.65rem, 1.6vw, 1rem);
-  overflow: auto;
-  padding: clamp(0.65rem, 1.6vw, 1rem);
-  border: 2px solid var(--topic-border);
-  border-radius: 0.75rem;
-  background: #17342c;
-  color: #fff1d5;
-  color-scheme: light;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  inset: 0;
+  pointer-events: none;
 }
 
-.workshop-topic *,
-.workshop-topic *::before,
-.workshop-topic *::after {
-  box-sizing: border-box;
-}
-
-.workshop-topic :is(button, [role="button"], input, select, textarea) {
-  min-width: 44px;
-  min-height: 44px;
-  touch-action: manipulation;
-}
-
-.workshop-topic button {
-  padding: 0.5rem 0.72rem;
-  border: 1px solid var(--topic-border);
-  border-radius: 0.32rem;
-  background: #f8e8cc;
-  color: var(--topic-ink);
-  font-weight: 750;
-  cursor: pointer;
-}
-
-.workshop-topic button:focus-visible,
-.workshop-topic [role="button"]:focus-visible {
-  outline: 3px solid #ffe199;
-  outline-offset: 2px;
-}
-
-.workshop-topic button:disabled {
-  opacity: 0.55;
-  cursor: default;
+.workshop-topic > section {
+  min-height: 100%;
 }
 
 .workshop-topic
-  :is(
-    [aria-label="주제 학습"],
-    .lesson-layout,
-    .board-grid,
-    .fold-layout,
-    .gallery
-  ) {
-  display: grid;
+  :is(.workbench-panel, .workbench-curtain, .workshop-topic-visual) {
+  pointer-events: auto;
+}
+
+.workshop-topic-visual {
+  position: absolute;
+  inset: 1rem calc(var(--workbench-panel-width) + 2rem) 1rem 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: safe center;
+  align-items: center;
+  gap: 0.6rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--topic-ink);
+  color-scheme: light;
+}
+
+.workshop-topic-visual:empty {
+  display: none;
+}
+
+.workshop-topic-visual > * {
+  flex: 1 0 min(100%, 14rem);
   min-width: 0;
-  gap: clamp(0.6rem, 1.4vw, 1rem);
+}
+
+.workshop-topic-visual
+  :is([data-testid="sketch-model"], [data-testid="faces-viewport"]) {
+  padding: 0.55rem;
+  border: 2px solid var(--topic-border);
+  border-radius: 0.55rem;
+  background: var(--topic-panel);
+}
+
+.workshop-topic .workbench-panel fieldset {
+  min-width: 0;
+  margin: 0.5rem 0;
+  padding: 0.4rem;
+  border: 1px solid var(--topic-border);
+}
+
+.workshop-topic .workbench-panel fieldset button {
+  margin: 0.18rem;
+}
+
+.workshop-topic :is(button, input, face-palette) {
+  touch-action: manipulation;
+}
+
+.workshop-topic .net-lesson__fold label {
+  display: grid;
+  min-height: 44px;
+  align-content: center;
+}
+
+.workshop-topic [aria-label="복습과 수정"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.36rem;
+  margin-top: 0.9rem;
 }
 
 .workshop-topic .viewport-frame,
@@ -167,71 +177,12 @@
   stroke-width: 60px;
 }
 
-.workshop-topic
-  :is(.feedback-panel, [aria-label="결과 확인"], [aria-label="완료 블록"]) {
-  min-width: 0;
-  padding: clamp(0.8rem, 2vw, 1.2rem);
-  border: 2px solid var(--topic-border);
-  border-radius: 0.55rem;
-  background: var(--topic-panel);
-  color: var(--topic-ink);
-  overflow-wrap: anywhere;
-  word-break: keep-all;
-}
-
-.workshop-topic [role="group"][aria-label="결과 조작"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.9rem;
-}
-
-.workshop-topic .gallery__back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  margin-top: 1rem;
-}
-
-.workshop-topic :is([data-testid="map-place"], [data-testid="map-gallery"]) {
-  min-width: 0;
-  min-height: 44px;
-  touch-action: manipulation;
-}
-
-@media (min-width: 768px) {
-  .workshop-topic :is(.lesson-layout, .board-grid, .fold-layout) {
-    grid-template-columns: minmax(0, 3fr) minmax(240px, 2fr);
-  }
-}
-
 @media (orientation: portrait) {
-  .workshop-topic :is(.viewport-frame, .viewport) {
-    min-height: 14rem;
+  .workshop-topic-visual {
+    inset: 0.55rem 0.55rem 44% 0.55rem;
   }
   .workshop-topic :is(.board-svg, .net-grid, .sketch-board-svg) {
-    max-height: 40vh;
-  }
-  .workshop-topic
-    :is([aria-label="주제 학습"], .lesson-layout, .board-grid, .fold-layout) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 530px) {
-  .workshop-topic {
-    gap: 0.55rem;
-    padding: 0.55rem;
-  }
-  .workshop-topic
-    :is(
-      .net-board-actions,
-      .face-palette-list,
-      .sketch-style-controls,
-      .gallery__header
-    ) {
-    gap: 0.4rem;
+    max-height: 32dvh;
   }
 }
 

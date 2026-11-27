@@ -12,6 +12,7 @@ import {
 } from "../geometry/solid";
 import { buildSolidScene } from "../scene/solidScene";
 import { Viewport } from "../scene/Viewport";
+import { renderLessonVisual } from "./lessonVisual";
 import { findTopic } from "./topics";
 import type { LessonProps } from "./TopicPlayer";
 
@@ -70,7 +71,12 @@ function toggleSelection(current: Selections, category: FaceCategory, id: string
   return { ...current, [category]: values.includes(id) ? values.filter((faceId) => faceId !== id) : [...values, id] };
 }
 
-export default function FacesLesson({ stepId, quizId, onSubmit }: LessonProps) {
+export default function FacesLesson({
+  stepId,
+  quizId,
+  onSubmit,
+  visualTarget,
+}: LessonProps) {
   const quiz = resolveQuiz(quizId, stepId);
   const mode: Mode =
     stepId === "faces-relations" || quiz?.kind === "face-relation"
@@ -124,11 +130,11 @@ export default function FacesLesson({ stepId, quizId, onSubmit }: LessonProps) {
   // prettier-ignore
   return (
     <section data-testid="faces-lesson" aria-label="면 관계 학습">
-      <h3>면의 성질</h3>
+      {!visualTarget ? <h3>면의 성질</h3> : null}
       <p>기준 면을 정하고 다른 면을 찾아 보세요. 도형을 돌려도 기준 면은 유지됩니다.</p>
-      <div data-testid="faces-viewport">
+      {renderLessonVisual(<div data-testid="faces-viewport">
         <Viewport sceneId={"faces-" + solidKind} scene={scene?.scene ?? null} camera={{ position: [3.5, 2.5, 4.5], target: [0, 0, 0] }} pickables={scene?.pickables} onPick={handlePick} ariaLabelKo="면을 고르고 도형을 돌려 보세요" />
-      </div>
+      </div>, visualTarget)}
       <fieldset data-testid="faces-solid-kind">
         <legend>도형</legend>
         {(["cuboid", "cube"] as const).map((kind) => (

@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  gradeSketch,
-  type SketchEdgeMap,
-  type SketchGrade,
-} from "../geometry/sketch";
+import { gradeSketch, type SketchEdgeMap } from "../geometry/sketch";
 import { getSolidTopology } from "../geometry/solid";
 import { buildSolidScene } from "../scene/solidScene";
 import { Viewport } from "../scene/Viewport";
 import { SketchBoard } from "./SketchBoard";
+import { hintFor, reasonFor } from "./sketchFeedback";
+import { renderLessonVisual } from "./lessonVisual";
 import {
   POINTS,
   QUESTIONS,
@@ -40,34 +38,12 @@ function boardStepFor(stepId: string): BoardStep | null {
   return null;
 }
 
-function reasonFor(grade: SketchGrade, edges: SketchEdgeMap): string {
-  if (grade.reasons.length > 0) return grade.reasons[0];
-  if (Object.keys(edges).length === 0) return "SKETCH_EMPTY_ANSWER";
-  if (grade.missing.length > 0) return "SKETCH_MISSING_EDGE";
-  if (grade.extra.length > 0) return "SKETCH_EXTRA_EDGE";
-  if (grade.wrongStyle.length > 0) return "WRONG_EDGE_STYLE";
-  return "SKETCH_OK";
-}
-
-function hintFor(reason: string, grade: SketchGrade): string {
-  if (reason === "SKETCH_EMPTY_ANSWER")
-    return "두 점을 눌러 선을 하나 이상 그어 주세요.";
-  if (reason === "SKETCH_MISSING_EDGE")
-    return "빠진 선을 이어 주세요: " + grade.missing.join(", ");
-  if (reason === "SKETCH_EXTRA_EDGE")
-    return "문제에 없는 선을 지워 주세요: " + grade.extra.join(", ");
-  if (reason === "WRONG_EDGE_STYLE")
-    return "실선과 점선을 다시 확인하세요: " + grade.wrongStyle.join(", ");
-  if (reason === "SKETCH_OK")
-    return "가시 모서리는 실선, 가려진 모서리는 점선입니다.";
-  return "입력을 확인해 주세요: " + reason;
-}
-
 export function SketchLesson({
   topicId,
   stepId,
   quizId,
   onSubmit,
+  visualTarget,
 }: LessonProps) {
   const boardStep = boardStepFor(stepId);
   const config = boardStep === null ? null : QUESTIONS[boardStep];
@@ -146,38 +122,47 @@ export function SketchLesson({
       aria-label="겨냥도 학습"
     >
       <header>
-        <h2>겨냥도 · {SKETCH.titleKo}</h2>
+        {!visualTarget ? <h2>겨냥도 · {SKETCH.titleKo}</h2> : null}
         <p>
           기준 시점 {VIEW.id}에서 보이는 모서리는 실선, 가려진 모서리는
           점선입니다.
         </p>
       </header>
 
-      {showModel ? (
-        <section data-testid="sketch-model" aria-label="회전 가능한 직육면체">
-          <Viewport
-            sceneId="sketch-cuboid"
-            scene={solidScene?.scene ?? null}
-            pickables={solidScene?.pickables}
-            camera={{ position: [2.6, 2.1, 2.8], target: [0, 0, 0] }}
-            ariaLabelKo="겨냥도를 위한 직육면체. 끌어서 돌려 보세요."
-          />
-          <p>모형을 끌어 돌려 기준 시점과 모양을 비교해 보세요.</p>
-        </section>
-      ) : null}
+      {showModel
+        ? renderLessonVisual(
+            <section
+              data-testid="sketch-model"
+              aria-label="회전 가능한 직육면체"
+            >
+              <Viewport
+                sceneId="sketch-cuboid"
+                scene={solidScene?.scene ?? null}
+                pickables={solidScene?.pickables}
+                camera={{ position: [2.6, 2.1, 2.8], target: [0, 0, 0] }}
+                ariaLabelKo="겨냥도를 위한 직육면체. 끌어서 돌려 보세요."
+              />
+              <p>모형을 끌어 돌려 기준 시점과 모양을 비교해 보세요.</p>
+            </section>,
+            visualTarget,
+          )
+        : null}
 
-      {stepId === VIEW_STEP ? (
-        <section data-testid="sketch-view" aria-label="기준 시점 관찰">
-          <SketchBoard
-            points={POINTS}
-            lockedEdges={FIXED_EDGES}
-            edges={FIXED_EDGES}
-            disabled
-            target={TARGET}
-            fixedView={VIEW}
-          />
-        </section>
-      ) : null}
+      {stepId === VIEW_STEP
+        ? renderLessonVisual(
+            <section data-testid="sketch-view" aria-label="기준 시점 관찰">
+              <SketchBoard
+                points={POINTS}
+                lockedEdges={FIXED_EDGES}
+                edges={FIXED_EDGES}
+                disabled
+                target={TARGET}
+                fixedView={VIEW}
+              />
+            </section>,
+            visualTarget,
+          )
+        : null}
 
       {stepId === PREDICT_STEP ? (
         <section data-testid="sketch-predict" aria-label="가림 예상">
@@ -190,35 +175,41 @@ export function SketchLesson({
           >
             {revealed ? "기준 겨냥도 숨기기" : "기준 겨냥도 보기"}
           </button>
-          {revealed ? (
-            <SketchBoard
-              points={POINTS}
-              lockedEdges={FIXED_EDGES}
-              edges={FIXED_EDGES}
-              disabled
-              target={TARGET}
-              fixedView={VIEW}
-            />
-          ) : null}
+          {revealed
+            ? renderLessonVisual(
+                <SketchBoard
+                  points={POINTS}
+                  lockedEdges={FIXED_EDGES}
+                  edges={FIXED_EDGES}
+                  disabled
+                  target={TARGET}
+                  fixedView={VIEW}
+                />,
+                visualTarget,
+              )
+            : null}
         </section>
       ) : null}
 
-      {config !== null && boardStep !== null ? (
-        <section
-          data-testid={"sketch-" + boardStep}
-          data-problem={boardStep}
-          aria-label="점판 활동"
-        >
-          <SketchBoard
-            points={POINTS}
-            lockedEdges={config.locked}
-            edges={edges}
-            onEdgesChange={setEdges}
-            target={TARGET}
-            fixedView={VIEW}
-          />
-        </section>
-      ) : null}
+      {config !== null && boardStep !== null
+        ? renderLessonVisual(
+            <section
+              data-testid={"sketch-" + boardStep}
+              data-problem={boardStep}
+              aria-label="점판 활동"
+            >
+              <SketchBoard
+                points={POINTS}
+                lockedEdges={config.locked}
+                edges={edges}
+                onEdgesChange={setEdges}
+                target={TARGET}
+                fixedView={VIEW}
+              />
+            </section>,
+            visualTarget,
+          )
+        : null}
 
       {repairGrade !== null && repairReason !== null ? (
         <p data-testid="sketch-repair-guidance" role="status">

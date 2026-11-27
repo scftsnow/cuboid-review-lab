@@ -11,8 +11,8 @@ import { WorkshopClassification } from "./WorkshopClassification";
 import { WorkshopCount } from "./WorkshopCount";
 import { WorkshopParts } from "./WorkshopParts";
 import { WorkshopSolidView } from "./WorkshopSolidView";
+import { WorkshopNavigation, WorkshopWorkbench } from "./WorkshopWorkbench";
 import type { VillageWorld } from "./villageScene";
-import "./workbench.css";
 import "./workshopPractice.css";
 
 const topic = TOPICS.SOLID;
@@ -177,66 +177,46 @@ export function WorkshopActivity({
     );
 
   return (
-    <>
-      <span className="workbench-gesture">도형을 밀어서 돌리기</span>
-      <aside
-        className="workbench-panel"
-        aria-label={topic.titleKo}
-        inert={pending !== null}
-      >
-        <header>
-          <p>
-            {topic.titleKo} · {index + 1}/{topic.stepIds.length}
-          </p>
-          <button type="button" aria-label="작업대 닫기" onClick={onClose}>
-            ×
-          </button>
-        </header>
-        <h2>{labels[index]}</h2>
-        {index === 0 ? <WorkshopSolidView model={model} /> : null}
-        {index === 1 ? (
-          <WorkshopClassification model={model} onComplete={classifyComplete} />
-        ) : null}
-        {index === 2 ? (
-          <WorkshopParts model={model} onComplete={partsComplete} />
-        ) : null}
-        {index === 3 ? (
-          <WorkshopCount model={model} onSubmit={submitCount} />
-        ) : null}
-        <div className="workbench-navigation">
-          {index > 0 ? (
-            <button type="button" onClick={() => moveTo(index - 1)}>
-              이전 단계
-            </button>
-          ) : null}
-          {index === 0 ? (
-            <button
-              type="button"
-              className="workbench-primary"
-              onClick={() => moveTo(index + 1)}
-            >
-              다음 활동
-            </button>
-          ) : null}
-        </div>
-        {progress.getNotice() ? (
-          <p role="status">{progress.getNotice()}</p>
-        ) : null}
-        {status ? <p role="alert">{status}</p> : null}
-      </aside>
-      {pending ? (
-        <div className="workbench-curtain">
-          {status ? <p role="alert">{status}</p> : null}
-          <Feedback
-            quizId={pending.quizId}
-            result={pending}
-            onRetry={() => setPending(null)}
-            onAcknowledge={pending.correct ? acknowledgeCount : null}
-            onContinue={pending.correct ? confirm : null}
-            continueLabelKo="확인"
-          />
-        </div>
+    <WorkshopWorkbench
+      label={topic.titleKo}
+      title={`${topic.titleKo} · ${index + 1}/${topic.stepIds.length}`}
+      onClose={onClose}
+      visual={<span className="workbench-gesture">도형을 밀어서 돌리기</span>}
+      feedback={
+        pending ? (
+          <>
+            {status ? <p role="alert">{status}</p> : null}
+            <Feedback
+              quizId={pending.quizId}
+              result={pending}
+              onRetry={() => setPending(null)}
+              onAcknowledge={pending.correct ? acknowledgeCount : null}
+              onContinue={pending.correct ? confirm : null}
+              continueLabelKo="확인"
+            />
+          </>
+        ) : null
+      }
+    >
+      <h2>{labels[index]}</h2>
+      {index === 0 ? <WorkshopSolidView model={model} /> : null}
+      {index === 1 ? (
+        <WorkshopClassification model={model} onComplete={classifyComplete} />
       ) : null}
-    </>
+      {index === 2 ? (
+        <WorkshopParts model={model} onComplete={partsComplete} />
+      ) : null}
+      {index === 3 ? (
+        <WorkshopCount model={model} onSubmit={submitCount} />
+      ) : null}
+      <WorkshopNavigation
+        onPrevious={index > 0 ? () => moveTo(index - 1) : undefined}
+        onNext={index === 0 ? () => moveTo(index + 1) : undefined}
+      />
+      {progress.getNotice() ? (
+        <p role="status">{progress.getNotice()}</p>
+      ) : null}
+      {status ? <p role="alert">{status}</p> : null}
+    </WorkshopWorkbench>
   );
 }

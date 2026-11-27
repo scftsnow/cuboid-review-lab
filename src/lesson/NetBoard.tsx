@@ -3,6 +3,7 @@ import type { MouseEvent, ReactElement } from "react";
 import type { NetFace, NetLayout } from "../geometry/netLayout";
 // prettier-ignore
 import { expectedFaceInventory, rotateNetFace, translateNetFace } from "../geometry/netLayout";
+import "./netBoard.css";
 // prettier-ignore
 type Notice='INVALID_LAYOUT_INPUT'|'LOCKED_FACE'|'NO_FACE_INVENTORY'|'UNKNOWN_PART_ID';
 // prettier-ignore

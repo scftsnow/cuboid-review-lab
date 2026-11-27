@@ -111,7 +111,7 @@ async function solidFlow(page: Page) {
 // prettier-ignore
 async function sketchFlow(page: Page, member: string) {
  const activity=region(page,"SKETCH");const canvas=activity.locator("canvas");const status=activity.getByRole("status",{name:"결과 확인"});
- const submit=()=>activity.getByTestId("sketch-submit").tap();const next=()=>button(page,"다음 단계").tap();
+ const submit=()=>activity.getByTestId("sketch-submit").tap();const next=()=>button(page,"다음 활동").tap();
  const feedback=(name:string)=>status.getByRole("button",{name});const edge=(a:string,b:string)=>activity.locator(`[data-testid="sketch-edge"][data-edge-key="${[a,b].sort().join("|")}"]`);
  const draw=async(pair:string)=>{const [from,to]=pair.split("-");for(const id of [from,to])await activity.locator(`[data-testid="sketch-point"][data-point-id="${id}"]`).dispatchEvent("click");await expect(edge(from,to)).toHaveCount(1);};
  const style=(value:string)=>activity.locator(`[data-testid="sketch-line-style"][data-style="${value}"]`).tap();
@@ -120,10 +120,10 @@ async function sketchFlow(page: Page, member: string) {
  await expect.poll(async()=>!(await canvas.screenshot()).equals(before)).toBe(true);await next();await activity.locator("[data-testid=\"sketch-reveal\"]").tap();await next();
  await expect(activity).toHaveAttribute("data-step","sketch-fix");await edge("p2","p3").dispatchEvent("click");await style("solid");await next();
  await submit();await expect(status).toContainText("SKETCH_MISSING_EDGE");expect((await ledger(page,member)).count).toBe(1);
- await feedback("다시 하기").tap();await style("solid");await draw("p4-p1");await submit();await expect(status).toContainText("SKETCH_OK");await feedback("계속").tap();
+ await feedback("다시 하기").tap();await style("solid");await draw("p4-p1");await submit();await expect(status).toContainText("SKETCH_OK");await feedback("확인").tap();
  await style("solid");for(const pair of "p1-p2 p2-p3 p3-p4 p4-p1 p1-p5 p2-p6 p3-p7".split(" "))await draw(pair);
  await draw("p5-p6");await edge("p5","p6").dispatchEvent("click");await style("dashed");for(const pair of "p6-p7 p7-p8 p8-p5 p4-p8".split(" "))await draw(pair);
- await expect(activity.locator("[data-testid=\"sketch-edge\"]")).toHaveCount(12);await submit();await expect(status).toContainText("SKETCH_OK");await feedback("계속").tap();
+ await expect(activity.locator("[data-testid=\"sketch-edge\"]")).toHaveCount(12);await submit();await expect(status).toContainText("SKETCH_OK");await feedback("확인").tap();
  await expect(activity.getByTestId("topic-complete")).toBeVisible();
 }
 // prettier-ignore
@@ -132,8 +132,8 @@ async function facesFlow(page: Page, member: string) {
  const status=activity.getByRole("status",{name:"결과 확인"});
  const answer=async(base:string,first:string,second:string)=>{const baseButton=activity.getByTestId("base-face-"+base);if(base==="fTop"){await baseButton.tap();await activity.getByTestId("faces-submit").tap();await expect(status).toContainText("다시 생각해 보세요");expect((await ledger(page,member)).count).toBe(2);await status.getByRole("button",{name:"다시 하기"}).tap();}await baseButton.tap();
   await activity.getByTestId(first+"-face-option-"+opposite(base)).tap();for(const face of faces.filter((id)=>id!==base&&id!==opposite(base)))await activity.getByTestId(second+"-face-option-"+face).tap();
-  await activity.getByTestId("faces-submit").tap();await expect(status).toContainText("정답입니다");await status.getByRole("button",{name:"계속"}).tap();};
- for(const [step,base,first,second] of [["faces-find","fTop","opposite","side"],["faces-select","fLeft","parallel","perpendicular"]] as const){let attempt=0;while(attempt++<8&&(await activity.getAttribute("data-step"))!==step)await button(page,"다음 단계").tap();await expect(activity).toHaveAttribute("data-step",step);await answer(base,first,second);}
+  await activity.getByTestId("faces-submit").tap();await expect(status).toContainText("정답입니다");await status.getByRole("button",{name:"확인"}).tap();};
+ for(const [step,base,first,second] of [["faces-find","fTop","opposite","side"],["faces-select","fLeft","parallel","perpendicular"]] as const){let attempt=0;while(attempt++<8&&(await activity.getAttribute("data-step"))!==step)await button(page,"다음 활동").tap();await expect(activity).toHaveAttribute("data-step",step);await answer(base,first,second);}
  await expect(activity.getByTestId("topic-complete")).toBeVisible();
 }
 // prettier-ignore

@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { gradeNet, type NetGradeHintCode } from "../geometry/netGrade";
 import type { NetLayout, SolidKind as NetKind } from "../geometry/netLayout";
 import NetBoard from "../lesson/NetBoard";
+import { renderLessonVisual } from "../lesson/lessonVisual";
 import {
   acknowledgeFeedback,
   getExhibit,
@@ -10,7 +11,11 @@ import {
   submit,
 } from "../progress/store";
 
-type Props = { topicId: "NET-C" | "NET-R"; onBack: () => void };
+type Props = {
+  topicId: "NET-C" | "NET-R";
+  onBack: () => void;
+  visualTarget?: HTMLElement | null;
+};
 
 const HINT_TEXT: Record<NetGradeHintCode, string> = {
   ADD_MISSING_FACE: "빠진 면을 추가하세요.",
@@ -48,7 +53,11 @@ function hintMessages(hints: readonly { code: NetGradeHintCode }[]): string[] {
     : ["전개도가 닫히지 않았습니다. 면 위치를 확인하세요."];
 }
 
-export function WorkshopNetEditor({ topicId, onBack }: Props): ReactElement {
+export function WorkshopNetEditor({
+  topicId,
+  onBack,
+  visualTarget,
+}: Props): ReactElement {
   const kind: NetKind = topicId === "NET-C" ? "cube" : "cuboid";
   const quizId = topicId === "NET-C" ? "net-c-full-check" : "net-r-full-check";
   const stepId = topicId === "NET-C" ? "net-c-build" : "net-r-build";
@@ -142,16 +151,19 @@ export function WorkshopNetEditor({ topicId, onBack }: Props): ReactElement {
       <p data-testid="net-editor-review">
         저장한 전개도를 다시 열었습니다. 면을 이동하거나 회전해 수정하세요.
       </p>
-      <NetBoard
-        kind={kind}
-        mode="blank"
-        sideLengths={layout.sideLengths}
-        layout={layout}
-        selectedPartId={selectedPartId}
-        onChange={changeLayout}
-        onSelect={setSelectedPartId}
-        onNotice={boardNotice}
-      />
+      {renderLessonVisual(
+        <NetBoard
+          kind={kind}
+          mode="blank"
+          sideLengths={layout.sideLengths}
+          layout={layout}
+          selectedPartId={selectedPartId}
+          onChange={changeLayout}
+          onSelect={setSelectedPartId}
+          onNotice={boardNotice}
+        />,
+        visualTarget,
+      )}
       {hints.length > 0 && (
         <ul role="alert" data-testid="net-editor-hints">
           {hints.map((hint) => (

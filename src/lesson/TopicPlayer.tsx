@@ -1,4 +1,10 @@
 import { createElement, useEffect, useState, type ReactNode } from "react";
+import {
+  ErrorScreen,
+  TopicActivityView,
+  type Notice,
+  type TopicStepView,
+} from "./TopicActivityView";
 import Feedback, { type QuizFeedbackResult } from "./Feedback";
 import {
   normalizeSteps,
@@ -27,13 +33,11 @@ export type ProgressStore = {
   getNotice?(): string | null;
 };
 // prettier-ignore
-export type LessonProps = { topicId: string; stepId: string; quizId?: string; onSubmit(result: LessonSubmission): void; onBackToMap?: () => void };
+export type LessonProps = { topicId: string; stepId: string; quizId?: string; onSubmit(result: LessonSubmission): void; onBackToMap?: () => void; visualTarget?: HTMLElement | null };
 // prettier-ignore
 export type LessonRegistry = Readonly<Record<string, (props: LessonProps) => ReactNode>>;
 // prettier-ignore
-export type TopicPlayerProps = { topicId: string; resumeStepId?: string | null; topicSpec: TopicSpec | null; store: ProgressStore | null; lessons: LessonRegistry | null; onReturnToMap: () => void };
-// prettier-ignore
-type Notice = { code: string; message: string };
+export type TopicPlayerProps = { topicId: string; resumeStepId?: string | null; topicSpec: TopicSpec | null; store: ProgressStore | null; lessons: LessonRegistry | null; onReturnToMap: () => void; visualTarget?: HTMLElement | null; renderStep?: (view: TopicStepView) => ReactNode };
 // prettier-ignore
 type PendingView = QuizFeedbackResult & { netLayout?: unknown };
 
@@ -92,14 +96,6 @@ function findLesson(lessons: LessonRegistry, topicId: string, step: NormalStep) 
   return null;
 }
 
-// prettier-ignore
-function ErrorScreen({ notice, onReturnToMap }: { notice: Notice; onReturnToMap?: () => void }) {
-  return createElement("section", { role: "alert", "aria-label": notice.code, "data-code": notice.code },
-    createElement("h2", null, "화면을 열 수 없습니다"),
-    createElement("p", null, notice.message),
-    onReturnToMap ? createElement("button", { type: "button", onClick: onReturnToMap }, "지도로 돌아가기") : null);
-}
-
 export function TopicPlayer({
   topicId,
   resumeStepId,
@@ -107,6 +103,8 @@ export function TopicPlayer({
   store,
   lessons,
   onReturnToMap,
+  visualTarget,
+  renderStep,
 }: TopicPlayerProps) {
   const topic = findTopic(topicId);
   const steps = topicSpec ? normalizeSteps(topicSpec) : [];
@@ -173,9 +171,6 @@ export function TopicPlayer({
   const stepLabel = step.label === step.id ? null : step.label;
   // prettier-ignore
   const complete = required.every((quizId) => acknowledged.includes(quizId) || initialAcknowledged.includes(quizId));
-  const alreadyAcknowledged = pending
-    ? acknowledged.includes(pending.quizId)
-    : false;
   const Lesson = findLesson(lessons, topicId, step);
 
   // prettier-ignore
@@ -214,37 +209,41 @@ export function TopicPlayer({
     return true;
   }
 
-  // prettier-ignore
   function handleRetry() {
     setPending(null);
     setRetryKey((value) => value + 1);
     setNotice(null);
   }
 
-  // prettier-ignore
   function handleMapReturn() {
     if (pending && !handleAcknowledge()) return;
     onReturnToMap();
   }
 
   // prettier-ignore
-  return createElement("section", { "aria-label": "주제 학습", "data-topic": topicId, "data-step": step.id },
-    createElement("header", null,
-      createElement("h2", null, topic.titleKo),
-      createElement("p", null, "단계 " + (safeIndex + 1) + " / " + steps.length + (stepLabel ? ": " + stepLabel : ""))),
-    complete ? createElement("section", { role: "status", "aria-label": "완료 블록", "data-testid": "topic-complete", "data-reason": pending && alreadyAcknowledged ? "PREVIOUS_BLOCK_RETAINED" : undefined, "data-celebration": complete && required.some((quizId) => !initialAcknowledged.includes(quizId)) ? "complete" : undefined },
+  const completion = complete ? createElement("section", { role: "status", "aria-label": "완료 블록", "data-testid": "topic-complete", "data-reason": pending && acknowledged.includes(pending.quizId) ? "PREVIOUS_BLOCK_RETAINED" : undefined, "data-celebration": required.some((quizId) => !initialAcknowledged.includes(quizId)) ? "complete" : undefined },
       createElement("h3", null, "완료 블록"),
-      createElement("p", null, "필수 결과를 모두 확인했습니다.")) : null,
-    notice ? createElement("p", { role: "alert", "data-code": notice.code }, notice.message) : null,
-    pending
-      ? createElement(Feedback, { quizId: pending.quizId, result: pending, acknowledged: false, canRetry: true, onRetry: handleRetry, onAcknowledge: handleAcknowledge, onContinue: () => undefined, onReturnToMap })
-      : createElement("section", { "aria-label": "활동", "data-step-id": step.id },
-        step.description ? createElement("p", null, step.description) : null,
-        Lesson
-          ? createElement(Lesson, { topicId, stepId: step.id, quizId: step.quizId, onSubmit: handleSubmit, key: (step.quizId ?? step.id) + "-" + retryKey })
-          : createElement("p", null, step.kind === "quiz" ? "조작 후 제출해 주세요." : "내용을 확인하고 다음 단계로 넘어가세요."),
-        step.quizId ? null : createElement("button", { type: "button", onClick: () => goTo(safeIndex + 1) }, "다음 단계")),
-    createElement("button", { type: "button", onClick: handleMapReturn }, "지도로 돌아가기"));
+      createElement("p", null, "필수 결과를 모두 확인했습니다.")) : null;
+  // prettier-ignore
+  const activity = !pending ? createElement("section", { "aria-label": "활동", "data-step-id": step.id },
+    step.description ? createElement("p", null, step.description) : null,
+    Lesson ? createElement(Lesson, { topicId, stepId: step.id, quizId: step.quizId, onSubmit: handleSubmit, visualTarget, key: (step.quizId ?? step.id) + "-" + retryKey })
+      : createElement("p", null, step.kind === "quiz" ? "조작 후 제출해 주세요." : "내용을 확인하고 다음 단계로 넘어가세요."),
+    !renderStep && !step.quizId ? createElement("button", { type: "button", onClick: () => goTo(safeIndex + 1) }, "다음 단계") : null) : null;
+  // prettier-ignore
+  const feedback = pending ? createElement(Feedback, { quizId: pending.quizId, result: pending, acknowledged: false, canRetry: true, onRetry: handleRetry, onAcknowledge: handleAcknowledge, onContinue: () => undefined, continueLabelKo: renderStep ? "확인" : undefined, onReturnToMap: renderStep ? undefined : onReturnToMap }) : null;
+  const status = notice ? (
+    <p role="alert" data-code={notice.code}>
+      {notice.message}
+    </p>
+  ) : null;
+  // prettier-ignore
+  return <TopicActivityView topicId={topicId} title={topic.titleKo} stepId={step.id} stepLabel={stepLabel}
+    position={safeIndex + 1} total={steps.length} completion={completion}
+    status={status} activity={activity} feedback={feedback} renderStep={renderStep}
+    previous={safeIndex > 0 ? () => goTo(safeIndex - 1) : undefined}
+    next={!step.quizId && safeIndex < steps.length - 1 ? () => goTo(safeIndex + 1) : undefined}
+    onReturn={handleMapReturn} />;
 }
 
 export default TopicPlayer;
