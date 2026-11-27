@@ -138,7 +138,7 @@ async function sketchDraw(page: Page, pair: string): Promise<void> {
 }
 async function sketchFlow(page: Page, memberId: string): Promise<void> {
   const activity = sketch(page);
-  const canvas = activity.locator("canvas");
+  const canvas = page.locator("canvas.village-canvas");
   const submit = () => activity.getByTestId("sketch-submit").tap();
   const next = () => button(page, "다음 활동").tap();
   const feedback = (name: string) =>
@@ -162,26 +162,28 @@ async function sketchFlow(page: Page, memberId: string): Promise<void> {
   await sketchStyle(page, "solid");
   await next();
   await submit();
-  await expect(sketchStatus(page)).toContainText("SKETCH_MISSING_EDGE");
+  await expect(sketchStatus(page)).toContainText("모서리 2개가 빠졌어요");
   await expectRewards(page, memberId, []);
   await feedback("다시 하기").tap();
   await sketchStyle(page, "solid");
   await sketchDraw(page, "p4-p1");
+  await sketchStyle(page, "dashed");
+  await sketchDraw(page, "p4-p8");
   await submit();
-  await expect(sketchStatus(page)).toContainText("SKETCH_OK");
+  await expect(sketchStatus(page)).toContainText("정답입니다");
   await feedback("확인").tap();
   await sketchStyle(page, "solid");
-  const solid = "p1-p2 p2-p3 p3-p4 p4-p1 p1-p5 p2-p6 p3-p7".split(" ");
+  const solid = "p1-p2 p2-p3 p3-p4 p4-p1 p1-p5 p2-p6 p3-p7 p5-p6 p6-p7".split(
+    " ",
+  );
   for (const pair of solid) await sketchDraw(page, pair);
-  await sketchDraw(page, "p5-p6");
-  await sketchEdge(page, "p5", "p6").dispatchEvent("click");
   await sketchStyle(page, "dashed");
-  const dashed = "p6-p7 p7-p8 p8-p5 p4-p8".split(" ");
+  const dashed = "p7-p8 p8-p5 p4-p8".split(" ");
   for (const pair of dashed) await sketchDraw(page, pair);
   const edges = sketch(page).locator('[data-testid="sketch-edge"]');
   await expect(edges).toHaveCount(12);
   await submit();
-  await expect(sketchStatus(page)).toContainText("SKETCH_OK");
+  await expect(sketchStatus(page)).toContainText("정답입니다");
   await feedback("확인").tap();
   await expect(activity.getByTestId("topic-complete")).toBeVisible();
 }
@@ -236,15 +238,13 @@ const flows: Record<Exclude<WorkshopTopic, "SOLID">, Run> = {
 for (const [topic, run] of Object.entries(flows))
   test(`${topic} 공방 활동과 복습`, ({ page }) =>
     scenario(page, topic as WorkshopTopic, run));
+// prettier-ignore
 test("WV: 다섯 문 접근과 공방 복귀", async ({ page }) => {
   const student = await createVillageTouchStudent(page);
   for (const topic of Object.keys(DOORS) as WorkshopTopic[]) {
     await student.openWorkshop(topic);
-    const panel = page.locator("aside.workbench-panel");
-    await expect(panel).toContainText(DOORS[topic].title);
+    await expect(region(page, topic)).toContainText(DOORS[topic].title);
     await student.returnToDoor(topic);
-    await expect(page.locator(".village-action span")).toHaveText(
-      DOORS[topic].label,
-    );
+    await expect(page.locator(".village-action span")).toHaveText(DOORS[topic].label);
   }
 });

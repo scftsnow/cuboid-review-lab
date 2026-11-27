@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   baseFaceRelations,
   type FaceRelationResult,
@@ -13,6 +13,7 @@ import {
 import { buildSolidScene } from "../scene/solidScene";
 import { Viewport } from "../scene/Viewport";
 import { renderLessonVisual } from "./lessonVisual";
+import { useStudyDisplay } from "../scene/useStudyDisplay";
 import { findTopic } from "./topics";
 import type { LessonProps } from "./TopicPlayer";
 
@@ -61,7 +62,7 @@ function expectedFor(relations: FaceRelations, category: FaceCategory): readonly
 }
 
 function labelOf(id: string): string {
-  return (FACE_LABELS[id as SolidFaceId] ?? id) + "(" + id + ")";
+  return FACE_LABELS[id as SolidFaceId] ?? "선택한 면";
 }
 
 // prettier-ignore
@@ -76,6 +77,7 @@ export default function FacesLesson({
   quizId,
   onSubmit,
   visualTarget,
+  studyDisplay,
 }: LessonProps) {
   const quiz = resolveQuiz(quizId, stepId);
   const mode: Mode =
@@ -95,7 +97,9 @@ export default function FacesLesson({
   // prettier-ignore
   const relation: FaceRelationResult = topology.ok ? baseFaceRelations(toRelationTopology(topology.value), baseFaceId) : { ok: false, code: "INVALID_TOPOLOGY" };
   // prettier-ignore
-  const scene = useMemo(() => topology.ok ? buildSolidScene(topology.value, { highlightedIds: [baseFaceId] }) : null, [topology, baseFaceId]);
+  const standaloneHighlight = studyDisplay ? null : baseFaceId;
+  // prettier-ignore
+  const scene = useMemo(() => topology.ok ? buildSolidScene(topology.value, { visibleParts: ["face", "edge"], opaqueFaces: true, highlightedIds: standaloneHighlight ? [standaloneHighlight] : [] }) : null, [topology, standaloneHighlight]);
   const activeCategories = ACTIVE_CATEGORIES[mode];
   // prettier-ignore
   const questionTitle = mode === "base" ? "다른 밑면과 옆면 찾기" : "평행·수직인 면 찾기";
@@ -108,6 +112,13 @@ export default function FacesLesson({
   function chooseBase(id: string) { setBaseFaceId(id); resetSelection(); }
   // prettier-ignore
   function handlePick(id: string | null) { if (id && id in FACE_LABELS) chooseBase(id); }
+  useStudyDisplay(studyDisplay, scene?.scene ?? null, scene?.pickables ?? [], {
+    scale: 1.05,
+    onPick: handlePick,
+  });
+  useEffect(() => {
+    if (scene) studyDisplay?.highlight(scene.pickables, [baseFaceId]);
+  }, [baseFaceId, scene, studyDisplay]);
 
   // prettier-ignore
   function submitSelection(): void {
@@ -131,8 +142,8 @@ export default function FacesLesson({
   return (
     <section data-testid="faces-lesson" aria-label="면 관계 학습">
       {!visualTarget ? <h3>면의 성질</h3> : null}
-      <p>기준 면을 정하고 다른 면을 찾아 보세요. 도형을 돌려도 기준 면은 유지됩니다.</p>
-      {renderLessonVisual(<div data-testid="faces-viewport">
+      <p>도형을 돌려 보고 기준 면을 골라 보세요. 선택한 면이 주황색으로 표시돼요.</p>
+      {studyDisplay ? null : renderLessonVisual(<div data-testid="faces-viewport">
         <Viewport sceneId={"faces-" + solidKind} scene={scene?.scene ?? null} camera={{ position: [3.5, 2.5, 4.5], target: [0, 0, 0] }} pickables={scene?.pickables} onPick={handlePick} ariaLabelKo="면을 고르고 도형을 돌려 보세요" />
       </div>, visualTarget)}
       <fieldset data-testid="faces-solid-kind">
@@ -147,22 +158,20 @@ export default function FacesLesson({
           <button key={id} type="button" aria-pressed={baseFaceId === id} aria-label={"기준 면 " + FACE_LABELS[id]} data-testid={"base-face-" + id} onClick={() => chooseBase(id)}>{FACE_LABELS[id]}</button>
         ))}
       </fieldset>
-      {relation.ok ? (
+      {relation.ok && quiz ? (
         <p data-testid="faces-question">
           기준 면 {labelOf(baseFaceId)} · {questionTitle}.{" "}
           {mode === "base"
             ? "기준 면과 마주 보는 밑면 1개와 나머지 옆면 4개를 각각 선택하세요."
             : "기준 면과 평행인 면 1개와 수직인 면 4개를 선택하세요."}
         </p>
-      ) : (
-        <p role="alert" data-testid="faces-relation-error">{relation.code}</p>
-      )}
+      ) : null}
+      {!relation.ok ? <p role="alert" data-testid="faces-relation-error" data-code={relation.code}>기준 면을 다시 골라 주세요.</p> : null}
       {!quizId ? (
         <div data-testid="faces-explain">
           <p>{mode === "base"
-            ? "맞은편 면 두 개를 밑면이라고 하고, 나머지 네 면을 옆면이라고 합니다."
-            : "마주 보는 두 면은 평행하고, 이웃한 면은 만나서 직각이 됩니다."}</p>
-          <p>도형을 돌려도 정한 기준 면은 그대로 유지됩니다.</p>
+            ? "상자에서 한 면을 밑면으로 정하면 마주 보는 면도 밑면이에요. 밑면과 모서리를 맞댄 네 면이 옆면이에요."
+            : "기준 면과 마주 보는 면은 아무리 늘려도 만나지 않아서 평행이에요. 기준 면과 모서리를 맞댄 면은 직각으로 만나서 수직이에요."}</p>
         </div>
       ) : null}
       {quizUnavailable ? (

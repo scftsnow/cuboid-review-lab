@@ -11,7 +11,7 @@ type Mode='predict'|'repair'|'partial'|'blank';
 type Rect = { x: number; y: number; w: number; h: number };
 type Point = [number, number];
 // prettier-ignore
-type Props={kind:'cube'|'cuboid';mode?:Mode|null;sideLengths:readonly [number,number,number];
+type Props={kind:'cube'|'cuboid';mode?:Mode|null;sideLengths:readonly [number,number,number];editable?:boolean;
   layout?:NetLayout|null;selectedPartId?:string|null;highlightedPartIds?:readonly string[]|null;
   fixedFaceIds?:readonly string[];onChange?:(layout:NetLayout)=>void;
   onSelect?:(partId:string)=>void;onNotice?:(code:Notice)=>void};
@@ -51,7 +51,7 @@ function knownPartIdsOf(faces:readonly NetFace[]):ReadonlySet<string> {
 }
 // prettier-ignore
 export function NetBoard(props:Props):ReactElement|null {
-  const {kind,mode,sideLengths,layout,selectedPartId,highlightedPartIds,fixedFaceIds,onChange,onSelect,onNotice}=props;
+  const {kind,mode,sideLengths,layout,selectedPartId,highlightedPartIds,fixedFaceIds,onChange,onSelect,onNotice,editable=true}=props;
   const validKind=kind==='cube'||kind==='cuboid';
   const validSides=Array.isArray(sideLengths)&&sideLengths.length===3&&
     sideLengths.every(v=>Number.isFinite(v)&&v>0)&&
@@ -128,13 +128,14 @@ export function NetBoard(props:Props):ReactElement|null {
   };
   return (
     <section className="net-board-root" data-net-board-root="" data-topic={kind==='cube'?'cube':'rect'} data-mode={currentMode}>
-      <div className="face-palette-list" role="group" aria-label="면 팔레트">
+      {editable && <div className="face-palette-list" role="group" aria-label="붙일 면 고르기">
         {palette.map((item,index)=>{
           const remaining=item.count-(placed.get(sizeKey(item.width,item.height))??0);
-          return createElement('face-palette',{
-            key:item.key,className:'face-palette','data-face-kind':kind==='cube'?'cube-face':'rect-face',
+          return createElement('button',{
+            key:item.key,type:'button',className:'face-palette','data-face-kind':kind==='cube'?'cube-face':'rect-face',
             'data-width':item.width,'data-height':item.height,'data-remaining':remaining,
             'data-active':paletteIndex===index?'true':'false',
+            disabled:remaining<=0, 'aria-pressed':paletteIndex===index,
             onClick:(event:MouseEvent)=>{
               event.stopPropagation();
               if(remaining<=0){notify('NO_FACE_INVENTORY');return}
@@ -142,7 +143,7 @@ export function NetBoard(props:Props):ReactElement|null {
             },
           },item.width+'×'+item.height);
         })}
-      </div>
+      </div>}
       <svg className="net-grid" aria-label="전개도 격자"
         viewBox={`${bounds.minX-0.5} ${bounds.minY-0.5} ${bounds.maxX-bounds.minX+2} ${bounds.maxY-bounds.minY+2}`}>
         {Array.from({length:bounds.maxY-bounds.minY+1},(_row,row)=>
@@ -150,7 +151,7 @@ export function NetBoard(props:Props):ReactElement|null {
             const x=bounds.minX+column,y=bounds.minY+row;
             if(rects.some(r=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h))return null;
             return <rect key={x+','+y} className="net-cell" data-grid-cell="" data-grid-x={x} data-grid-y={y}
-              x={x+0.05} y={y+0.05} width={0.9} height={0.9} onClick={event=>place(x,y,event)} />;
+              x={x+0.05} y={y+0.05} width={0.9} height={0.9} onClick={editable ? event=>place(x,y,event) : undefined} />;
           }))}
         {faces.map(face=>{
           const rect=rectOf(face);
@@ -158,7 +159,6 @@ export function NetBoard(props:Props):ReactElement|null {
             data-grid-y={face.origin.y} data-rot={face.quarterTurns*90} data-part-id={face.id}
             {...highlight(face.id)} onClick={event=>choose(face.id,event)}>
             <rect className="net-face-shape" x={rect.x} y={rect.y} width={rect.w} height={rect.h} />
-            <text className="net-face-label" x={rect.x+0.2} y={rect.y+0.5} pointerEvents="none">{face.id}</text>
             {EDGES.map(index=>{
               const partId=face.id+':edge:'+index,band=edgeBand(rect,index);
               return <rect key={partId} className="net-edge-hit" data-part-id={partId} {...highlight(partId)}
@@ -172,11 +172,11 @@ export function NetBoard(props:Props):ReactElement|null {
           </g>;
         })}
       </svg>
-      <div className="net-board-actions" role="group" aria-label="전개도 조작">
-        <button type="button" data-board-action="rotate" disabled={!active} onClick={rotate}>회전</button>
-        <button type="button" data-board-action="remove" disabled={!active} onClick={remove}>제거</button>
+      {(editable || selected || highlights.size > 0) && <div className="net-board-actions" role="group" aria-label="전개도 조작">
+        {editable && <button type="button" data-board-action="rotate" disabled={!active} onClick={rotate}>면 돌리기</button>}
+        {editable && <button type="button" data-board-action="remove" disabled={!active} onClick={remove}>면 빼기</button>}
         <button type="button" data-board-action="clear-selection" disabled={!selected&&highlights.size===0} onClick={()=>onSelect?.('')}>선택 해제</button>
-      </div>
+      </div>}
     </section>
   );
 }

@@ -177,7 +177,7 @@ export async function verifyNetWorkshopFlow(
   );
 
   await gotoStep(page, `${prefix}-complete`);
-  await submit(page, false, /INCOMPLETE_FACE_SET/);
+  await submit(page, false, /빠진 면을 올바른 크기로/);
   await retryFeedback(page);
   await placeFace(page, 0, flow.placement);
   await setFold(page, true);

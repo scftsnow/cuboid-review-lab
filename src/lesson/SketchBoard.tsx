@@ -119,7 +119,7 @@ export function SketchBoard({
       reportError("LOCKED_EDGE");
       return;
     }
-    setSelectedEdgeKey(key);
+    setSelectedEdgeKey(null);
     commit({ ...currentEdges, [key]: lineStyle });
   }
   function handleEdgeClick(key: string, isLocked: boolean) {
@@ -170,57 +170,46 @@ export function SketchBoard({
       data-problem={problem}
       data-target-id={targetId}
     >
-      <div className="sketch-board-info">
-        <span
-          data-testid="sketch-target"
-          data-kind={typeof target === "object" ? "sketch" : "review"}
+      <span
+        hidden
+        data-testid="sketch-fixed-view"
+        data-fixed-view-id={viewId}
+      />
+      {disabled ? (
+        <div className="sketch-legend" aria-label="모서리 표시">
+          <span>보이는 모서리 · 실선</span>
+          <span>가려진 모서리 · 점선</span>
+        </div>
+      ) : (
+        <div
+          className="sketch-style-controls"
+          role="group"
+          aria-label="선 종류"
         >
-          대상 도형: {targetId || "직육면체"}
-        </span>
-        <span data-testid="sketch-fixed-view" data-fixed-view-id={viewId}>
-          기준 시점: {viewId || "기준"}
-        </span>
-      </div>
-
-      <div className="sketch-style-controls" role="group" aria-label="선 종류">
-        <button
-          type="button"
-          data-testid="sketch-line-style"
-          data-style="solid"
-          aria-pressed={lineStyle === "solid"}
-          disabled={disabled}
-          onClick={() => chooseStyle("solid")}
-        >
-          실선 · 보이는 모서리
-        </button>
-        <button
-          type="button"
-          data-testid="sketch-line-style"
-          data-style="dashed"
-          aria-pressed={lineStyle === "dashed"}
-          disabled={disabled}
-          onClick={() => chooseStyle("dashed")}
-        >
-          점선 · 가려진 모서리
-        </button>
-        <button
-          type="button"
-          data-testid="sketch-edge-remove"
-          disabled={
-            disabled || selectedEdgeKey === null || selectedEdgeKey in locked
-          }
-          onClick={removeSelectedEdge}
-        >
-          선택 선 지우기
-        </button>
-      </div>
-
-      <p className="sketch-style-note">
-        현재 선 종류:{" "}
-        <strong data-testid="sketch-current-style">
-          {lineStyle === "solid" ? "실선" : "점선"}
-        </strong>
-      </p>
+          {(["solid", "dashed"] as const).map((style) => (
+            <button
+              key={style}
+              type="button"
+              data-testid="sketch-line-style"
+              data-style={style}
+              aria-pressed={lineStyle === style}
+              onClick={() => chooseStyle(style)}
+            >
+              {style === "solid"
+                ? "실선 · 보이는 모서리"
+                : "점선 · 가려진 모서리"}
+            </button>
+          ))}
+          <button
+            type="button"
+            data-testid="sketch-edge-remove"
+            disabled={selectedEdgeKey === null || selectedEdgeKey in locked}
+            onClick={removeSelectedEdge}
+          >
+            선택한 선 지우기
+          </button>
+        </div>
+      )}
 
       <SketchBoardCanvas
         positions={positions}
@@ -233,14 +222,16 @@ export function SketchBoard({
         onEdgeClick={handleEdgeClick}
       />
 
-      <p
-        className="sketch-board-status"
-        data-testid="sketch-status"
-        data-error-code={errorCode ?? ""}
-        role="status"
-      >
-        {status}
-      </p>
+      {!disabled ? (
+        <p
+          className="sketch-board-status"
+          data-testid="sketch-status"
+          data-error-code={errorCode ?? ""}
+          role="status"
+        >
+          {status}
+        </p>
+      ) : null}
     </section>
   );
 }

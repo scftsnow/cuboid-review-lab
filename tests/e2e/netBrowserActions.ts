@@ -93,9 +93,13 @@ export async function gotoStep(page: Page, step: string): Promise<void> {
 
 export async function slideTo(page: Page, closed: boolean): Promise<void> {
   const slider = page.getByTestId("fold-slider");
+  if (!(await page.locator(".fold-view").isVisible()))
+    await page.locator('[data-net-view="fold"]').click();
   await slider.focus();
   await page.keyboard.press(closed ? "End" : "Home");
 }
+
+const showFlat = (page: Page) => page.locator('[data-net-view="flat"]').click();
 
 export async function setFold(page: Page, closed: boolean): Promise<void> {
   await slideTo(page, closed);
@@ -111,6 +115,8 @@ export async function moveFace(
   x: number,
   y: number,
 ): Promise<void> {
+  const wasFolded = await page.locator(".fold-view").isVisible();
+  await showFlat(page);
   await page
     .locator(`g.net-board[data-face-id="${id}"] rect.net-face-shape`)
     .dispatchEvent("click");
@@ -123,6 +129,7 @@ export async function moveFace(
   await expect(
     page.locator(`g.net-board[data-face-id="${id}"]`),
   ).toHaveAttribute("data-grid-y", String(y));
+  if (wasFolded) await slideTo(page, true);
 }
 
 export async function placeFace(
@@ -130,10 +137,11 @@ export async function placeFace(
   palette: number,
   placement: Placement,
 ): Promise<void> {
+  await showFlat(page);
   const [x, y, , height] = placement;
   const rotations = height === undefined ? 0 : 1;
   const id = `F${(await page.locator("g.net-board").count()) + 1}`;
-  await page.locator("face-palette").nth(palette).click();
+  await page.locator("button.face-palette").nth(palette).click();
   await page
     .locator(`rect[data-grid-cell][data-grid-x="${x}"][data-grid-y="${y}"]`)
     .dispatchEvent("click");
@@ -156,6 +164,7 @@ export async function checkCorrespondence(
   vertexMinimum: number,
 ): Promise<void> {
   const folded = page.locator(".fold-view");
+  await showFlat(page);
   await expect(page.locator(".fold-view")).toHaveAttribute(
     "data-fold-state",
     "closed",

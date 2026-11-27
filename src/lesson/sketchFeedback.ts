@@ -13,12 +13,10 @@ export function hintFor(reason: string, grade: SketchGrade): string {
   if (reason === "SKETCH_EMPTY_ANSWER")
     return "두 점을 눌러 선을 하나 이상 그어 주세요.";
   if (reason === "SKETCH_MISSING_EDGE")
-    return "빠진 선을 이어 주세요: " + grade.missing.join(", ");
+    return `모서리 ${grade.missing.length}개가 빠졌어요. 앞면부터 살피고, 상자 뒤에 가려진 모서리까지 이어 보세요.`;
   if (reason === "SKETCH_EXTRA_EDGE")
-    return "문제에 없는 선을 지워 주세요: " + grade.extra.join(", ");
+    return "상자의 모서리가 아닌 선이 있어요. 면을 가로지르는 선이 있는지 살펴보고 지워 보세요.";
   if (reason === "WRONG_EDGE_STYLE")
-    return "실선과 점선을 다시 확인하세요: " + grade.wrongStyle.join(", ");
-  if (reason === "SKETCH_OK")
-    return "가시 모서리는 실선, 가려진 모서리는 점선입니다.";
-  return "입력을 확인해 주세요: " + reason;
+    return "실선과 점선을 다시 확인하세요. 뒤쪽 아래 왼쪽 꼭짓점에 모이는 세 모서리만 점선이에요.";
+  return "모서리의 양 끝을 다시 확인해 주세요.";
 }

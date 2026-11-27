@@ -186,7 +186,7 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.")).toBeVisible();
   await expect(heading(page, "새 도형 분류하기")).toBeVisible();
   await expect(page.getByText("문제 1 / 4", { exact: true })).toBeVisible();
-  await checkExplanation(page, () => choices.getByRole("button", { name: "직육면체", exact: true }).tap(), "직사각형 여섯 면이에요.", "✓ 정답입니다!");
+  await checkExplanation(page, () => choices.getByRole("button", { name: "직육면체", exact: true }).tap(), "직사각형 여섯 면이에요.", "✓ 정답입니다!"); await button(page, "다음 도형").tap();
   await expect(page.getByText("문제 2 / 4", { exact: true })).toBeVisible();
   const cubeAnswer = choices.getByRole("button", { name: "정육면체", exact: true });
   await cubeAnswer.tap();
@@ -198,16 +198,15 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.", { exact: true })).toBeVisible();
   await expect(page.getByText("문제 2 / 4", { exact: true })).toBeVisible();
   const cuboidAnswer = choices.getByRole("button", { name: "직육면체", exact: true });
-  await cuboidAnswer.tap();
+  await checkExplanation(page, () => cuboidAnswer.tap(), "모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");
   await expect(cubeAnswer).toHaveAttribute("aria-pressed", "true");
   await expect(cuboidAnswer).toHaveAttribute("aria-pressed", "true");
-  await checkExplanation(page, () => cuboidAnswer.tap(), "모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");
-  await expectSolidReward(page, memberId, 0);
+  await expectSolidReward(page, memberId, 0); await button(page, "다음 도형").tap();
   for (const [problem, explanation] of [[3, "직사각형 여섯 면이 아니에요."], [4, "삼각형 면이 있는 기둥이에요."]] as const) {
     await expect(page.getByText(`문제 ${problem} / 4`, { exact: true })).toBeVisible();
     await expect(page.locator("canvas").first()).toBeVisible();
     await page.screenshot({ path: info.outputPath(`shape-${problem}.png`) });
-    await checkExplanation(page, () => choices.getByRole("button", { name: "그 외", exact: true }).tap(), explanation);
+    await checkExplanation(page, () => choices.getByRole("button", { name: "그 외", exact: true }).tap(), explanation); await button(page, problem === 4 ? "다음 활동" : "다음 도형").tap();
   }
   await expect(heading(page, "구성 요소 알아보기")).toBeVisible(); await expect(button(page, "다음 활동")).toHaveCount(0);
   await verifyWorkshopPartTouches(page);

@@ -17,6 +17,7 @@ export type SolidSceneTopology = {
 export interface SolidSceneOptions {
   readonly visibleParts?: readonly PartKind[];
   readonly highlightedIds?: readonly string[];
+  readonly opaqueFaces?: boolean;
 }
 
 export interface SolidSceneResult {
@@ -39,9 +40,10 @@ function createPickable(
   kind: PartKind,
   geometry: THREE.BufferGeometry,
   highlighted: boolean,
+  opaqueFaces = false,
 ): THREE.Mesh {
   const opacity =
-    kind === "face"
+    kind === "face" && !opaqueFaces
       ? highlighted
         ? HIGHLIGHTED_FACE_OPACITY
         : FACE_OPACITY
@@ -84,7 +86,13 @@ export function buildSolidScene(
     kind: PartKind,
     geometry: THREE.BufferGeometry,
   ): void {
-    const part = createPickable(id, kind, geometry, highlightedIds.has(id));
+    const part = createPickable(
+      id,
+      kind,
+      geometry,
+      highlightedIds.has(id),
+      options.opaqueFaces ?? false,
+    );
     scene.add(part);
     result.pickables.push(part);
   }

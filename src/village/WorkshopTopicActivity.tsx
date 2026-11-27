@@ -171,6 +171,7 @@ export function WorkshopTopicActivity({
         lessons={lessons}
         onReturnToMap={onClose}
         visualTarget={visualTarget}
+        studyDisplay={model}
         renderStep={({
           title,
           heading,
@@ -197,7 +198,7 @@ export function WorkshopTopicActivity({
             <h2>{heading}</h2>
             {content}
             <WorkshopNavigation onPrevious={previous} onNext={next} />
-            {completed ? (
+            {completed && position === total ? (
               <div role="group" aria-label="복습과 수정">
                 <button type="button" onClick={() => setView("parts")}>
                   부품 수정

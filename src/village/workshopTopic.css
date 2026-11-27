@@ -58,7 +58,7 @@
   margin: 0.18rem;
 }
 
-.workshop-topic :is(button, input, face-palette) {
+.workshop-topic :is(button, input) {
   touch-action: manipulation;
 }
 
@@ -66,6 +66,20 @@
   display: grid;
   min-height: 44px;
   align-content: center;
+}
+
+.workshop-topic .fold-view[data-on-workbench] {
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+}
+
+.workbench-panel .sketch-legend {
+  padding-inline: 0;
+}
+
+.workshop-topic .workbench-panel .sketch-board-svg {
+  max-height: min(26dvh, 10rem);
 }
 
 .workshop-topic [aria-label="복습과 수정"] {
@@ -165,16 +179,21 @@
   background: #ffd166;
 }
 
+.sketch-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  padding: 0.2rem 0.3rem;
+  font-size: 0.9rem;
+}
+
+.workshop-topic .sketch-style-controls button[aria-pressed="true"] {
+  background: #3c624c;
+  color: #fff8ea;
+}
+
 .workshop-topic .net-vertex-hit {
   r: 0.24;
-}
-
-.workshop-topic [data-testid="sketch-point"] circle {
-  r: 30px;
-}
-
-.workshop-topic [data-testid="sketch-edge"] line[stroke="transparent"] {
-  stroke-width: 60px;
 }
 
 @media (orientation: portrait) {

@@ -10,10 +10,12 @@ type Style = "solid" | "dashed";
 const BOARD = '[data-testid="sketch-board"]';
 const FIXED = '[data-testid="sketch-fixed-view"]';
 const ENTRY = '[data-topic-id="SKETCH"], button:has-text("겨냥도")';
-const FIXED_VIEW = "front";
+const FIXED_VIEW = "front-top-right";
 const TARGET = "cuboid-sketch-1";
-const SOLID = "p1-p2 p2-p3 p3-p4 p4-p1 p1-p5 p2-p6 p3-p7".split(" ");
-const DASHED = "p5-p6 p6-p7 p7-p8 p8-p5 p4-p8".split(" ");
+const SOLID = "p1-p2 p2-p3 p3-p4 p4-p1 p1-p5 p2-p6 p3-p7 p5-p6 p6-p7".split(
+  " ",
+);
+const DASHED = "p7-p8 p8-p5 p4-p8".split(" ");
 const region = (page: Page) => page.locator(REGION);
 const testId = (id: string) => '[data-testid="sketch-' + id + '"]';
 const keyOf = (a: string, b: string) => [a, b].sort().join("|");
@@ -100,11 +102,13 @@ async function repair(page: Page): Promise<void> {
     "data-line-style",
     "dashed",
   );
-  await expect(guidance).toContainText("p2|p3");
+  await expect(guidance).toContainText(
+    "앞면 오른쪽 모서리는 이 자리에서 보여요.",
+  );
   await edge(page, "p2|p3").dispatchEvent("click");
   await chooseStyle(page, "solid");
   await expect(edge(page, "p2|p3")).toHaveAttribute("data-line-style", "solid");
-  await expect(guidance).toContainText("가시 모서리는 실선");
+  await expect(guidance).toContainText("보이므로 실선이에요");
   await expect(region(page).locator(testId("submit"))).toHaveCount(0);
 }
 async function reachRepair(page: Page): Promise<void> {
@@ -124,13 +128,19 @@ async function reachPartial(page: Page): Promise<void> {
 async function completePartial(page: Page): Promise<void> {
   await reachPartial(page);
   await submit(page);
-  await expectStatus(page, "SKETCH_MISSING_EDGE", "p1|p4");
+  await expectStatus(page, "모서리 2개가 빠졌어요", "상자 뒤에 가려진 모서리");
   await retry(page);
   await chooseStyle(page, "solid");
   await draw(page, "p4-p1");
+  await chooseStyle(page, "dashed");
+  await draw(page, "p4-p8");
   await expect(edge(page, "p1|p4")).toHaveCount(1);
   await submit(page);
-  await expectStatus(page, "SKETCH_OK", "가시 모서리는 실선");
+  await expectStatus(
+    page,
+    "정답입니다",
+    "뒤쪽 아래로 이어지는 모서리는 가려지므로 점선",
+  );
   await acknowledge(page);
   await expectStep(page, "sketch-full");
   await expect(region(page).locator(testId("full"))).toBeVisible();
@@ -191,11 +201,7 @@ test("SKETCH rejects an empty full board", async ({ page }) => {
   const edges = region(page).locator(BOARD + " " + testId("edge"));
   await expect(edges).toHaveCount(0);
   await submit(page);
-  await expectStatus(
-    page,
-    "SKETCH_EMPTY_ANSWER",
-    "두 점을 눌러 선을 하나 이상",
-  );
+  await expectStatus(page, "다시 생각해 보세요", "두 점을 눌러 선을 하나 이상");
   await expect(region(page).getByTestId("topic-complete")).toHaveCount(0);
   await retry(page);
   await expectStep(page, "sketch-full");
@@ -210,7 +216,7 @@ test("SKETCH rejects a wrong line style", async ({ page }) => {
     "dashed",
   );
   await submit(page);
-  await expectStatus(page, "실선과 점선을 다시 확인하세요", "p1|p2");
+  await expectStatus(page, "실선과 점선을 다시 확인하세요", "세 모서리만 점선");
   await expect(region(page).getByTestId("topic-complete")).toHaveCount(0);
 });
 test("SKETCH reports an extra edge on the full board", async ({ page }) => {
@@ -220,14 +226,14 @@ test("SKETCH reports an extra edge on the full board", async ({ page }) => {
   await draw(page, "p1-p3");
   await expect(edge(page, "p1|p3")).toHaveAttribute("data-line-style", "solid");
   await submit(page);
-  await expectStatus(page, "SKETCH_EXTRA_EDGE", "p1|p3");
+  await expectStatus(page, "상자의 모서리가 아닌 선", "면을 가로지르는 선");
   await expect(region(page).getByTestId("topic-complete")).toHaveCount(0);
 });
 test("SKETCH restores completion after reload", async ({ page }) => {
   await reachFull(page);
   await drawFull(page);
   await submit(page);
-  await expectStatus(page, "SKETCH_OK");
+  await expectStatus(page, "정답입니다", "점선으로 그렸어요");
   const complete = region(page).getByTestId("topic-complete");
   await expect(complete).toHaveCount(0);
   await acknowledge(page);

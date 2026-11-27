@@ -3,9 +3,12 @@ import { foldNetLayout, type FoldResult } from "../geometry/netFold";
 import { gradeNet, type NetGradeResult } from "../geometry/netGrade";
 import type { NetFace, NetLayout } from "../geometry/netLayout";
 import FoldView from "../scene/FoldView";
+import type { StudyDisplay } from "../scene/studyDisplay";
 import { TOPICS } from "./topics";
 import { NetBoard } from "./NetBoard";
 import { renderLessonVisual } from "./lessonVisual";
+import { netBoardNotice, netStepPrompt } from "./netLessonGuide";
+import { NetViewControls } from "./NetViewControls";
 
 type Kind = "cube" | "cuboid";
 type Topic = "NET-C" | "NET-R";
@@ -35,7 +38,7 @@ export type NetLessonProps = {
   onStepChange?: ((topicId: string, stepId: string) => void) | null;
   onSubmit?: ((payload: NetSubmitPayload) => void) | null;
   onAcknowledge?: ((quizId: string) => void) | null;
-  onReturnToMap?: (() => void) | null; visualTarget?: HTMLElement | null;
+  onReturnToMap?: (() => void) | null; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay;
 };
 
 // prettier-ignore
@@ -154,7 +157,7 @@ function highlightedPartIdsOf(fold: FoldResult, selection: Selection): string[] 
 
 // prettier-ignore
 export function NetLesson({
-  topicId, stepId, quizId, topicState, onSubmit, visualTarget,
+  topicId, stepId, quizId, topicState, onSubmit, visualTarget, studyDisplay,
 }: NetLessonProps): ReactElement | null {
   const topic = resolveTopic(topicId);
   if (topic === null) return null;
@@ -173,6 +176,8 @@ export function NetLesson({
   const [selection, setSelection] = useState<Selection>(activeStep.endsWith("correspond")
     ? resolveSelection(foldNetLayout(makeLayout(kind, activeStep)), "F1") : EMPTY_SELECTION);
   const [foldProgress, setFoldProgress] = useState(activeStep.endsWith("correspond") ? 1 : 0);
+  const observe = activeStep.endsWith("observe") || activeStep.endsWith("predict");
+  const [showFold, setShowFold] = useState(observe);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -180,8 +185,9 @@ export function NetLesson({
     setSelection(activeStep.endsWith("correspond")
       ? resolveSelection(foldNetLayout(makeLayout(kind, activeStep)), "F1") : EMPTY_SELECTION);
     setFoldProgress(activeStep.endsWith("correspond") ? 1 : 0);
+    setShowFold(observe);
     setNotice(null);
-  }, [kind, activeStep]);
+  }, [kind, activeStep, observe]);
 
   const fold = useMemo(() => foldNetLayout(layout), [layout]);
   const activeSelection = useMemo(() => selection.flatPartId || selection.foldedPartId
@@ -189,8 +195,6 @@ export function NetLesson({
   const selectedFlatPartId = activeSelection.flatPartId;
   const selectedFoldedPartId = activeSelection.foldedPartId;
   const highlightedPartIds = highlightedPartIdsOf(fold, activeSelection);
-  const stateReasons = topicState?.results?.[quiz?.id ?? ""]?.lastResult?.reasons ?? [];
-  const hintText = fold.reasons.map((item) => item.code).join(", ") || stateReasons.join(", ");
 
   function handleSelect(partId: string | null): void {
     const clean = typeof partId === "string" && partId.trim() ? partId.trim() : null;
@@ -225,26 +229,22 @@ export function NetLesson({
   return (
     <section className="net-lesson" data-net-lesson="" data-topic={topicId} data-step={activeStep}
       data-kind={kind} data-highlighted-part-ids={highlightedPartIds.join("|")}>
-      {renderLessonVisual(<NetBoard kind={kind} mode={mode} sideLengths={target.sideLengths} layout={layout}
-        selectedPartId={selectedFlatPartId} highlightedPartIds={highlightedPartIds}
+      <p>{netStepPrompt(activeStep, kind)}</p>
+      {!showFold && renderLessonVisual(<NetBoard kind={kind} mode={mode} sideLengths={target.sideLengths} layout={layout}
+        selectedPartId={selectedFlatPartId} highlightedPartIds={highlightedPartIds} editable={mode !== "predict"}
         fixedFaceIds={fixedFaceIds}
         onChange={setLayout} onSelect={handleSelect} onNotice={setNotice} />, visualTarget)}
       <div className="net-lesson__fold">
-        <label>접기 슬라이더
-          <input type="range" min={0} max={1} step={0.01} value={foldProgress}
-            data-testid="fold-slider" aria-label="접기 슬라이더"
-            onChange={(event) => setFoldProgress(Number(event.target.value))} />
-        </label>
-        {renderLessonVisual(<FoldView layout={layout} foldResult={fold} foldProgress={foldProgress}
-          selectedPartId={selectedFoldedPartId} onSelectPart={handleSelect} />, visualTarget)}
+        <NetViewControls showFold={showFold} foldProgress={foldProgress} onShowFlat={() => setShowFold(false)}
+          onFold={(progress) => { setShowFold(true); setFoldProgress(progress); }} />
+        <FoldView layout={layout} foldResult={fold} foldProgress={foldProgress} studyDisplay={studyDisplay}
+          visible={showFold} selectedPartId={selectedFoldedPartId} onSelectPart={handleSelect} />
       </div>
-      {notice ? <p role="alert" data-testid="net-notice">{notice}</p> : null}
-      {hintText ? <p data-testid="net-hint">{hintText}</p> : null}
+      {notice ? <p role="alert" data-testid="net-notice" data-code={notice}>{netBoardNotice(notice)}</p> : null}
       {quiz ? (
         <button type="button" data-testid="net-submit" disabled={!onSubmit} onClick={handleSubmit}>제출</button>
       ) : null}
     </section>
   );
 }
-
 export default NetLesson;

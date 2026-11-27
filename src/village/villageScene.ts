@@ -201,6 +201,7 @@ export async function createVillageScene(
     function enableStudy() {
       phase = "study";
       avatar.root.visible = false;
+      room.setTopic(null);
       view.update(position, avatar.root.rotation.y, "study", 1);
       callbacks.onStudy();
     }
@@ -215,6 +216,7 @@ export async function createVillageScene(
       model.clear();
       phase = "room";
       avatar.root.visible = true;
+      room.setTopic(visit.getTopic());
       view.update(position, avatar.root.rotation.y, "room", 1);
     }
     frame = requestAnimationFrame(tick);

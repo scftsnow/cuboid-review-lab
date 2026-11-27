@@ -1,8 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { gradeSketch, type SketchEdgeMap } from "../geometry/sketch";
-import { getSolidTopology } from "../geometry/solid";
-import { buildSolidScene } from "../scene/solidScene";
-import { Viewport } from "../scene/Viewport";
+import { SketchModelView } from "./SketchModelView";
 import { SketchBoard } from "./SketchBoard";
 import { hintFor, reasonFor } from "./sketchFeedback";
 import { renderLessonVisual } from "./lessonVisual";
@@ -30,6 +28,18 @@ const PARTIAL_QUIZ_ID = SKETCH.quizzes.find(
 const FULL_QUIZ_ID = SKETCH.quizzes.find(
   (quiz) => quiz.kind === "sketch-full",
 )?.id;
+const stepInstruction: Readonly<Record<string, string>> = {
+  "sketch-view":
+    "겨냥도는 상자처럼 생긴 입체의 모양을 종이에 나타낸 그림이에요. 앞면, 윗면, 오른쪽 면을 볼 수 있는 자리에서 모형과 그림을 비교해 보세요.",
+  "sketch-predict":
+    "상자 뒤쪽 아래 왼쪽 꼭짓점에 모이는 모서리 세 개가 이 자리에서 보일까요? 먼저 예상하고 그림을 열어 보세요.",
+  "sketch-fix":
+    "앞면 오른쪽 모서리가 점선으로 그려져 있어요. 그 선을 누르고 알맞은 선 종류로 바꿔 보세요.",
+  "sketch-partial":
+    "앞면 왼쪽 모서리와 앞쪽 아래 왼쪽 꼭짓점에서 뒤로 이어지는 모서리가 빠졌어요. 실선과 점선을 골라 두 모서리를 이어 보세요.",
+  "sketch-full":
+    "앞면부터 그리고, 윗면과 오른쪽 면에 보이는 모서리를 이어 보세요. 마지막으로 뒤쪽 아래 왼쪽 꼭짓점에 모이는 세 모서리를 점선으로 그리세요.",
+};
 
 function boardStepFor(stepId: string): BoardStep | null {
   if (stepId === FIX_STEP) return "repair";
@@ -44,6 +54,7 @@ export function SketchLesson({
   quizId,
   onSubmit,
   visualTarget,
+  studyDisplay,
 }: LessonProps) {
   const boardStep = boardStepFor(stepId);
   const config = boardStep === null ? null : QUESTIONS[boardStep];
@@ -51,11 +62,6 @@ export function SketchLesson({
     () => config?.initial ?? {},
   );
   const [revealed, setRevealed] = useState(false);
-  const solidScene = useMemo(() => {
-    const topology = getSolidTopology("solid-cuboid");
-    return topology.ok ? buildSolidScene(topology.value) : null;
-  }, []);
-
   useEffect(() => {
     setEdges(config?.initial ?? {});
     setRevealed(false);
@@ -101,7 +107,7 @@ export function SketchLesson({
       quizId,
       correct: grade.ok,
       reason,
-      hint: hintFor(reason, grade),
+      hint: grade.ok ? undefined : hintFor(reason, grade),
     };
     onSubmit(result);
   }
@@ -111,8 +117,6 @@ export function SketchLesson({
     boardStep === "repair" && config !== null
       ? gradeSketch(config.question, edges)
       : null;
-  const repairReason =
-    repairGrade === null ? null : reasonFor(repairGrade, edges);
 
   return (
     <section
@@ -123,28 +127,13 @@ export function SketchLesson({
     >
       <header>
         {!visualTarget ? <h2>겨냥도 · {SKETCH.titleKo}</h2> : null}
-        <p>
-          기준 시점 {VIEW.id}에서 보이는 모서리는 실선, 가려진 모서리는
-          점선입니다.
-        </p>
+        <p>{stepInstruction[stepId]}</p>
       </header>
 
       {showModel
         ? renderLessonVisual(
-            <section
-              data-testid="sketch-model"
-              aria-label="회전 가능한 직육면체"
-            >
-              <Viewport
-                sceneId="sketch-cuboid"
-                scene={solidScene?.scene ?? null}
-                pickables={solidScene?.pickables}
-                camera={{ position: [2.6, 2.1, 2.8], target: [0, 0, 0] }}
-                ariaLabelKo="겨냥도를 위한 직육면체. 끌어서 돌려 보세요."
-              />
-              <p>모형을 끌어 돌려 기준 시점과 모양을 비교해 보세요.</p>
-            </section>,
-            visualTarget,
+            <SketchModelView studyDisplay={studyDisplay} />,
+            studyDisplay ? null : visualTarget,
           )
         : null}
 
@@ -160,21 +149,26 @@ export function SketchLesson({
                 fixedView={VIEW}
               />
             </section>,
-            visualTarget,
+            studyDisplay ? null : visualTarget,
           )
         : null}
 
       {stepId === PREDICT_STEP ? (
         <section data-testid="sketch-predict" aria-label="가림 예상">
-          <p>가려질 모서리를 예상한 뒤 아래 버튼으로 확인해 보세요.</p>
           <button
             type="button"
             data-testid="sketch-reveal"
             aria-pressed={revealed}
             onClick={() => setRevealed((value) => !value)}
           >
-            {revealed ? "기준 겨냥도 숨기기" : "기준 겨냥도 보기"}
+            {revealed ? "겨냥도 숨기기" : "겨냥도로 확인하기"}
           </button>
+          {revealed ? (
+            <p>
+              그 꼭짓점에서 이어지는 세 모서리는 상자에 가려져요. 그래서 그림에
+              점선으로 나타내요.
+            </p>
+          ) : null}
           {revealed
             ? renderLessonVisual(
                 <SketchBoard
@@ -185,7 +179,7 @@ export function SketchLesson({
                   target={TARGET}
                   fixedView={VIEW}
                 />,
-                visualTarget,
+                studyDisplay ? null : visualTarget,
               )
             : null}
         </section>
@@ -211,9 +205,11 @@ export function SketchLesson({
           )
         : null}
 
-      {repairGrade !== null && repairReason !== null ? (
+      {repairGrade !== null ? (
         <p data-testid="sketch-repair-guidance" role="status">
-          {hintFor(repairReason, repairGrade)}
+          {repairGrade.ok
+            ? "맞아요. 앞면 오른쪽 모서리가 보이므로 실선이에요."
+            : "앞면 오른쪽 모서리는 이 자리에서 보여요."}
         </p>
       ) : null}
 

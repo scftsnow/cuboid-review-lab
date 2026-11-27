@@ -143,9 +143,7 @@ test.describe("FACES", () => {
     await chooseBase(page, "fTop");
     await rotateViewport(page);
     await expectPressed(page.getByTestId("base-face-fTop"));
-    await expect(page.getByTestId("faces-question")).toContainText(
-      "윗면(fTop)",
-    );
+    await expect(page.getByTestId("faces-question")).toContainText("윗면");
     await pick(page, "opposite", "fBottom");
     await expect(faceOption(page, "opposite", "fBottom")).toHaveText("아랫면");
     await pickAll(page, "side", SIDES.fTop);
@@ -183,13 +181,11 @@ test.describe("FACES", () => {
     await continueQuiz(page);
     await expect(step(page, "faces-relations")).toBeVisible();
     await expect(page.getByTestId("faces-explain")).toContainText(
-      "마주 보는 두 면은 평행하고, 이웃한 면은 만나서 직각이 됩니다.",
+      "기준 면과 마주 보는 면은 아무리 늘려도 만나지 않아서 평행이에요.",
     );
     await advanceToQuiz(page, RELATION_CATEGORIES);
     await chooseBase(page, "fLeft");
-    await expect(page.getByTestId("faces-question")).toContainText(
-      "왼쪽 면(fLeft)",
-    );
+    await expect(page.getByTestId("faces-question")).toContainText("왼쪽 면");
     await expect(page.getByTestId("faces-question")).toContainText(
       "평행인 면 1개와 수직인 면 4개",
     );

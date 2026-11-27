@@ -178,7 +178,7 @@ export async function createWorkshopRoom() {
       blocks.dispose();
       topicDecor.forEach((decor) => decor.dispose());
     },
-    setTopic(topicId: TopicId): void {
+    setTopic(topicId: TopicId | null): void {
       for (const decor of topicDecor) {
         decor.scene.visible = decor.id === topicId;
       }

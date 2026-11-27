@@ -60,10 +60,14 @@ export function SketchBoardCanvas({
             data-line-style={style}
             data-locked={isLocked}
             data-selected={selectedEdgeKey === key}
-            role="button"
-            tabIndex={disabled ? -1 : 0}
+            role={disabled || isLocked ? undefined : "button"}
+            tabIndex={disabled || isLocked ? undefined : 0}
             aria-label={
-              a + "에서 " + b + "까지 " + (style === "solid" ? "실선" : "점선")
+              disabled
+                ? undefined
+                : style === "solid"
+                  ? "실선 모서리"
+                  : "점선 모서리"
             }
             onClick={() => onEdgeClick(key, isLocked)}
             onKeyDown={(event) => {
@@ -78,65 +82,69 @@ export function SketchBoardCanvas({
               y1={from.y}
               x2={to.x}
               y2={to.y}
-              stroke={isLocked ? "#64748b" : "#111827"}
-              strokeWidth={selectedEdgeKey === key ? 8 : 5}
-              strokeDasharray={style === "dashed" ? "12 9" : undefined}
+              stroke={selectedEdgeKey === key ? "#b45309" : "#243b55"}
+              strokeWidth={selectedEdgeKey === key ? 3.5 : 2.5}
+              strokeDasharray={style === "dashed" ? "7 5" : undefined}
+              vectorEffect="non-scaling-stroke"
               strokeLinecap="round"
               pointerEvents="none"
             />
-            <line
-              x1={from.x}
-              y1={from.y}
-              x2={to.x}
-              y2={to.y}
-              stroke="transparent"
-              strokeWidth={26}
-              pointerEvents="stroke"
-            />
+            {!disabled ? (
+              <line
+                x1={from.x}
+                y1={from.y}
+                x2={to.x}
+                y2={to.y}
+                stroke="transparent"
+                strokeWidth={20}
+                pointerEvents="stroke"
+              />
+            ) : null}
           </g>
         );
       })}
 
-      {Array.from(positions.keys()).map((pointId) => {
-        const position = positions.get(pointId);
-        if (!position) return null;
-        return (
-          <g
-            key={pointId}
-            data-testid="sketch-point"
-            data-point-id={pointId}
-            role="button"
-            tabIndex={disabled ? -1 : 0}
-            aria-label={"점 " + pointId}
-            onClick={() => onPointClick(pointId)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                onPointClick(pointId);
-              }
-            }}
-          >
-            <circle
-              cx={position.x}
-              cy={position.y}
-              r={14}
-              fill={firstPointId === pointId ? "#f59e0b" : "#ffffff"}
-              stroke="#111827"
-              strokeWidth={3}
-            />
-            <text
-              x={position.x}
-              y={position.y + 5}
-              textAnchor="middle"
-              fontSize="14"
-              fill="#111827"
-              pointerEvents="none"
-            >
-              {pointId}
-            </text>
-          </g>
-        );
-      })}
+      {!disabled
+        ? Array.from(positions.entries()).map(([pointId, position], index) => {
+            return (
+              <g
+                key={pointId}
+                data-testid="sketch-point"
+                data-point-id={pointId}
+                role="button"
+                tabIndex={0}
+                aria-label={`꼭짓점 ${index + 1}`}
+                aria-pressed={firstPointId === pointId}
+                onClick={() => onPointClick(pointId)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onPointClick(pointId);
+                  }
+                }}
+              >
+                <circle
+                  className="sketch-point-hit"
+                  cx={position.x}
+                  cy={position.y}
+                  r={24}
+                  fill="transparent"
+                />
+                <circle
+                  className="sketch-point-marker"
+                  cx={position.x}
+                  cy={position.y}
+                  r={firstPointId === pointId ? 5 : 3.5}
+                  fill={firstPointId === pointId ? "#b45309" : "#ffffff"}
+                  stroke={firstPointId === pointId ? "#b45309" : "#243b55"}
+                  strokeWidth={1.5}
+                  vectorEffect="non-scaling-stroke"
+                  pointerEvents="none"
+                />
+              </g>
+            );
+          })
+        : null}
     </svg>
   );
 }

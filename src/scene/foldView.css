@@ -1,0 +1,19 @@
+.fold-view[hidden],
+.fold-view__stage[hidden] {
+  display: none;
+}
+
+.fold-view__overlay :is(polygon, circle, line):not(.fold-view__issue) {
+  fill: transparent;
+  stroke: transparent;
+}
+
+.fold-view__overlay :is(polygon, circle, line):focus-visible {
+  fill: #ffd16655;
+  stroke: #8a5a00;
+  stroke-width: 2;
+}
+
+.fold-view__overlay .fold-view__issue {
+  fill: #b42318;
+}

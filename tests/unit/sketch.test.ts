@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { deriveSketchEdges, gradeSketch } from "../../src/geometry/sketch";
+import { QUESTIONS } from "../../src/lesson/sketchExercises";
+
+it("uses three dashed edges meeting at the one hidden corner of the workshop cuboid", () => {
+  const answer = deriveSketchEdges(QUESTIONS.full.question);
+  expect(Object.keys(answer)).toHaveLength(12);
+  expect(
+    Object.keys(answer)
+      .filter((edge) => answer[edge] === "dashed")
+      .sort(),
+  ).toEqual(["p4|p8", "p5|p8", "p7|p8"]);
+  expect(answer["p5|p6"]).toBe("solid");
+  expect(answer["p6|p7"]).toBe("solid");
+  expect(
+    gradeSketch(QUESTIONS.full.question, { ...answer.edges, "p5|p6": "dashed" })
+      .wrongStyle,
+  ).toEqual(["p5|p6"]);
+  expect(
+    gradeSketch(
+      QUESTIONS.partial.question,
+      QUESTIONS.partial.initial,
+    ).missing.sort(),
+  ).toEqual(["p1|p4", "p4|p8"]);
+});
 
 type EdgeStyle = "solid" | "dashed";
 type EdgeKey = string;

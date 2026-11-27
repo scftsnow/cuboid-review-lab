@@ -27,7 +27,7 @@ export function WorkshopFaceEditor({
   onRedo: () => void;
 }) {
   return (
-    <section aria-label="파츠 편집 도구">
+    <section aria-label="부품 꾸미기">
       <div role="group" aria-label="편집 모드">
         {MODES.map((item) => (
           <button

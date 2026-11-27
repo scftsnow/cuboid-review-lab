@@ -6,6 +6,7 @@ import {
   type TopicStepView,
 } from "./TopicActivityView";
 import Feedback, { type QuizFeedbackResult } from "./Feedback";
+import type { StudyDisplay } from "../scene/studyDisplay";
 import {
   normalizeSteps,
   type NormalStep,
@@ -33,11 +34,11 @@ export type ProgressStore = {
   getNotice?(): string | null;
 };
 // prettier-ignore
-export type LessonProps = { topicId: string; stepId: string; quizId?: string; onSubmit(result: LessonSubmission): void; onBackToMap?: () => void; visualTarget?: HTMLElement | null };
+export type LessonProps = { topicId: string; stepId: string; quizId?: string; onSubmit(result: LessonSubmission): void; onBackToMap?: () => void; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay };
 // prettier-ignore
 export type LessonRegistry = Readonly<Record<string, (props: LessonProps) => ReactNode>>;
 // prettier-ignore
-export type TopicPlayerProps = { topicId: string; resumeStepId?: string | null; topicSpec: TopicSpec | null; store: ProgressStore | null; lessons: LessonRegistry | null; onReturnToMap: () => void; visualTarget?: HTMLElement | null; renderStep?: (view: TopicStepView) => ReactNode };
+export type TopicPlayerProps = { topicId: string; resumeStepId?: string | null; topicSpec: TopicSpec | null; store: ProgressStore | null; lessons: LessonRegistry | null; onReturnToMap: () => void; visualTarget?: HTMLElement | null; studyDisplay?: StudyDisplay; renderStep?: (view: TopicStepView) => ReactNode };
 // prettier-ignore
 type PendingView = QuizFeedbackResult & { netLayout?: unknown };
 
@@ -71,7 +72,7 @@ function toFeedback(result: PendingResult, alreadyAcknowledged: boolean): Pendin
   const reasons = Array.isArray(inner.reasons) ? inner.reasons.filter((value): value is string => typeof value === "string" && value.length > 0) : [];
   const extra = [result.reason, result.hint].filter((value): value is string => typeof value === "string" && value.length > 0);
   const correct = typeof result.correct === "boolean" ? result.correct : inner.outcome === "correct";
-  return { quizId: result.quizId ?? "", correct, hints: [...new Set([...reasons, ...extra])], displayLines: alreadyAcknowledged ? ["새 제출 결과를 확인해 주세요."] : undefined, exhibitUpdated: result.correct === true && result.netLayout !== undefined };
+  return { quizId: result.quizId ?? "", correct, hints: [...new Set([...reasons, ...extra])].filter((line) => !/^[A-Z0-9_]+(?:,\s*[A-Z0-9_]+)*$/.test(line.trim())), displayLines: alreadyAcknowledged ? ["새 제출 결과를 확인해 주세요."] : undefined, exhibitUpdated: result.correct === true && result.netLayout !== undefined };
 }
 
 // prettier-ignore
@@ -104,6 +105,7 @@ export function TopicPlayer({
   lessons,
   onReturnToMap,
   visualTarget,
+  studyDisplay,
   renderStep,
 }: TopicPlayerProps) {
   const topic = findTopic(topicId);
@@ -167,8 +169,8 @@ export function TopicPlayer({
   if (!lessons || typeof onReturnToMap !== "function") {
     return createElement(ErrorScreen, { notice: CALLBACK_NOTICE });
   }
-  const catalogTopic = topic;
   const stepLabel = step.label === step.id ? null : step.label;
+  const canonicalTopicId = topic.id;
   // prettier-ignore
   const complete = required.every((quizId) => acknowledged.includes(quizId) || initialAcknowledged.includes(quizId));
   const Lesson = findLesson(lessons, topicId, step);
@@ -189,7 +191,7 @@ export function TopicPlayer({
       setNotice(QUIZ_NOTICE);
       return;
     }
-    const submission: LessonSubmission = { ...result, quizId, topicId: catalogTopic.id, stepId: step.id };
+    const submission: LessonSubmission = { ...result, quizId, topicId: canonicalTopicId, stepId: step.id };
     if (!runStore(() => store!.submit(submission))) return;
     setPending(toFeedback(submission, acknowledged.includes(quizId)));
   }
@@ -221,13 +223,13 @@ export function TopicPlayer({
   }
 
   // prettier-ignore
-  const completion = complete ? createElement("section", { role: "status", "aria-label": "완료 블록", "data-testid": "topic-complete", "data-reason": pending && acknowledged.includes(pending.quizId) ? "PREVIOUS_BLOCK_RETAINED" : undefined, "data-celebration": required.some((quizId) => !initialAcknowledged.includes(quizId)) ? "complete" : undefined },
-      createElement("h3", null, "완료 블록"),
-      createElement("p", null, "필수 결과를 모두 확인했습니다.")) : null;
+  const completion = complete && (!renderStep || safeIndex === steps.length - 1) ? createElement("section", { role: "status", "aria-label": renderStep ? "공방 학습 완료" : "완료 블록", "data-testid": "topic-complete", "data-reason": pending && acknowledged.includes(pending.quizId) ? "PREVIOUS_BLOCK_RETAINED" : undefined, "data-celebration": required.some((quizId) => !initialAcknowledged.includes(quizId)) ? "complete" : undefined },
+      createElement("h3", null, renderStep ? "공방 학습을 마쳤어요" : "완료 블록"),
+      renderStep ? null : createElement("p", null, "필수 결과를 모두 확인했습니다.")) : null;
   // prettier-ignore
   const activity = !pending ? createElement("section", { "aria-label": "활동", "data-step-id": step.id },
     step.description ? createElement("p", null, step.description) : null,
-    Lesson ? createElement(Lesson, { topicId, stepId: step.id, quizId: step.quizId, onSubmit: handleSubmit, visualTarget, key: (step.quizId ?? step.id) + "-" + retryKey })
+    Lesson ? createElement(Lesson, { topicId, stepId: step.id, quizId: step.quizId, onSubmit: handleSubmit, visualTarget, studyDisplay, key: (step.quizId ?? step.id) + "-" + retryKey })
       : createElement("p", null, step.kind === "quiz" ? "조작 후 제출해 주세요." : "내용을 확인하고 다음 단계로 넘어가세요."),
     !renderStep && !step.quizId ? createElement("button", { type: "button", onClick: () => goTo(safeIndex + 1) }, "다음 단계") : null) : null;
   // prettier-ignore
@@ -242,8 +244,7 @@ export function TopicPlayer({
     position={safeIndex + 1} total={steps.length} completion={completion}
     status={status} activity={activity} feedback={feedback} renderStep={renderStep}
     previous={safeIndex > 0 ? () => goTo(safeIndex - 1) : undefined}
-    next={!step.quizId && safeIndex < steps.length - 1 ? () => goTo(safeIndex + 1) : undefined}
+    next={(!step.quizId || acknowledged.includes(step.quizId)) && safeIndex < steps.length - 1 ? () => goTo(safeIndex + 1) : undefined}
     onReturn={handleMapReturn} />;
 }
-
 export default TopicPlayer;

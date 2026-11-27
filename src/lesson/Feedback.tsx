@@ -25,9 +25,9 @@ const CORRECT_EXPLANATIONS: Readonly<Record<string, string>> = {
     "직육면체는 직사각형 면이 여섯 개이고, 정육면체의 여섯 면은 모두 같은 정사각형이에요.",
   "solid-count-check": "직육면체는 면 6개, 모서리 12개, 꼭짓점 8개가 있어요.",
   "sketch-partial-check":
-    "겨냥도에서는 보이는 선은 진하게, 가려진 선은 점선으로 그려요.",
+    "앞면의 왼쪽 모서리는 보이므로 실선, 뒤쪽 아래로 이어지는 모서리는 가려지므로 점선이에요.",
   "sketch-full-check":
-    "앞뒤와 위아래를 함께 보면 보이는 선과 가려진 선이 모두 맞게 그려져 있어요.",
+    "보이는 모서리 아홉 개를 실선으로, 뒤쪽 아래 왼쪽 꼭짓점에 모이는 세 모서리를 점선으로 그렸어요.",
   "faces-base-check":
     "밑면과 마주 보는 면은 다른 밑면이고, 밑면과 모서리로 만나는 네 면은 옆면이에요.",
   "faces-relation-check":
@@ -198,7 +198,7 @@ export function Feedback({
           ))}
         </ul>
       ) : null}
-      {result.exhibitUpdated === true ? <p>전시가 갱신되었습니다.</p> : null}
+      {result.exhibitUpdated === true ? <p>전시실에 작품을 올렸어요.</p> : null}
       {acknowledged === true ? (
         <p role="status" aria-label="확인됨">
           확인됨 결과입니다.

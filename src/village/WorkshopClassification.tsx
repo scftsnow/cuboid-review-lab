@@ -42,19 +42,15 @@ export function WorkshopClassification({
     setSelectedCubeAnswers([]);
   }, [solved]);
 
-  useEffect(() => {
-    if (outcome !== "correct") return;
-    const timer = window.setTimeout(() => {
-      if (solved + 1 >= total) {
-        onComplete();
-        saveClassifiedCount(0);
-        return;
-      }
-      setSolved(solved + 1);
-      setOutcome(null);
-    }, 2300);
-    return () => window.clearTimeout(timer);
-  }, [onComplete, outcome, solved]);
+  function advance() {
+    if (solved + 1 >= total) {
+      onComplete();
+      saveClassifiedCount(0);
+      return;
+    }
+    setSolved(solved + 1);
+    setOutcome(null);
+  }
 
   function answer(choice: SolidLabel) {
     if (outcome === "correct") return;
@@ -82,7 +78,10 @@ export function WorkshopClassification({
 
   return (
     <div className="workbench-controls">
-      <p>도형을 돌려 보고 알맞은 이름을 골라요.</p>
+      <p>
+        도형을 돌려 보고 알맞은 이름을 골라요. 알맞은 이름이 두 개면 둘 다
+        골라요.
+      </p>
       <p className="workshop-question" aria-label="분류 문제 진행">
         문제 {question + 1} / {total}
       </p>
@@ -122,6 +121,11 @@ export function WorkshopClassification({
           </div>
         ) : null}
       </div>
+      {outcome === "correct" ? (
+        <button type="button" className="workbench-primary" onClick={advance}>
+          {question + 1 === total ? "다음 활동" : "다음 도형"}
+        </button>
+      ) : null}
     </div>
   );
 }

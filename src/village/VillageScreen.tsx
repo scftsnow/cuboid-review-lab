@@ -172,7 +172,7 @@ export function VillageScreen({
           {!doorAction && !benchAction ? (
             <p className="village-entry-hint" data-testid="fountain-guide">
               {stage === "walk" && session?.role === "student"
-                ? `파츠 ${rewards.count}/7 · ${rewards.rewardIds.join(" ")} · `
+                ? `모은 부품 ${rewards.count}/7 · `
                 : ""}
               {stage === "walk" && guidance.label
                 ? guidance.label

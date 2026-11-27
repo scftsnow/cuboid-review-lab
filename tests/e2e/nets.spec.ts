@@ -71,7 +71,7 @@ test("NET-C and PLAY: cube correspondence, repair, two layouts and exhibit", asy
     "closed",
   );
   await gotoStep(page, "net-c-complete");
-  await submit(page, false, /INCOMPLETE_FACE_SET/);
+  await submit(page, false, /빠진 면을 올바른 크기로/);
   await retryFeedback(page);
   await placeFace(page, 0, [1, 3, 1]);
   await setFold(page, true);
@@ -83,7 +83,7 @@ test("NET-C and PLAY: cube correspondence, repair, two layouts and exhibit", asy
   );
   const signature = await buildAndSubmit(page, [CUBE_A, CUBE_B]);
   await expect(page.getByTestId("topic-complete")).toBeVisible();
-  await submit(page, false, /INCOMPLETE_FACE_SET/);
+  await submit(page, false, /빠진 면을 올바른 크기로/);
   await page.getByRole("button", { name: "지도로 돌아가기" }).click();
   await page.getByTestId("map-gallery").click();
   await expect(page.getByTestId("gallery")).toHaveAttribute(
@@ -123,7 +123,7 @@ test("NET-R: cuboid correspondence, repair and two independent layouts", async (
     "closed",
   );
   await gotoStep(page, "net-r-complete");
-  await submit(page, false, /INCOMPLETE_FACE_SET/);
+  await submit(page, false, /빠진 면을 올바른 크기로/);
   await retryFeedback(page);
   await placeFace(page, 0, [0, 7, 0]);
   await setFold(page, true);
@@ -160,6 +160,7 @@ test("PLAY: WebGL failure keeps the flat board actionable", async ({
   );
   await openTopic(page, "NET-C");
   await gotoStep(page, "net-c-correspond");
+  await page.locator('[data-net-view="fold"]').click();
   const viewport = page.locator(
     '[data-testid="viewport"][data-scene-id="fold-view"]',
   );
@@ -168,6 +169,7 @@ test("PLAY: WebGL failure keeps the flat board actionable", async ({
   await expect(
     viewport.getByRole("button", { name: "다시 열기" }),
   ).toBeVisible();
+  await page.locator('[data-net-view="flat"]').click();
   await expect(page.locator(".net-board-root")).toBeVisible();
   await expect(page.locator("g.net-board")).toHaveCount(6);
   await expect(page.getByTestId("fold-slider")).toBeVisible();

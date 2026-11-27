@@ -89,7 +89,9 @@ export function WorkshopBuild({
   const [celebrated, setCelebrated] = useState(false);
   const kind = kindOf(lengths);
   const { cube: cubeCount, cuboid: cuboidCount } = counts(stock.legacy);
-  const savedForKind = [...stock.rewards, ...stock.legacy].find(
+  const availableParts =
+    mode === "build" ? stock.legacy : [...stock.rewards, ...stock.legacy];
+  const savedForKind = availableParts.find(
     (part) => kindOf(part.dimensions) === kind,
   );
   const selectedReward = stock.rewards.find((part) => part.id === selectedId);
@@ -107,7 +109,7 @@ export function WorkshopBuild({
   }
 
   function partButtons(parts: WorkshopPart[], reward: boolean) {
-    return parts.map((part) => (
+    return parts.map((part, index) => (
       <button
         key={part.id}
         type="button"
@@ -117,7 +119,7 @@ export function WorkshopBuild({
       >
         {kindName[kindOf(part.dimensions)]} {part.dimensions.width}×
         {part.dimensions.height}×{part.dimensions.depth}
-        {reward ? " " + part.id : null}
+        {reward ? ` · 보상 ${index + 1}` : null}
       </button>
     ));
   }
@@ -142,7 +144,7 @@ export function WorkshopBuild({
       message:
         result.status === "success-empty"
           ? "변경된 내용이 없어요."
-          : reward.id + " 보상 부품을 수정했어요.",
+          : "선택한 보상 부품을 수정했어요.",
     });
   }
 
@@ -215,7 +217,7 @@ export function WorkshopBuild({
       </p>
       <WorkshopFaceEditor {...toolbar} />
       <button type="button" className="workbench-primary" onClick={save}>
-        {savedForKind ? "수정 저장" : "저장"}
+        {selectedReward || savedForKind ? "수정 저장" : "저장"}
       </button>
       <div className="workbench-stock">
         {/* prettier-ignore */}

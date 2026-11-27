@@ -92,14 +92,14 @@ async function solidFlow(page: Page) {
  await expect(heading(page,"두 도형 살펴보기")).toBeVisible();await button(page,"다음 활동").tap();
  const choices=region(page,"SOLID").getByRole("group",{name:"정답 고르기"});
  await choices.getByRole("button",{name:"그 외"}).tap();await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.")).toBeVisible();
- await explanation(page,()=>choices.getByRole("button",{name:"직육면체"}).tap(),"직사각형 여섯 면이에요.","✓ 정답입니다!");
+ await explanation(page,()=>choices.getByRole("button",{name:"직육면체"}).tap(),"직사각형 여섯 면이에요.","✓ 정답입니다!");await button(page,"다음 도형").tap();
  const cube=choices.getByRole("button",{name:"정육면체"});const cuboid=choices.getByRole("button",{name:"직육면체"});
  await cube.tap();await expect(cube).toHaveAttribute("aria-pressed","true");await expect(page.getByText("알맞은 이름을 하나 더 골라요.",{exact:true})).toBeVisible();
  await cube.tap();await expect(page.getByText("알맞은 이름을 하나 더 골라요.",{exact:true})).toBeVisible();
  await choices.getByRole("button",{name:"그 외"}).tap();await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.")).toBeVisible();
- await cuboid.tap();await expect(cube).toHaveAttribute("aria-pressed","true");await expect(cuboid).toHaveAttribute("aria-pressed","true");
- await explanation(page,()=>cuboid.tap(),"모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");
- for(const [problem,text] of [[3,"직사각형 여섯 면이 아니에요."],[4,"삼각형 면이 있는 기둥이에요."]] as const){await expect(page.getByText(`문제 ${problem} / 4`,{exact:true})).toBeVisible();await explanation(page,()=>choices.getByRole("button",{name:"그 외"}).tap(),text);}
+ await explanation(page,()=>cuboid.tap(),"모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");await expect(cube).toHaveAttribute("aria-pressed","true");await expect(cuboid).toHaveAttribute("aria-pressed","true");
+ await button(page,"다음 도형").tap();
+ for(const [problem,text] of [[3,"직사각형 여섯 면이 아니에요."],[4,"삼각형 면이 있는 기둥이에요."]] as const){await expect(page.getByText(`문제 ${problem} / 4`,{exact:true})).toBeVisible();await explanation(page,()=>choices.getByRole("button",{name:"그 외"}).tap(),text);await button(page,problem===4?"다음 활동":"다음 도형").tap();}
  await expect(heading(page,"구성 요소 알아보기")).toBeVisible();await verifyWorkshopPartTouches(page);await expect(heading(page,"구성 요소 찾아 세기")).toBeVisible();
  await page.setViewportSize({width:970,height:593});const fields=page.getByRole("form",{name:"구성 요소 개수 입력"});
  for(const [kind,value] of [["면","5"],["모서리","12"],["꼭짓점","8"]] as const)await fields.getByRole("textbox",{name:kind,exact:true}).fill(value);
@@ -110,7 +110,7 @@ async function solidFlow(page: Page) {
 }
 // prettier-ignore
 async function sketchFlow(page: Page, member: string) {
- const activity=region(page,"SKETCH");const canvas=activity.locator("canvas");const status=activity.getByRole("status",{name:"결과 확인"});
+ const activity=region(page,"SKETCH");const canvas=page.locator("canvas.village-canvas");const status=activity.getByRole("status",{name:"결과 확인"});
  const submit=()=>activity.getByTestId("sketch-submit").tap();const next=()=>button(page,"다음 활동").tap();
  const feedback=(name:string)=>status.getByRole("button",{name});const edge=(a:string,b:string)=>activity.locator(`[data-testid="sketch-edge"][data-edge-key="${[a,b].sort().join("|")}"]`);
  const draw=async(pair:string)=>{const [from,to]=pair.split("-");for(const id of [from,to])await activity.locator(`[data-testid="sketch-point"][data-point-id="${id}"]`).dispatchEvent("click");await expect(edge(from,to)).toHaveCount(1);};
@@ -119,11 +119,11 @@ async function sketchFlow(page: Page, member: string) {
  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+120,box.y+30,{steps:8});await page.mouse.up();
  await expect.poll(async()=>!(await canvas.screenshot()).equals(before)).toBe(true);await next();await activity.locator("[data-testid=\"sketch-reveal\"]").tap();await next();
  await expect(activity).toHaveAttribute("data-step","sketch-fix");await edge("p2","p3").dispatchEvent("click");await style("solid");await next();
- await submit();await expect(status).toContainText("SKETCH_MISSING_EDGE");expect((await ledger(page,member)).count).toBe(1);
- await feedback("다시 하기").tap();await style("solid");await draw("p4-p1");await submit();await expect(status).toContainText("SKETCH_OK");await feedback("확인").tap();
- await style("solid");for(const pair of "p1-p2 p2-p3 p3-p4 p4-p1 p1-p5 p2-p6 p3-p7".split(" "))await draw(pair);
- await draw("p5-p6");await edge("p5","p6").dispatchEvent("click");await style("dashed");for(const pair of "p6-p7 p7-p8 p8-p5 p4-p8".split(" "))await draw(pair);
- await expect(activity.locator("[data-testid=\"sketch-edge\"]")).toHaveCount(12);await submit();await expect(status).toContainText("SKETCH_OK");await feedback("확인").tap();
+ await submit();await expect(status).toContainText("모서리 2개가 빠졌어요");expect((await ledger(page,member)).count).toBe(1);
+ await feedback("다시 하기").tap();await style("solid");await draw("p4-p1");await style("dashed");await draw("p4-p8");await submit();await expect(status).toContainText("정답입니다");await feedback("확인").tap();
+ await style("solid");for(const pair of "p1-p2 p2-p3 p3-p4 p4-p1 p1-p5 p2-p6 p3-p7 p5-p6 p6-p7".split(" "))await draw(pair);
+ await style("dashed");for(const pair of "p7-p8 p8-p5 p4-p8".split(" "))await draw(pair);
+ await expect(activity.locator("[data-testid=\"sketch-edge\"]")).toHaveCount(12);await submit();await expect(status).toContainText("정답입니다");await feedback("확인").tap();
  await expect(activity.getByTestId("topic-complete")).toBeVisible();
 }
 // prettier-ignore

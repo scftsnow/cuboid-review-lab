@@ -7,19 +7,10 @@ import {
   type Scene,
 } from "three";
 import { attachScenePointer } from "../scene/pointer";
+import type { StudyModel } from "../scene/studyDisplay";
 import { benchSurface } from "./workshopRoom";
 
-export type StudyModel = {
-  source: Scene;
-  pickables: readonly Object3D[];
-  canPick?: (id: string) => boolean;
-  onPick: (id: string | null) => void;
-  attachPointer?: (surface: {
-    element: HTMLCanvasElement;
-    camera: Camera;
-    rotate: (deltaX: number, deltaY: number) => void;
-  }) => () => void;
-};
+export type { StudyModel };
 
 export function createWorkshopModel(
   room: Scene,
@@ -36,6 +27,7 @@ export function createWorkshopModel(
     { color: number; opacity: number }
   >();
   let detach: (() => void) | undefined;
+  let currentSource: Scene | undefined;
 
   function show({
     source,
@@ -43,9 +35,13 @@ export function createWorkshopModel(
     canPick,
     onPick,
     attachPointer,
+    scale = 1,
+    yaw = -0.54,
   }: StudyModel) {
     clear();
-    display.rotation.set(0, -0.54, 0);
+    currentSource = source;
+    display.rotation.set(0, yaw, 0);
+    display.scale.setScalar(scale);
     for (const part of [...source.children]) display.add(part);
     for (const part of pickables) {
       if (part instanceof Mesh && part.material instanceof MeshBasicMaterial) {
@@ -79,7 +75,9 @@ export function createWorkshopModel(
         },
       });
     }
-    return clear;
+    return () => {
+      if (currentSource === source) clear();
+    };
   }
 
   function highlight(
@@ -108,7 +106,9 @@ export function createWorkshopModel(
     detach = undefined;
     for (const child of [...display.children]) {
       display.remove(child);
+      currentSource?.add(child);
     }
+    currentSource = undefined;
     original.clear();
   }
 
