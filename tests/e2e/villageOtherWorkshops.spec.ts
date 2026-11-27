@@ -110,7 +110,7 @@ async function scenario(page: Page, topic: WorkshopTopic, run: Run) {
   const memberId = await activeMemberId(page);
   await expectRewards(page, memberId, []);
   await openWorkshop(student, topic);
-  await expect(region(page, topic)).toBeVisible();
+  await expect(region(page, topic)).toBeInViewport();
   await run(page, memberId);
   await expectRewards(page, memberId, rewardIds(topic));
   await student.returnToDoor(topic);

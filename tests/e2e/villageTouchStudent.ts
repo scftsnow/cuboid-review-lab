@@ -59,7 +59,7 @@ async function readDoor(page: Page): Promise<string | null> {
 }
 
 export async function finishStudentWelcome(page: Page): Promise<void> {
-  const next = button(page, "다음 안내");
+  const next = page.locator(".village-welcome").getByText("다음");
   const joystick = page.getByRole("group", { name: "이동 조이스틱" });
   for (let i = 0; i < 175; i += 1) {
     if (await next.isVisible()) {

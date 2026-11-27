@@ -43,7 +43,7 @@ export function VillageWelcome({ onFinish }: { onFinish: () => void }) {
           type="button"
           onClick={first ? () => setFirst(false) : onFinish}
         >
-          {first ? "다음 안내" : "마을 둘러보기"}
+          {first ? "다음" : "마을 둘러보기"}
         </button>
       </div>
     </section>

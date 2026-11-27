@@ -2,9 +2,11 @@
   --topic-border: #d6b585;
   --topic-panel: #fef3de;
   --topic-ink: #352c25;
+  position: absolute;
+  inset: 0.5rem;
   display: grid;
+  align-content: start;
   min-width: 0;
-  max-height: calc(100dvh - 1rem);
   gap: clamp(0.65rem, 1.6vw, 1rem);
   overflow: auto;
   padding: clamp(0.65rem, 1.6vw, 1rem);
@@ -205,9 +207,6 @@
 }
 
 @media (orientation: portrait) {
-  .workshop-topic {
-    max-height: calc(100dvh - 1rem);
-  }
   .workshop-topic :is(.viewport-frame, .viewport) {
     min-height: 14rem;
   }
