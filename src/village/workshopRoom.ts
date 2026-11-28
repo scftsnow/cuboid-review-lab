@@ -8,6 +8,11 @@ export const benchSurface = new Vector3(0, 1.12, -2.48);
 const roomFrontZ = 5.5;
 const roomFrontLimit = 5.13;
 const doorHalfWidth = 1.1;
+const backWallTopY = 3.8;
+const sideWallTopY = 3.48;
+// Stay above the unchanged indoor camera maximum of 3.1 + 6.4 * 0.46 = 6.044.
+const ceilingUndersideY = 6.4;
+const ceilingThickness = 0.3;
 
 export async function createWorkshopRoom() {
   const scene = new Scene();
@@ -17,6 +22,26 @@ export async function createWorkshopRoom() {
   blocks.box("plaster", 0, 1.9, -5.5, 11.5, 3.8, 0.38);
   blocks.box("plaster", -5.5, 1.74, 0, 0.36, 3.48, roomFrontZ * 2);
   blocks.box("plaster", 5.5, 1.74, 0, 0.36, 3.48, roomFrontZ * 2);
+  blocks.box(
+    "plaster",
+    0,
+    (backWallTopY + ceilingUndersideY) / 2,
+    -5.5,
+    11.5,
+    ceilingUndersideY - backWallTopY,
+    0.38,
+  );
+  for (const x of [-5.5, 5.5]) {
+    blocks.box(
+      "plaster",
+      x,
+      (sideWallTopY + ceilingUndersideY) / 2,
+      0,
+      0.36,
+      ceilingUndersideY - sideWallTopY,
+      roomFrontZ * 2,
+    );
+  }
   blocks.box("log", 0, 3.75, -5.29, 11.4, 0.28, 0.33);
   blocks.box("path", 0, 0.013, 1.74, 2.45, 0.027, 6.78);
 
@@ -31,7 +56,25 @@ export async function createWorkshopRoom() {
       3.8,
       0.38,
     );
+    blocks.box(
+      "plaster",
+      side * (doorHalfWidth + frontPanelWidth / 2),
+      (backWallTopY + ceilingUndersideY) / 2,
+      roomFrontZ,
+      frontPanelWidth,
+      ceilingUndersideY - backWallTopY,
+      0.38,
+    );
   }
+  blocks.box(
+    "plaster",
+    0,
+    (backWallTopY + ceilingUndersideY) / 2,
+    roomFrontZ,
+    doorHalfWidth * 2,
+    ceilingUndersideY - backWallTopY,
+    0.38,
+  );
   blocks.box("log", 0, 3.9, roomFrontZ - 0.26, 11.4, 0.28, 0.33);
   for (const x of [-5.1, -doorHalfWidth - 0.25, doorHalfWidth + 0.25, 5.1]) {
     blocks.box("log", x, 1.83, roomFrontZ - 0.26, 0.35, 3.64, 0.33);
@@ -114,6 +157,15 @@ export async function createWorkshopRoom() {
     blocks.box("stone", x, 1.18, -3.91, 0.52, 0.32, 0.48);
     blocks.box("banner", x + 0.54, 1.14, -3.91, 0.35, 0.25, 0.37);
   }
+  blocks.box(
+    "planks",
+    0,
+    ceilingUndersideY + ceilingThickness / 2,
+    0,
+    11.5,
+    ceilingThickness,
+    11.5,
+  );
   blocks.finish();
   return { scene, dispose: blocks.dispose };
 }
