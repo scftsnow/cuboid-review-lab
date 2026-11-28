@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
 import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
 import type { WorkshopPart } from "../progress/workshopParts";
@@ -26,13 +26,21 @@ export function FountainAssembly({
 }: FountainAssemblyProps): ReactElement {
   const [boxes, setBoxes] = useState(parts);
   const [editing, setEditing] = useState(false);
+  const commitOnNextGhost = useRef(false);
   const assembly = useFountainAssembly({
     parts: boxes,
     session,
     onRegistered: onClose,
   });
+
+  useEffect(() => {
+    if (!commitOnNextGhost.current || assembly.ghost === null) return;
+    commitOnNextGhost.current = false;
+    if (assembly.ghost.result.ok) assembly.confirmPlacement();
+  }, [assembly.confirmPlacement, assembly.ghost]);
+
   const selected = boxes.find(({ id }) => id === assembly.selectedPartId);
-  const noBoxesLeft = assembly.usedPartIds.size === boxes.length;
+  const feedback = assembly.placementError ?? assembly.registrationMessage;
 
   function closeBoxEditor() {
     setBoxes(readWorkshopRewardLedger(session.id).parts);
@@ -67,17 +75,25 @@ export function FountainAssembly({
             mode="assembly"
             parts={boxes}
             placements={assembly.placements}
-            onCellIntent={assembly.placeAt}
+            ghost={assembly.ghost}
+            onHoverCellIntent={(intent) => {
+              commitOnNextGhost.current = false;
+              assembly.previewAt(intent);
+            }}
+            onCellIntent={(intent) => {
+              if (!assembly.selectedPartId || assembly.isRegistering) return;
+              commitOnNextGhost.current = true;
+              assembly.previewAt(intent);
+            }}
           />
         </div>
         <div className="fountain-assembly__tools">
           <p className="fountain-assembly__status" role="status">
-            {assembly.placementError ??
-              (selected
-                ? "바닥이나 다른 박스의 면을 누르면 바로 놓여요."
-                : noBoxesLeft
-                  ? "가진 박스를 모두 놓았어요."
-                  : "먼저 놓을 박스를 고르세요.")}
+            {boxes.length === 0
+              ? "가진 박스가 없어요."
+              : selected
+                ? "바닥이나 다른 박스의 면을 누르면 놓여요. 회전과 취소로 모양을 고를 수 있어요."
+                : "먼저 놓을 박스를 고르세요."}
           </p>
           <div
             className="fountain-assembly__parts"
@@ -85,7 +101,6 @@ export function FountainAssembly({
             aria-label="놓을 박스 선택"
           >
             {boxes.map((part, index) => {
-              const used = assembly.usedPartIds.has(part.id);
               return (
                 <button
                   key={part.id}
@@ -94,11 +109,11 @@ export function FountainAssembly({
                   data-testid="fountain-part"
                   data-part-id={part.id}
                   aria-pressed={assembly.selectedPartId === part.id}
-                  disabled={used || assembly.isRegistering}
+                  disabled={assembly.isRegistering}
                   onClick={() => assembly.selectPart(part.id)}
                 >
                   박스 {index + 1}
-                  <small>{used ? "배치됨" : partSize(part)}</small>
+                  <small>{partSize(part)}</small>
                 </button>
               );
             })}
@@ -115,6 +130,25 @@ export function FountainAssembly({
               <span data-testid="fountain-rotation">
                 {assembly.rotation * 90}°
               </span>
+            </button>
+            <button
+              type="button"
+              className="fountain-assembly__control"
+              disabled={!assembly.ghost?.result.ok || assembly.isRegistering}
+              onClick={assembly.confirmPlacement}
+            >
+              놓기
+            </button>
+            <button
+              type="button"
+              className="fountain-assembly__control"
+              disabled={assembly.ghost === null || assembly.isRegistering}
+              onClick={() => {
+                commitOnNextGhost.current = false;
+                assembly.cancelPreview();
+              }}
+            >
+              취소
             </button>
             <button
               type="button"
@@ -163,13 +197,13 @@ export function FountainAssembly({
               학급에 등록
             </button>
           </form>
-          {assembly.registrationMessage && (
+          {feedback && (
             <p
               className="fountain-assembly__error"
               data-testid="fountain-error"
               role="alert"
             >
-              {assembly.registrationMessage}
+              {feedback}
             </p>
           )}
         </div>
