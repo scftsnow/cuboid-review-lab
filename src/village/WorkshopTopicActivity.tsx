@@ -126,8 +126,8 @@ export function WorkshopTopicActivity({
           const complete =
             correctWorkshopQuizzes(topicId).length === topic.quizzes.length;
           setCompleted(complete);
-          if (complete && correct && quizId === topic.quizzes.at(-1)?.id)
-            setView("complete");
+          // prettier-ignore
+          if (complete && correct && reward.status === "granted" && quizId === topic.quizzes.at(-1)?.id) setView("complete");
         } catch {
           return {
             ok: false,
