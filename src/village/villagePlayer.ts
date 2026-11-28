@@ -31,14 +31,9 @@ export async function createVillagePlayer() {
   }
 
   function moveToClassSpawn(index: number) {
-    const offsets = [0, 1.55, -1.55, 3.1, -3.1];
-    const x = offsets[index % offsets.length] ?? 0;
-    root.position.set(
-      x,
-      0,
-      entrance.z - Math.min(4, Math.floor(index / offsets.length)) * 1.25,
-    );
-    return x;
+    const row = Math.floor(index / 5);
+    root.position.set(0, 0, entrance.z - Math.min(4, row) * 1.25);
+    return 0;
   }
 
   function dispose() {
