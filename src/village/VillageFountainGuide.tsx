@@ -1,4 +1,8 @@
-import { ALL_REWARD_IDS } from "../progress/workshopRewardRules";
+import { TOPICS } from "../lesson/topics";
+import {
+  ALL_REWARD_IDS,
+  WORKSHOP_REWARD_RULES,
+} from "../progress/workshopRewardRules";
 
 export type FountainApproach = { kind: "fountain" } | null;
 
@@ -40,6 +44,17 @@ function hasConsistentCount(input: FountainGuidanceInput): boolean {
   );
 }
 
+function nextWorkshopLabel(acquiredRewardIds: readonly string[]): string {
+  const acquired = new Set(
+    acquiredRewardIds.filter((id) => ALL_REWARD_IDS.includes(id)),
+  );
+  const rule = WORKSHOP_REWARD_RULES.find((candidate) =>
+    candidate.parts.some((part) => !acquired.has(part.id)),
+  );
+  if (rule === undefined) return FOUNTAIN_GUIDE_LABELS.preparing;
+  return `${rule.order}번 공방 · ${TOPICS[rule.topicId].titleKo} · 박스를 더 모으고 있어요.`;
+}
+
 export function readFountainGuidance(
   input: FountainGuidanceInput,
 ): FountainGuidance {
@@ -66,7 +81,7 @@ export function readFountainGuidance(
     } else if (ready) {
       label = FOUNTAIN_GUIDE_LABELS.ready;
     } else if (input.viewerRole === "student" && input.rewardCount > 0) {
-      label = FOUNTAIN_GUIDE_LABELS.preparing;
+      label = nextWorkshopLabel(input.acquiredRewardIds);
     }
   }
 
