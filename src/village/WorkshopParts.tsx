@@ -11,81 +11,91 @@ import {
   type WorkshopPartKind,
 } from "./workshopSolids";
 
-function activeKind(found: readonly string[]): WorkshopPartKind {
-  return (
-    workshopPartKinds.find(
-      (kind) => !workshopParts[kind].every((part) => found.includes(part)),
-    ) ?? "vertex"
-  );
+const names: Record<WorkshopPartKind, { object: string; subject: string }> = {
+  face: { object: "면을", subject: "면이" },
+  edge: { object: "모서리를", subject: "모서리가" },
+  vertex: { object: "꼭짓점을", subject: "꼭짓점이" },
+};
+
+function hasFoundKind(kind: WorkshopPartKind, ids: readonly string[]) {
+  return workshopParts[kind].every((id) => ids.includes(id));
+}
+
+function currentKind(ids: readonly string[]): WorkshopPartKind {
+  return workshopPartKinds.find((kind) => !hasFoundKind(kind, ids)) ?? "vertex";
+}
+
+function restoreParts(resumeFinalResult: boolean) {
+  if (resumeFinalResult) {
+    return { ids: [...workshopPartIds], kind: "vertex" as const, review: true };
+  }
+  const { ids, reviewId } = readFoundParts(workshopPartIds);
+  const pendingKind = reviewId
+    ? workshopPartKinds.find(
+        (kind) => isWorkshopPart(kind, reviewId) && hasFoundKind(kind, ids),
+      )
+    : undefined;
+  return {
+    ids,
+    kind: pendingKind ?? currentKind(ids),
+    review: pendingKind !== undefined || ids.length === workshopPartIds.length,
+  };
 }
 
 export function WorkshopParts({
   model,
+  resumeFinalResult,
   onComplete,
 }: {
   model: WorkshopModel;
-  onComplete: () => void;
+  resumeFinalResult: boolean;
+  onComplete: () => boolean;
 }) {
-  const [{ found, kind }, setProgress] = useState(() => {
-    const saved = readFoundParts(workshopPartIds);
-    return { found: saved, kind: activeKind(saved) };
-  });
-  const complete = found.length === workshopPartIds.length;
-  const [showResult, setShowResult] = useState(complete);
-  const selected = found.filter((id) => isWorkshopPart(kind, id));
-
+  const [{ ids, kind, review }, setProgress] = useState(() =>
+    restoreParts(resumeFinalResult),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const selected = ids.filter((id) => isWorkshopPart(kind, id));
+  const label = workshopPartLabels[kind];
   useWorkshopSolid(model, "solid-cuboid", {
     selected,
-    canPick: (id) => isWorkshopPart(kind, id),
-    onPick: pick,
+    canPick: (id) => !review && isWorkshopPart(kind, id),
+    onPick(id) {
+      if (review || ids.includes(id) || !isWorkshopPart(kind, id)) return;
+      const next = [...ids, id];
+      const foundKind = hasFoundKind(kind, next);
+      saveFoundParts({ ids: next, reviewId: foundKind ? id : null });
+      setProgress({ ids: next, kind, review: foundKind });
+    },
   });
 
-  function pick(id: string) {
-    if (complete || found.includes(id) || !isWorkshopPart(kind, id)) return;
-    const next = [...found, id];
-    saveFoundParts(next);
-    setProgress({ found: next, kind });
-    if (workshopParts[kind].every((part) => next.includes(part)))
-      setShowResult(true);
-  }
-
   function confirm() {
-    if (complete) {
-      onComplete();
-      saveFoundParts([]);
+    if (ids.length === workshopPartIds.length) {
+      if (onComplete()) {
+        saveFoundParts({ ids: [], reviewId: null });
+      } else {
+        setError("저장에 실패했습니다. 같은 확인을 다시 눌러 주세요.");
+      }
       return;
     }
-    setProgress({ found, kind: activeKind(found) });
-    setShowResult(false);
+    saveFoundParts({ ids, reviewId: null });
+    setProgress({ ids, kind: currentKind(ids), review: false });
   }
 
   return (
     <div className="workbench-controls">
-      <p>도형을 돌리며 면, 모서리, 꼭짓점 순서로 하나씩 찾아 눌러 보세요.</p>
+      <p>도형을 돌리며 {names[kind].object} 하나씩 눌러 모두 찾아보세요.</p>
       <div className="workbench-row" role="group" aria-label="구성 요소 진행">
-        {workshopPartKinds.map((partKind) => (
-          <span
-            key={partKind}
-            aria-current={partKind === kind ? "step" : undefined}
-          >
-            {workshopPartLabels[partKind]}{" "}
-            {
-              workshopParts[partKind].filter((part) => found.includes(part))
-                .length
-            }
-            /{workshopParts[partKind].length}
-          </span>
-        ))}
+        <span aria-current="step">
+          찾은 {label} {selected.length}개
+        </span>
       </div>
-      {showResult ? (
+      {review ? (
         <PracticeResultDialog
           correct
-          explanation={
-            complete
-              ? "구성 요소를 모두 찾았어요."
-              : `${workshopPartLabels[kind]} ${workshopParts[kind].length}개를 모두 찾았어요!`
-          }
+          explanation={`직육면체에는 ${names[kind].subject} ${workshopParts[kind].length}개 있어요.`}
           onConfirm={confirm}
+          error={error}
         />
       ) : null}
     </div>
