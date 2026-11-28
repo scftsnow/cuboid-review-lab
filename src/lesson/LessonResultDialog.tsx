@@ -1,6 +1,11 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import "./lessonResultDialog.css";
 
+const SAVE_RETRY_NOTICE = "저장에 실패했어요. 다시 시도해 주세요.";
+function saveRetryMessage(error: string): string {
+  return error === "WORKSHOP_REWARDS_WRITE_FAILED" ? SAVE_RETRY_NOTICE : error;
+}
+
 export function LessonResultDialog({
   children,
   onDismiss,
@@ -33,11 +38,13 @@ export function PracticeResultDialog({
   explanation,
   title,
   onConfirm,
+  error,
 }: {
   correct: boolean;
   explanation?: string;
   title?: string;
   onConfirm: () => void;
+  error?: string | null;
 }) {
   return (
     <LessonResultDialog onDismiss={onConfirm}>
@@ -53,6 +60,7 @@ export function PracticeResultDialog({
         {explanation ? (
           <p className="feedback-explanation">{explanation}</p>
         ) : null}
+        {error ? <p role="alert">{saveRetryMessage(error)}</p> : null}
         <div role="group" aria-label="결과 조작">
           <button type="button" onClick={onConfirm}>
             확인
