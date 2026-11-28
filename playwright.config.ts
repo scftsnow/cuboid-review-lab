@@ -6,6 +6,15 @@ import { defineConfig } from "@playwright/test";
 const previewUrl = "http://127.0.0.1:4173";
 const isCi = Boolean(process.env.CI);
 const classroomDbPath = join(tmpdir(), `boxcraft-e2e-${randomUUID()}.sqlite`);
+const e2eOutDir = join(
+  tmpdir(),
+  `boxcraft-e2e-preview-${process.pid}-${randomUUID()}`,
+).replace(/\\/g, "/");
+const quotedOutDir = JSON.stringify(e2eOutDir);
+const e2ePreviewCommand =
+  `npm exec -- vite build --mode boxcraft-e2e --outDir ${quotedOutDir} --emptyOutDir && ` +
+  `npm exec -- vite preview --mode boxcraft-e2e --outDir ${quotedOutDir} ` +
+  `--host 127.0.0.1 --port 4173 --strictPort`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -39,7 +48,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
+    command: e2ePreviewCommand,
     env: { BOXCRAFT_CLASSROOM_DB_PATH: classroomDbPath },
     url: previewUrl,
     reuseExistingServer: false,
