@@ -18,7 +18,7 @@ type Classification={prediction:Prediction;viewed:boolean;correct:boolean};
 // prettier-ignore
 const REASON_TEXT:Readonly<Record<string,string>>={DISCONNECTED:"떨어진 면이 있습니다.",FACE_OVERLAP_3D:"접힌 면이 겹칩니다.",EDGE_LENGTH_MISMATCH:"맞닿는 변의 길이가 다릅니다.",OVERLAP_2D:"평면에서 면이 겹칩니다.",UNMATCHED_EDGE:"모서리가 닫히지 않았습니다.",UNMATCHED_VERTEX:"꼭짓점이 닫히지 않았습니다."};
 // prettier-ignore
-const CLUE_LABEL:Readonly<Record<string,string>>={edge:"모서리",vertex:"꼭짓점",face:"면"};
+const MATCH_PROMPT:Readonly<Record<string,string>>={edge:"강조된 모서리와 접었을 때 만나는 모서리를 고르세요.",vertex:"강조된 꼭짓점과 접었을 때 만나는 꼭짓점을 고르세요.",face:"강조된 면과 접었을 때 만나는 면을 고르세요."};
 
 // prettier-ignore
 function phaseOf(stepId:string):Phase {if(stepId.includes("observe"))return "observe";if(stepId.includes("predict")||stepId.includes("complete"))return "classify";if(stepId.includes("correspond")||stepId.includes("fix"))return "match";return "build";}
@@ -178,7 +178,9 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
       : phase === "classify"
         ? "접히는지 예측한 뒤 접어서 확인하세요."
         : phase === "match"
-          ? "강조된 부분과 접었을 때 만나는 평면 부분을 고르세요."
+          ? challenge
+            ? MATCH_PROMPT[challenge.kind]
+            : "강조된 부분과 접었을 때 만나는 평면 부분을 고르세요."
           : "빠진 면을 실선과 점선으로 그려 완성하세요.";
   // prettier-ignore
   const foldControls=<div className="workbench-row" role="group" aria-label="접기 조작">
@@ -194,7 +196,7 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
     visible={phase!=="build"}/>;
   // prettier-ignore
   const controls=<div className="net-workbench-actions" data-net-workbench-controls="" data-phase={phase}>
-    <p data-net-current-action="">{action}</p>
+    <p data-net-current-action="" data-net-match-clue={phase === "match" ? "" : undefined}>{action}</p>
     {phase==="observe"?<>
       <div role="group" aria-label="전개도 고르기">{cases.observe.map((_layout,index)=><button key={index} type="button" data-net-observe-sample={index} aria-pressed={observeIndex===index} onClick={()=>selectObserve(index)}>{index+1}번 전개도</button>)}</div>
       {foldControls}
@@ -215,7 +217,6 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
       <button type="button" data-net-classify-submit="" disabled={!classifyReady||classifySubmitted} onClick={submitClassify}>{classifySubmitted?"제출 완료":"판별 결과 제출"}</button>
     </>:null}
     {phase==="match"&&challenge?<>
-      <p data-net-match-clue="">{CLUE_LABEL[challenge.kind]} {challenge.clueId}</p>
       <NetBoard kind={kind} mode="predict" sideLengths={cases.match.sideLengths} layout={cases.match} editable={false} highlightedPartIds={[challenge.clueId]} selectedPartId={answer} controlTarget={props.toolTarget} onSelect={chooseMatchAnswer}/>
       <p role="status" data-net-match-feedback="">{wrongAnswer?"다시 골라 보세요.":confirmed[challengeIndex]?"접어서 확인했습니다.":answer?"접어서 확인해 보세요.":"평면에서 짝을 고르세요."}</p>
       <button type="button" data-net-match-fold="" disabled={!answer||confirmed[challengeIndex]} onClick={()=>motion.fold()}>접어 확인</button>
