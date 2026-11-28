@@ -8,7 +8,6 @@ import {
 import { TOPICS } from "../lesson/topics";
 import { getExhibit, getState } from "../progress/store";
 import { applyWorkshopQuizReward } from "../progress/workshopRewardInventory";
-import { findRewardRuleByTopic } from "../progress/workshopRewardRules";
 import { WorkshopNetEditor } from "./WorkshopNetEditor";
 import { WorkshopRewardNotice } from "./WorkshopRewardNotice";
 import { WorkshopSketchLesson } from "./WorkshopSketchLesson";
@@ -127,8 +126,9 @@ export function WorkshopTopicActivity({
   if (view === "complete") {
     return (
       <WorkshopRewardNotice
+        topicId={topicId}
+        model={model}
         title={topic.titleKo}
-        count={findRewardRuleByTopic(topicId)?.parts.length ?? 0}
         onClose={onClose}
       />
     );
