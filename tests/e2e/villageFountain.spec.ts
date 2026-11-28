@@ -29,6 +29,7 @@ import {
   type WorkshopTopic,
 } from "./villageTouchStudent";
 import { verifyWorkshopPartTouches } from "./workshopPartTouch";
+import { expectWorkshopRewardBoxes } from "./workshopRewardBoxes";
 
 test.use({
   reducedMotion: "reduce",
@@ -100,13 +101,7 @@ async function solidFlow(page: Page) {
  await explanation(page,()=>cuboid.tap(),"모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");await expect(page.locator('.workbench-tools button[aria-pressed="true"]')).toHaveCount(2);
  await button(page,"확인").tap();
  for(const [problem,text] of [[3,"직사각형 여섯 면이 아니에요."],[4,"삼각형 면이 있는 기둥이에요."]] as const){await expect(page.getByText(`문제 ${problem} / 4`,{exact:true})).toBeVisible();await explanation(page,()=>choices.getByRole("button",{name:"그 외"}).tap(),text);await button(page,"확인").tap();}
- await expect(heading(page,"구성 요소 알아보기")).toBeVisible();await verifyWorkshopPartTouches(page);await expect(heading(page,"구성 요소 찾아 세기")).toBeVisible();
- await page.setViewportSize({width:970,height:593});const fields=page.getByRole("form",{name:"구성 요소 개수 입력"});
- for(const [kind,value] of [["면","5"],["모서리","12"],["꼭짓점","8"]] as const)await fields.getByRole("textbox",{name:kind,exact:true}).fill(value);
- await button(page,"세기 제출").tap();await expect(page.getByText("다시 생각해 보세요",{exact:true})).toBeVisible();await expect(button(page,"확인")).toHaveCount(0);
- await button(page,"다시 하기").tap();await fields.getByRole("textbox",{name:"면",exact:true}).fill("6");
- await explanation(page,()=>button(page,"세기 제출").tap(),"직육면체는 면 6개, 모서리 12개, 꼭짓점 8개가 있어요.","정답입니다");
- await button(page,"확인").tap();await expect(heading(page,"박스 2개 획득")).toBeVisible();await page.setViewportSize({width:820,height:1180});
+ await verifyWorkshopPartTouches(page);
 }
 async function sketchFlow(page: Page, member: string) {
   await verifySketchWorkshopFlow(page, async () => {
@@ -156,17 +151,17 @@ async function copyLedger(page: Page, from: string, to: string) {
  await page.evaluate(({from,to})=>{const key=Object.keys(localStorage).find((item)=>item.includes("rewards")&&item.endsWith("."+from));if(!key)throw new Error("FOUNTAIN_LEDGER_SOURCE_MISSING");localStorage.setItem(key.slice(0,-from.length)+to,localStorage.getItem(key)!);},{from,to});
 }
 // prettier-ignore
-test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async ({ page }) => {
+test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async ({ page }, info) => {
  const poseRef=observeVillagePose(page);
  const student=await createVillageTouchStudent(page);const member=await activeMemberId(page);const cdp=await page.context().newCDPSession(page);
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("boxcraft.classroom.student.v1")??"null") as SavedEntry|null);if(!saved)throw new Error("CLASSROOM_ENTRY_MISSING");
  const token=saved.token;const empty=await page.request.post("/api/classroom/work-list",{data:{token}});expect(empty.ok()).toBe(true);const emptyBody=(await empty.json()) as {works?:unknown[]};expect(emptyBody.works).toEqual([]);
  expect((await ledger(page,member)).count).toBe(0);expect(await page.evaluate(()=>Object.keys(localStorage).some((key)=>key.startsWith("boxcraft.workshop.found-parts")))).toBe(false);
- await openWorkshop(student,"SOLID");await solidFlow(page);await enterSaved(page,poseRef);
- await openWorkshop(student,"SKETCH");await sketchFlow(page,member);await enterSaved(page,poseRef);
- await openWorkshop(student,"FACES");await facesFlow(page,member);await enterSaved(page,poseRef);
- await openWorkshop(student,"NET-C");await verifyNetWorkshopFlow(page,"NET-C",member);await enterSaved(page,poseRef);
- await openWorkshop(student,"NET-R");await verifyNetWorkshopFlow(page,"NET-R",member);await enterSaved(page,poseRef);
+ await openWorkshop(student,"SOLID");await solidFlow(page);await expectWorkshopRewardBoxes(page,"SOLID");await page.screenshot({path:info.outputPath("reward-solid.png")});await enterSaved(page,poseRef);
+ await openWorkshop(student,"SKETCH");await sketchFlow(page,member);await expectWorkshopRewardBoxes(page,"SKETCH");await page.screenshot({path:info.outputPath("reward-sketch.png")});await enterSaved(page,poseRef);
+ await openWorkshop(student,"FACES");await facesFlow(page,member);await expectWorkshopRewardBoxes(page,"FACES");await page.screenshot({path:info.outputPath("reward-faces.png")});await enterSaved(page,poseRef);
+ await openWorkshop(student,"NET-C");await verifyNetWorkshopFlow(page,"NET-C",member);await expectWorkshopRewardBoxes(page,"NET-C");await page.screenshot({path:info.outputPath("reward-net-c.png")});await enterSaved(page,poseRef);
+ await openWorkshop(student,"NET-R");await verifyNetWorkshopFlow(page,"NET-R",member);await expectWorkshopRewardBoxes(page,"NET-R");await page.screenshot({path:info.outputPath("reward-net-r.png")});await enterSaved(page,poseRef);
  await expectRewards(page,member);await expectProgress(page,member);
  poseRef.current=null;await page.reload();await button(page,"시작하기").tap();await button(page,"다음").tap();await button(page,"선택").tap();await finishStudentWelcome(page);await expect.poll(()=>poseRef.current!==null).toBe(true);
  expect(await activeMemberId(page)).toBe(member);await expectRewards(page,member);await expectProgress(page,member);
