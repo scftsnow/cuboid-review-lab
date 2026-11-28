@@ -5,8 +5,8 @@ import type { WorkshopProgress } from "./classroomProgressContract";
 const STEP_LABELS_KO: Readonly<Record<string, string>> = {
   "solid-intro": "직육면체와 정육면체 살펴보기",
   "solid-classify": "직육면체와 정육면체 구분하기",
-  "solid-parts": "면, 모서리, 꼭짓점 확인하기",
-  "solid-count": "면, 모서리, 꼭짓점 세기",
+  "solid-parts": "면, 모서리, 꼭짓점 찾아 세기",
+  "solid-count": "면, 모서리, 꼭짓점 찾아 세기",
   "sketch-view": "겨냥도 보기",
   "sketch-predict": "겨냥도 예측하기",
   "sketch-fix": "잘못 그린 모서리 찾기",
