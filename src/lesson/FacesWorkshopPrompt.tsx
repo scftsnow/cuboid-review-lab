@@ -112,7 +112,8 @@ export function FacesWorkshopLesson({ stepId, quizId, onSubmit, visualTarget, to
   // prettier-ignore
   function oppositeOf(id: string): string { return relationTopology?.faces.find((face) => face.id === id)?.oppositeId ?? ""; }
   // prettier-ignore
-  const scene = useMemo(() => topology.ok ? buildSolidScene(topology.value, { visibleParts: ["face", "edge"], opaqueFaces: !studyDisplay, highlightedIds: studyDisplay ? [] : stage === "base-explain" ? EXAMPLE_PAIR_IDS : stage === "side-explain" ? [...EXAMPLE_PAIR_IDS, ...sides] : stage === "side-select" ? [...EXAMPLE_PAIR_IDS, ...selected] : selected }) : null, [topology, studyDisplay, stage, sides, selected]);
+  // prettier-ignore
+  const scene = useMemo(() => topology.ok ? buildSolidScene(topology.value, { visibleParts: ["face", "edge"], opaqueFaces: !studyDisplay, highlightedIds: studyDisplay ? [] : stage === "base-explain" ? EXAMPLE_PAIR_IDS : stage === "side-explain" ? [...EXAMPLE_PAIR_IDS, ...sides] : stage === "side-select" ? [...EXAMPLE_PAIR_IDS, ...selected] : selected }) : null, [topology, studyDisplay, stage, sides, studyDisplay ? null : selected]);
   // prettier-ignore
   const facePickables = useMemo(() => scene?.pickables.filter((part) => Object.hasOwn(FACE_LABELS, part.userData.pickId)) ?? [], [scene]);
   // prettier-ignore
