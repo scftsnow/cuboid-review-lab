@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import Feedback, { type QuizFeedbackResult } from "../lesson/Feedback";
 import { TOPICS } from "../lesson/topics";
 import * as progress from "../progress/store";
 import {
   applyWorkshopQuizReward,
   type WorkshopRewardResult,
 } from "../progress/workshopRewardInventory";
-import { findRewardRuleByTopic } from "../progress/workshopRewardRules";
 import { WorkshopRewardNotice } from "./WorkshopRewardNotice";
 import { WorkshopClassification } from "./WorkshopClassification";
-import { WorkshopCount } from "./WorkshopCount";
 import { WorkshopParts } from "./WorkshopParts";
 import { WorkshopSolidView } from "./WorkshopSolidView";
 import { WorkshopNavigation, WorkshopWorkbench } from "./WorkshopWorkbench";
@@ -19,12 +16,8 @@ import "./workshopPractice.css";
 const topic = TOPICS.SOLID;
 const classifyQuiz = topic.quizzes[0];
 const countQuiz = topic.quizzes[1];
-const labels = [
-  "두 도형 살펴보기",
-  "새 도형 분류하기",
-  "구성 요소 알아보기",
-  "구성 요소 찾아 세기",
-];
+const steps = [topic.firstStepId, classifyQuiz.stepId, countQuiz.stepId];
+const labels = ["두 도형 살펴보기", "새 도형 분류하기", "구성 요소 찾아 세기"];
 const retryMessage = "저장에 실패했습니다. 같은 확인을 다시 눌러 주세요.";
 
 function savedCorrect(quizId: string): boolean {
@@ -50,15 +43,6 @@ function grantSaved(quizId: string): WorkshopRewardResult {
   });
 }
 
-function pendingCount(): QuizFeedbackResult | null {
-  const record = progress.getState().topicStates.SOLID?.results[countQuiz.id];
-  if (!record?.awaitingAck) return null;
-  const hints = record.lastResult.reasons.filter(
-    (reason) => !/^[A-Z0-9_]+$/.test(reason),
-  );
-  return { quizId: countQuiz.id, correct: savedCorrect(countQuiz.id), hints };
-}
-
 function restoreActivity() {
   const saved = progress.getTopicSummary(topic.id);
   const results = progress.getState().topicStates.SOLID?.results;
@@ -70,14 +54,20 @@ function restoreActivity() {
       record.awaitingAck
     );
   });
-  const lastIndex = topic.stepIds.length - 1;
+  const lastIndex = steps.length - 1;
   const unlocked = firstUnpassed
-    ? topic.stepIds.indexOf(firstUnpassed.stepId)
+    ? steps.indexOf(firstUnpassed.stepId)
     : lastIndex;
-  const index = Math.min(topic.stepIds.indexOf(saved.stepId), unlocked);
+  const savedIndex =
+    saved.stepId === "solid-parts"
+      ? lastIndex
+      : Math.max(0, steps.indexOf(saved.stepId));
+  const index = Math.min(savedIndex, unlocked);
   return {
     index,
-    pending: index === lastIndex ? pendingCount() : null,
+    resumeFinalResult:
+      results?.[countQuiz.id]?.awaitingAck === true &&
+      savedCorrect(countQuiz.id),
     complete: index === lastIndex && !firstUnpassed,
   };
 }
@@ -91,13 +81,13 @@ export function WorkshopActivity({
 }) {
   const [resume] = useState(restoreActivity);
   const [index, setIndex] = useState(resume.index);
-  const [pending, setPending] = useState(resume.pending);
   const [complete, setComplete] = useState(resume.complete);
+  const [rewardReady, setRewardReady] = useState(!resume.complete);
   const [status, setStatus] = useState<string | null>(null);
   const [toolTarget, setToolTarget] = useState<HTMLDivElement | null>(null);
   const restoredRewards = useRef(new Set<string>());
   const moveTo = useCallback((next: number) => {
-    progress.setStep(topic.id, topic.stepIds[next]);
+    progress.setStep(topic.id, steps[next]);
     setIndex(next);
   }, []);
 
@@ -114,6 +104,7 @@ export function WorkshopActivity({
       restoredRewards.current.add(quiz.id);
       if (!grantSaved(quiz.id).ok) setStatus(retryMessage);
     }
+    setRewardReady(true);
   }, []);
 
   const classifyComplete = useCallback(() => {
@@ -135,76 +126,36 @@ export function WorkshopActivity({
     moveTo(2);
   }, [moveTo]);
 
-  const partsComplete = useCallback(() => moveTo(3), [moveTo]);
-
-  const acknowledgeCount = useCallback(() => {
-    if (!savedCorrect(countQuiz.id) || !acknowledgeSaved(countQuiz.id)) {
-      setStatus(retryMessage);
-      return false;
+  function finishParts() {
+    if (!savedCorrect(countQuiz.id) || progress.getNotice()) {
+      progress.submit({
+        quizId: countQuiz.id,
+        stepId: countQuiz.stepId,
+        correct: true,
+      });
     }
-    if (!grantSaved(countQuiz.id).ok) {
-      setStatus(retryMessage);
+    if (!acknowledgeSaved(countQuiz.id) || !grantSaved(countQuiz.id).ok)
       return false;
-    }
-    setStatus(null);
-    return true;
-  }, []);
-
-  function submitCount(correct: boolean) {
-    const hints = correct
-      ? []
-      : ["도형을 돌려 보며 면, 모서리, 꼭짓점 수를 다시 확인해 보세요."];
-    progress.submit({
-      quizId: countQuiz.id,
-      stepId: countQuiz.stepId,
-      correct,
-      reasonCodes: hints,
-    });
-    setPending({ quizId: countQuiz.id, correct, hints });
-  }
-
-  function confirm() {
-    if (!pending?.correct || !savedCorrect(countQuiz.id)) return;
-    setPending(null);
     setComplete(true);
+    return true;
   }
 
   if (complete)
-    return (
+    return rewardReady ? (
       <WorkshopRewardNotice
+        topicId={topic.id}
+        model={model}
         title={topic.titleKo}
-        count={findRewardRuleByTopic(topic.id)?.parts.length ?? 0}
         onClose={onClose}
       />
-    );
+    ) : null;
 
   return (
     <WorkshopWorkbench
       label={topic.titleKo}
-      title={`${topic.titleKo} · ${index + 1}/${topic.stepIds.length}`}
+      title={`${topic.titleKo} · ${index + 1}/${steps.length}`}
       onClose={onClose}
-      visual={
-        <div
-          className="workbench-tools"
-          ref={setToolTarget}
-          inert={!!pending}
-        />
-      }
-      feedback={
-        pending ? (
-          <>
-            {status ? <p role="alert">{status}</p> : null}
-            <Feedback
-              quizId={pending.quizId}
-              result={pending}
-              onRetry={pending.correct ? null : () => setPending(null)}
-              onAcknowledge={pending.correct ? acknowledgeCount : null}
-              onContinue={pending.correct ? confirm : null}
-              continueLabelKo="확인"
-            />
-          </>
-        ) : null
-      }
+      visual={<div className="workbench-tools" ref={setToolTarget} />}
     >
       <h2>{labels[index]}</h2>
       {index === 0 ? (
@@ -218,13 +169,10 @@ export function WorkshopActivity({
         />
       ) : null}
       {index === 2 ? (
-        <WorkshopParts model={model} onComplete={partsComplete} />
-      ) : null}
-      {index === 3 ? (
-        <WorkshopCount
+        <WorkshopParts
           model={model}
-          toolTarget={toolTarget}
-          onSubmit={submitCount}
+          resumeFinalResult={resume.resumeFinalResult}
+          onComplete={finishParts}
         />
       ) : null}
       <WorkshopNavigation
