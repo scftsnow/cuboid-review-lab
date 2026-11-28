@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   baseFaceRelations,
   type FaceRelationResult,
@@ -13,14 +13,12 @@ import {
 import { buildSolidScene } from "../scene/solidScene";
 import { Viewport } from "../scene/Viewport";
 import { renderLessonVisual } from "./lessonVisual";
-import { useStudyDisplay } from "../scene/useStudyDisplay";
 import { findTopic } from "./topics";
 import type { LessonProps } from "./TopicPlayer";
 import {
   FACE_CATEGORY_LABELS,
-  FacesWorkshopPrompt,
+  FacesWorkshopLesson,
   type FacePickCategory as FaceCategory,
-  type FacePickMode,
 } from "./FacesWorkshopPrompt";
 
 type BoxKind = "cube" | "cuboid";
@@ -75,13 +73,17 @@ function toggleSelection(current: Selections, category: FaceCategory, id: string
   return { ...current, [category]: values.includes(id) ? values.filter((faceId) => faceId !== id) : [...values, id] };
 }
 
-export default function FacesLesson({
+export default function FacesLesson(props: LessonProps) {
+  if (props.studyDisplay) return <FacesWorkshopLesson {...props} />;
+  return <FacesLessonStandard {...props} />;
+}
+
+function FacesLessonStandard({
   stepId,
   quizId,
   onSubmit,
   visualTarget,
   toolTarget,
-  studyDisplay,
 }: LessonProps) {
   const quiz = resolveQuiz(quizId, stepId);
   const mode: Mode =
@@ -92,7 +94,6 @@ export default function FacesLesson({
   const [solidKind, setSolidKind] = useState<BoxKind>("cuboid");
   const [baseFaceId, setBaseFaceId] = useState("fFront");
   const [selected, setSelected] = useState<Selections>(EMPTY_SELECTIONS);
-  const [pickMode, setPickMode] = useState<FacePickMode>("base");
 
   // prettier-ignore
   const topology = useMemo(() => getSolidTopology(solidKind === "cube" ? "solid-cube" : "solid-cuboid"), [solidKind]);
@@ -102,11 +103,8 @@ export default function FacesLesson({
   // prettier-ignore
   const relation: FaceRelationResult = topology.ok ? baseFaceRelations(toRelationTopology(topology.value), baseFaceId) : { ok: false, code: "INVALID_TOPOLOGY" };
   // prettier-ignore
-  const standaloneHighlight = studyDisplay ? null : baseFaceId;
-  // prettier-ignore
-  const scene = useMemo(() => topology.ok ? buildSolidScene(topology.value, { visibleParts: ["face", "edge"], opaqueFaces: !studyDisplay, highlightedIds: standaloneHighlight ? [standaloneHighlight] : [] }) : null, [topology, standaloneHighlight, studyDisplay]);
+  const scene = useMemo(() => topology.ok ? buildSolidScene(topology.value, { visibleParts: ["face", "edge"], opaqueFaces: true, highlightedIds: [baseFaceId] }) : null, [topology, baseFaceId]);
   const activeCategories = ACTIVE_CATEGORIES[mode];
-  const [first, second] = activeCategories;
   // prettier-ignore
   const questionTitle = mode === "base" ? "다른 밑면과 옆면 찾기" : "평행·수직인 면 찾기";
 
@@ -118,24 +116,8 @@ export default function FacesLesson({
   function chooseBase(id: string) { setBaseFaceId(id); resetSelection(); }
   function handlePick(id: string | null) {
     if (!id || !Object.hasOwn(FACE_LABELS, id)) return;
-    if (!studyDisplay || !quiz || pickMode === "base") {
-      chooseBase(id);
-      if (studyDisplay && quiz) setPickMode(first);
-    } else if (id !== baseFaceId) selectAnswer(pickMode, id);
+    chooseBase(id);
   }
-  // prettier-ignore
-  const facePickables = useMemo(() => scene?.pickables.filter((part) => Object.hasOwn(FACE_LABELS, part.userData.pickId)) ?? [], [scene]);
-  useStudyDisplay(studyDisplay, scene?.scene ?? null, facePickables, {
-    scale: 1.05,
-    onPick: handlePick,
-  });
-  useEffect(() => {
-    const colors: Record<string, number> = {};
-    for (const id of selected[second]) colors[id] = 0x37a981;
-    for (const id of selected[first]) colors[id] = 0x2584df;
-    colors[baseFaceId] = 0xff7438;
-    studyDisplay?.highlight(facePickables, Object.keys(colors), colors);
-  }, [baseFaceId, facePickables, first, second, selected, studyDisplay]);
 
   // prettier-ignore
   function submitSelection(values: Selections): void {
@@ -158,24 +140,14 @@ export default function FacesLesson({
   function selectAnswer(category: FaceCategory, id: string) {
     const next = toggleSelection(selected, category, id);
     setSelected(next);
-    if (studyDisplay && category === first && next[first].length)
-      setPickMode(second);
-    if (
-      studyDisplay &&
-      activeCategories.every((key) => next[key].length >= CATEGORY_COUNTS[key])
-    )
-      submitSelection(next);
   }
-
-  // prettier-ignore
-  if (studyDisplay && quiz) return <section data-testid="faces-lesson" aria-label="면 관계 학습"><FacesWorkshopPrompt baseLabel={labelOf(baseFaceId)} categories={activeCategories} mode={pickMode} selection={selected} onMode={setPickMode} toolTarget={toolTarget} /></section>;
 
   // prettier-ignore
   return (
     <section data-testid="faces-lesson" aria-label="면 관계 학습">
       {!visualTarget ? <h3>면의 성질</h3> : null}
       <p>도형을 돌려 보고 기준 면을 골라 보세요. 선택한 면이 주황색으로 표시돼요.</p>
-      {studyDisplay ? null : renderLessonVisual(<div data-testid="faces-viewport">
+      {renderLessonVisual(<div data-testid="faces-viewport">
         <Viewport sceneId={"faces-" + solidKind} scene={scene?.scene ?? null} camera={{ position: [3.5, 2.5, 4.5], target: [0, 0, 0] }} pickables={scene?.pickables} onPick={handlePick} ariaLabelKo="면을 고르고 도형을 돌려 보세요" />
       </div>, visualTarget)}
       {renderLessonVisual(<><fieldset data-testid="faces-solid-kind">
@@ -184,12 +156,12 @@ export default function FacesLesson({
           <button key={kind} type="button" aria-pressed={solidKind === kind} data-testid={"solid-kind-" + kind} onClick={() => chooseSolid(kind)}>{kind === "cube" ? "정육면체" : "직육면체"}</button>
         ))}
       </fieldset>
-      {!studyDisplay && <fieldset data-testid="faces-base-face">
+      <fieldset data-testid="faces-base-face">
         <legend>기준 면</legend>
         {faceIds.map((id) => (
           <button key={id} type="button" aria-pressed={baseFaceId === id} aria-label={"기준 면 " + FACE_LABELS[id]} data-testid={"base-face-" + id} onClick={() => chooseBase(id)}>{FACE_LABELS[id]}</button>
         ))}
-      </fieldset>}</>, toolTarget)}
+      </fieldset></>, toolTarget)}
       {relation.ok && quiz ? (
         <p data-testid="faces-question">
           기준 면 {labelOf(baseFaceId)} · {questionTitle}.{" "}
@@ -231,7 +203,7 @@ export default function FacesLesson({
               ))}
             </fieldset>
           ))}
-          {!studyDisplay ? <button type="button" data-testid="faces-submit" onClick={() => submitSelection(selected)}>제출하기</button> : null}
+          <button type="button" data-testid="faces-submit" onClick={() => submitSelection(selected)}>제출하기</button>
         </div>
       ) : null}
     </section>
