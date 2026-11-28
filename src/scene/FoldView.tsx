@@ -107,7 +107,7 @@ function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['
   const center: Model['P3'] = [boxCenter.x, boxCenter.y, boxCenter.z];
   const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]];
   const size = bounds.getSize(new THREE.Vector3()), largest = Math.max(size.x, size.y, size.z, 1);
-  const workbenchScale = Math.min(0.82, 1.3 / largest), edgeRadius = Math.max(0.04, Math.min(0.16, largest * 0.01)), vertexRadius = edgeRadius * 2.25;
+  const workbenchScale = lit ? Math.min(0.82, 1.3 / largest) : 0.82, edgeRadius = Math.max(0.04, Math.min(0.16, largest * 0.01)), vertexRadius = edgeRadius * 2.25;
   const scene = new THREE.Scene(), group = new THREE.Group(), parts: Model['Part'][] = [];
   scene.add(group);
   if (lit) { const light = new THREE.DirectionalLight(0xffffff, 2); light.position.set(3, 7, 4); scene.add(light, new THREE.HemisphereLight(0xffffff, 0xa2b5cf, 1.45)); }
@@ -125,7 +125,7 @@ function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['
     parts.push({ kind: "vertex", alias: info.target, testId: member.faceId + ":vertex:" + member.index, foldedId: info.target, faceId: member.faceId, indices: [member.index], object: item });
   }
   for (const part of parts) { const points = pointsFor(part, endpoint, shift); if (part.kind === "face") setFace(part.object, points); else if (part.kind === "edge") place(part.object, points[0], points[1]); else part.object.position.set(...points[0]); }
-  if (!lit) group.position.y = WORKBENCH_CLEARANCE;
+  if (!lit) { group.scale.setScalar(1 / largest); group.position.y = WORKBENCH_CLEARANCE; }
   return { scene, parts, pickables: parts.map((part) => part.object), hasFold: foldOk && endpoint.size > 0, workbenchScale, center };
 }
 
