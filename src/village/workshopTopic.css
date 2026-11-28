@@ -72,6 +72,9 @@
   border: 0;
   background: transparent;
 }
+.workshop-topic .fold-view[data-on-workbench] .fold-view__status {
+  display: none;
+}
 
 .workbench-panel .sketch-legend {
   padding-inline: 0;
