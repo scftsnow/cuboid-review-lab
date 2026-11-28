@@ -21,6 +21,17 @@ const NARROW_VIEW_NDC_X = -0.48;
 const NARROW_VIEW_TARGET_X = -0.2;
 const NARROW_VIEW_ASPECT_MAX = 1.35;
 const VIEW_MARGIN = 0.82;
+type Transform = { position: Vector3; scale: Vector3 };
+
+function fitAxis(value: number, fit: number): number {
+  return Math.min(Math.max(value, -VIEW_MARGIN + fit), VIEW_MARGIN - fit);
+}
+
+type DisplayFit = {
+  center: Vector3;
+  offset: Vector3;
+  factor: number;
+};
 
 function frameBenchDisplay(
   display: Group,
@@ -28,49 +39,50 @@ function frameBenchDisplay(
   camera: Camera,
   scale: number,
   benchMounted: boolean,
-): number {
+): DisplayFit | null {
   if (
     !benchMounted ||
     !(camera instanceof PerspectiveCamera) ||
     camera.aspect > NARROW_VIEW_ASPECT_MAX
   )
-    return scale;
+    return null;
   camera.updateMatrixWorld();
-  const center = display.position.clone().project(camera);
   source.updateMatrixWorld(true);
   const bounds = new Box3().setFromObject(source);
-  if (bounds.isEmpty()) return scale;
-  const radius = Math.max(bounds.getSize(new Vector3()).length() / 2, 0.001);
-  const forward = camera.getWorldDirection(new Vector3());
+  if (bounds.isEmpty()) return null;
+  const center = source.worldToLocal(bounds.getCenter(new Vector3()));
+  const radius =
+    Math.max(bounds.getSize(new Vector3()).length() / 2, 0.001) * scale;
+  const worldCenter = center.clone().multiplyScalar(scale);
+  worldCenter.applyEuler(display.rotation).add(display.position);
+  const ndc = worldCenter.clone().project(camera);
   const distance = Math.max(
     0.1,
-    display.position.clone().sub(camera.position).dot(forward),
+    worldCenter
+      .clone()
+      .sub(camera.position)
+      .dot(camera.getWorldDirection(new Vector3())),
   );
   const halfHeight = distance * Math.tan((camera.fov * Math.PI) / 360);
   const halfWidth = halfHeight * camera.aspect;
+  const projectedRadius = Math.max(radius / halfWidth, radius / halfHeight);
+  const factor = Math.min(1, VIEW_MARGIN / projectedRadius);
+  const fitX = (radius * factor) / halfWidth;
+  const fitY = (radius * factor) / halfHeight;
+  const targetX = fitAxis(
+    ndc.x < NARROW_VIEW_NDC_X ? NARROW_VIEW_TARGET_X : ndc.x,
+    fitX,
+  );
+  const targetY = fitAxis(ndc.y, fitY);
   const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
   const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-  const projectedRadius = Math.max(radius / halfWidth, radius / halfHeight);
-  const fittedScale =
-    projectedRadius > VIEW_MARGIN
-      ? scale * (VIEW_MARGIN / projectedRadius)
-      : scale;
-  const fitX = (radius * fittedScale) / halfWidth;
-  const fitY = (radius * fittedScale) / halfHeight;
-  const targetX = Math.min(
-    Math.max(
-      center.x < NARROW_VIEW_NDC_X ? NARROW_VIEW_TARGET_X : center.x,
-      -VIEW_MARGIN + fitX,
-    ),
-    VIEW_MARGIN - fitX,
-  );
-  const targetY = Math.min(
-    Math.max(center.y, -VIEW_MARGIN + fitY),
-    VIEW_MARGIN - fitY,
-  );
-  display.position.addScaledVector(right, (targetX - center.x) * halfWidth);
-  display.position.addScaledVector(up, (targetY - center.y) * halfHeight);
-  return fittedScale;
+  const worldOffset = right
+    .multiplyScalar((targetX - ndc.x) * halfWidth)
+    .addScaledVector(up, (targetY - ndc.y) * halfHeight);
+  const localOffset = worldOffset
+    .applyQuaternion(display.quaternion.clone().invert())
+    .divideScalar(scale > 0 ? scale : 1);
+  return { center, offset: localOffset, factor };
 }
 
 export function createWorkshopModel(
@@ -91,6 +103,7 @@ export function createWorkshopModel(
     MeshBasicMaterial,
     { color: number; opacity: number }
   >();
+  const transformOriginals = new Map<Object3D, Transform>();
   let detach: (() => void) | undefined;
   let currentSource: Scene | undefined;
 
@@ -107,15 +120,22 @@ export function createWorkshopModel(
     currentSource = source;
     display.position.copy(home);
     display.rotation.set(0, yaw, 0);
-    const fittedScale = frameBenchDisplay(
-      display,
-      source,
-      camera,
-      scale,
-      benchMounted,
-    );
-    display.scale.setScalar(fittedScale);
-    for (const part of [...source.children]) display.add(part);
+    const fit = frameBenchDisplay(display, source, camera, scale, benchMounted);
+    display.scale.setScalar(scale);
+    for (const part of [...source.children]) {
+      display.add(part);
+      if (fit) {
+        transformOriginals.set(part, {
+          position: part.position.clone(),
+          scale: part.scale.clone(),
+        });
+        part.scale.multiplyScalar(fit.factor);
+        part.position
+          .multiplyScalar(fit.factor)
+          .addScaledVector(fit.center, 1 - fit.factor)
+          .add(fit.offset);
+      }
+    }
     for (const part of pickables) {
       if (part instanceof Mesh && part.material instanceof MeshBasicMaterial) {
         original.set(part.material, {
@@ -181,6 +201,11 @@ export function createWorkshopModel(
   function clear() {
     detach?.();
     detach = undefined;
+    for (const [part, transform] of transformOriginals) {
+      part.position.copy(transform.position);
+      part.scale.copy(transform.scale);
+    }
+    transformOriginals.clear();
     for (const child of [...display.children]) {
       display.remove(child);
       currentSource?.add(child);
