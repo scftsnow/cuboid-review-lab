@@ -66,8 +66,14 @@ export function FacesWorkshopLesson({ stepId, quizId, onSubmit, toolTarget, stud
   const relation = useMemo(() => relationTopology ? baseFaceRelations(relationTopology, "fTop") : { ok: false as const, code: "INVALID_TOPOLOGY" as const }, [relationTopology]);
   const sides = relation.ok ? relation.relations.sides : [];
   // prettier-ignore
-  const scene = useMemo(() => topology.ok ? buildSolidScene(topology.value, { visibleParts: ["face"], opaqueFaces: false }) : null, [topology]);
-  const facePickables = useMemo(() => scene?.pickables ?? [], [scene]);
+  const scene = useMemo(() => topology.ok ? buildSolidScene(topology.value, { opaqueFaces: false }) : null, [topology]);
+  const facePickables = useMemo(
+    () =>
+      (scene?.pickables ?? []).filter((part) =>
+        isFaceId(part.userData.pickId ?? null),
+      ),
+    [scene],
+  );
   const copy = STAGE_COPY[stage];
   const solidLabel = solidKind === "cube" ? "정육면체" : "직육면체";
   // prettier-ignore
