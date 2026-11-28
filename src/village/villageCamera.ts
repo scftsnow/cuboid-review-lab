@@ -45,9 +45,13 @@ export function createVillageCamera() {
     const forwardX = Math.sin(yaw);
     const forwardZ = Math.cos(yaw);
     const indoor = mode === "room";
-    const distance = indoor ? roomClearance(player, forwardX, forwardZ) : 6.05;
+    const clearance = roomClearance(player, forwardX, forwardZ);
+    const distance = indoor ? clearance.distance : 6.05;
     const height = indoor ? 3.1 + distance * 0.46 : 4.12;
-    const lookAhead = indoor ? Math.min(4.6, distance * 0.75) : 3.5;
+    let lookAhead = 3.5;
+    if (indoor) {
+      lookAhead = clearance.frontLimited ? 4.6 : Math.min(4.6, distance * 0.75);
+    }
     nextPosition.set(
       player.x - forwardX * distance,
       height,
@@ -89,5 +93,10 @@ function roomClearance(player: Vector3, forwardX: number, forwardZ: number) {
       ? Infinity
       : ((backX > 0 ? 5.16 : -5.16) - player.x) / backX;
   const back = backZ < -0.0001 ? (-5.12 - player.z) / backZ : Infinity;
-  return Math.max(0.2, Math.min(6.4, side, back));
+  const front = backZ > 0.0001 ? (5.13 - player.z) / backZ : Infinity;
+  const limit = Math.min(6.4, side, back, front);
+  return {
+    distance: Math.max(0.2, limit),
+    frontLimited: front <= limit && front < 6.4,
+  };
 }
