@@ -1,7 +1,9 @@
 import {
+  Box3,
   Group,
   Mesh,
   MeshBasicMaterial,
+  PerspectiveCamera,
   Vector3,
   type Camera,
   type Object3D,
@@ -15,14 +17,58 @@ export type { StudyModel };
 
 export const WORKSHOP_DISPLAY_LIFT = 0.91;
 
+const NARROW_VIEW_NDC_X = -0.48;
+const NARROW_VIEW_TARGET_X = -0.2;
+const VIEW_MARGIN = 0.82;
+
+function frameBenchDisplay(
+  display: Group,
+  source: Scene,
+  camera: Camera,
+  scale: number,
+  benchMounted: boolean,
+): number {
+  if (!benchMounted || !(camera instanceof PerspectiveCamera)) return scale;
+  camera.updateMatrixWorld();
+  const center = display.position.clone().project(camera);
+  if (center.x > NARROW_VIEW_NDC_X || camera.aspect <= 1) return scale;
+  source.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(source);
+  if (bounds.isEmpty()) return scale;
+  const radius = Math.max(bounds.getSize(new Vector3()).length() / 2, 0.001);
+  const forward = camera.getWorldDirection(new Vector3());
+  const distance = Math.max(
+    0.1,
+    display.position.clone().sub(camera.position).dot(forward),
+  );
+  const halfHeight = distance * Math.tan((camera.fov * Math.PI) / 360);
+  const halfWidth = halfHeight * camera.aspect;
+  const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  display.position.addScaledVector(
+    right,
+    (NARROW_VIEW_TARGET_X - center.x) * halfWidth,
+  );
+  const projectedRadius = Math.max(
+    (radius * scale) / halfWidth,
+    (radius * scale) / halfHeight,
+  );
+  return projectedRadius > VIEW_MARGIN
+    ? scale * (VIEW_MARGIN / projectedRadius)
+    : scale;
+}
+
 export function createWorkshopModel(
   room: Scene,
   canvas: HTMLCanvasElement,
   camera: Camera,
-  position = benchSurface.clone().add(new Vector3(0, WORKSHOP_DISPLAY_LIFT, 0)),
+  position?: Vector3,
 ) {
+  const benchMounted = position === undefined;
+  const home =
+    position ??
+    benchSurface.clone().add(new Vector3(0, WORKSHOP_DISPLAY_LIFT, 0));
   const display = new Group();
-  display.position.copy(position);
+  display.position.copy(home);
   display.rotation.set(0, -0.54, 0);
   room.add(display);
   const original = new Map<
@@ -43,8 +89,16 @@ export function createWorkshopModel(
   }: StudyModel) {
     clear();
     currentSource = source;
+    display.position.copy(home);
     display.rotation.set(0, yaw, 0);
-    display.scale.setScalar(scale);
+    const fittedScale = frameBenchDisplay(
+      display,
+      source,
+      camera,
+      scale,
+      benchMounted,
+    );
+    display.scale.setScalar(fittedScale);
     for (const part of [...source.children]) display.add(part);
     for (const part of pickables) {
       if (part instanceof Mesh && part.material instanceof MeshBasicMaterial) {
