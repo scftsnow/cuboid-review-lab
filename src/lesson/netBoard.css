@@ -45,3 +45,45 @@
   fill: #17345f;
   font-size: 0.22px;
 }
+
+.workshop-topic
+  .workshop-topic-visual
+  :is(.net-edge-hit, .net-vertex-hit):not([data-highlighted-2d]) {
+  fill: #163b57;
+  stroke: #163b57;
+  stroke-width: 0.04;
+}
+
+.workshop-topic
+  .workshop-topic-visual
+  .net-vertex-hit:not([data-highlighted-2d]) {
+  fill: #ffc857;
+  stroke: #163b57;
+  stroke-width: 0.06;
+}
+
+.workshop-topic .workshop-topic-visual[data-net-workbench] {
+  position: absolute;
+  inset: auto;
+  grid-row: auto;
+  display: block;
+  width: min(72vw, 44rem, 76dvh);
+  max-width: 100%;
+  height: min(58dvh, 32rem);
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background: transparent;
+}
+
+.workshop-topic .workshop-topic-visual[data-net-workbench] .net-grid {
+  max-height: 100%;
+  pointer-events: auto;
+}
+
+@media (orientation: portrait) {
+  .workshop-topic .workshop-topic-visual[data-net-workbench] {
+    width: min(92vw, 44rem);
+    height: min(46dvh, 26rem);
+  }
+}
