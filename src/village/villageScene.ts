@@ -67,14 +67,13 @@ export async function createVillageScene(
     const view = createVillageCamera();
     const model = createWorkshopModel(room.scene, canvas, view.camera);
     const position = avatar.root.position;
-    let spawnX = 0;
     let disposed = false;
     let classmates: ReturnType<typeof createClassroomPeers> | undefined;
     const visit = createWorkshopVisit();
     async function join(session: ClassroomSession) {
       await avatar.select(session.profile.avatarId);
       if (disposed) return;
-      spawnX = avatar.moveToClassSpawn(session.spawnIndex);
+      avatar.moveToClassSpawn(session.spawnIndex);
       classmates = createClassroomPeers(session, avatar, {
         village,
         workshop: room.scene,
@@ -175,7 +174,6 @@ export async function createVillageScene(
       room.scene.add(avatar.root);
       location = room.scene;
       position.copy(workshopSpawn);
-      position.x = Math.max(-1.55, Math.min(1.55, spawnX));
       avatar.root.rotation.y = Math.PI;
       motion.input(0, 0);
       phase = "room";
