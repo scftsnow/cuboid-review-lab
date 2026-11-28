@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { buildLessons, progressStore } from "../lesson/lessonRuntime";
 import {
   TopicPlayer,
@@ -135,6 +135,11 @@ export function WorkshopTopicActivity({
     ? getExhibit(netTopicId === "NET-C" ? "cube" : "cuboid")
     : null;
 
+  useEffect(() => {
+    if (!netTopicId || !visualTarget) return;
+    return model.anchorOverlay(visualTarget);
+  }, [model, netTopicId, visualTarget]);
+
   if (view === "complete") {
     return (
       <WorkshopRewardNotice
@@ -145,26 +150,16 @@ export function WorkshopTopicActivity({
       />
     );
   }
-  if (view === "net" && netTopicId) {
-    return (
-      <div className="workshop-topic">
-        <WorkshopWorkbench
-          label="전개도 작품 수정"
-          title={topic.titleKo}
-          onClose={onClose}
-          visual={
-            <div className="workshop-topic-visual" ref={setVisualTarget} />
-          }
-        >
-          <WorkshopNetEditor
-            topicId={netTopicId}
-            visualTarget={visualTarget}
-            onBack={() => setView("learning")}
-          />
-        </WorkshopWorkbench>
-      </div>
-    );
-  }
+  const workbenchVisual = (blocked: boolean) => (
+    <div className="workshop-activity-side" inert={blocked}>
+      <div
+        className="workshop-topic-visual"
+        data-net-workbench={netTopicId ? "" : undefined}
+        ref={setVisualTarget}
+      />
+      <div className="workbench-tools" ref={setToolTarget} />
+    </div>
+  );
   return (
     <div className="workshop-topic">
       <TopicPlayer
@@ -187,34 +182,49 @@ export function WorkshopTopicActivity({
           feedback,
           previous,
           next,
-        }) => (
-          <WorkshopWorkbench
-            label={title}
-            title={`${title} · ${position}/${total}`}
-            onClose={onClose}
-            visual={
-              <div className="workshop-activity-side" inert={!!feedback}>
-                <div className="workshop-topic-visual" ref={setVisualTarget} />
-                <div className="workbench-tools" ref={setToolTarget} />
-              </div>
-            }
-            feedback={feedback}
-          >
-            <h2>{heading}</h2>
-            {content}
-            <WorkshopNavigation onPrevious={previous} onNext={next} />
-            {completed && position === total ? (
-              <div role="group" aria-label="복습과 수정">
-                <p>획득한 박스는 명예의 전당에서 꾸밀 수 있어요.</p>
-                {savedNet && netTopicId ? (
-                  <button type="button" onClick={() => setView("net")}>
-                    전개도 작품 수정
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-          </WorkshopWorkbench>
-        )}
+        }) => {
+          if (view === "net" && netTopicId) {
+            return (
+              <WorkshopWorkbench
+                label="전개도 작품 수정"
+                title={`${title} · ${position}/${total}`}
+                onClose={onClose}
+                visual={workbenchVisual(!!feedback)}
+                feedback={feedback}
+              >
+                <WorkshopNetEditor
+                  topicId={netTopicId}
+                  visualTarget={visualTarget}
+                  toolTarget={toolTarget}
+                  onBack={() => setView("learning")}
+                />
+              </WorkshopWorkbench>
+            );
+          }
+          return (
+            <WorkshopWorkbench
+              label={title}
+              title={`${title} · ${position}/${total}`}
+              onClose={onClose}
+              visual={workbenchVisual(!!feedback)}
+              feedback={feedback}
+            >
+              <h2>{heading}</h2>
+              {content}
+              <WorkshopNavigation onPrevious={previous} onNext={next} />
+              {completed && position === total ? (
+                <div role="group" aria-label="복습과 수정">
+                  <p>획득한 박스는 명예의 전당에서 꾸밀 수 있어요.</p>
+                  {savedNet && netTopicId ? (
+                    <button type="button" onClick={() => setView("net")}>
+                      전개도 작품 수정
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </WorkshopWorkbench>
+          );
+        }}
       />
     </div>
   );
