@@ -11,7 +11,6 @@ import {
   ClassroomError,
   createClassroomDirectory,
 } from "../../src/classroom/server/classroomDirectory";
-
 const start = Date.UTC(2026, 10, 26);
 const profile = (className: string, name: string, avatarId: string) => ({
   className,
@@ -28,8 +27,11 @@ const placement = (id: string, x: number, rotation: 0 | 1, partId: string) => ({
   position: { x, y: 0, z: 0 },
   rotation,
 });
-
-function makeWork(title: string, points = 2): ClassroomWorkRegistration {
+function makeWork(
+  title: string,
+  points = 2,
+  duplicatePlacement = false,
+): ClassroomWorkRegistration {
   return {
     title,
     parts: [
@@ -51,19 +53,16 @@ function makeWork(title: string, points = 2): ClassroomWorkRegistration {
           },
         },
       },
-      { id: "part-b", dimensions: { width: 1, height: 1, depth: 2 } },
     ],
     placements: [
       placement("place-1", 0, 0, "part-a"),
-      placement("place-2", 2, 1, "part-b"),
+      placement(duplicatePlacement ? "place-1" : "place-2", 2, 1, "part-a"),
     ],
   };
 }
-
 function summary(workId: string, title: string) {
   return { workId, title, authorName: "별빛" };
 }
-
 function setup() {
   const folder = mkdtempSync(join(tmpdir(), "boxcraft-works-"));
   const path = join(folder, "classrooms.sqlite");
@@ -81,7 +80,6 @@ function setup() {
     },
   };
 }
-
 function statusOf(action: () => unknown): number {
   try {
     action();
@@ -91,7 +89,6 @@ function statusOf(action: () => unknown): number {
   }
   throw new Error("ClassroomError was expected");
 }
-
 it("registers a decorated work and lets the same classroom list and read it back", () => {
   const { directory, cleanup } = setup();
   try {
@@ -100,7 +97,6 @@ it("registers a decorated work and lets the same classroom list and read it back
     expect(directory.listClassroomWorks({ token: author.token })).toEqual({
       works: [],
     });
-
     const registered = directory.registerClassroomWork({
       token: author.token,
       ...makeWork("분수대 작품"),
@@ -120,7 +116,26 @@ it("registers a decorated work and lets the same classroom list and read it back
     cleanup();
   }
 });
-
+it("keeps repeated part copies and rejects duplicate placement ids", () => {
+  const { directory, cleanup } = setup();
+  try {
+    directory.create(teacherA);
+    const { token } = directory.join(studentA);
+    const request = makeWork("반복 배치 작품");
+    const registered = directory.registerClassroomWork({ token, ...request });
+    expect(registered.parts).toEqual(request.parts);
+    expect(registered.placements).toEqual(request.placements);
+    expect(
+      directory.getClassroomWork({ token, workId: registered.workId }),
+    ).toEqual(registered);
+    const duplicate = makeWork("중복 배치", 2, true);
+    expect(
+      statusOf(() => directory.registerClassroomWork({ token, ...duplicate })),
+    ).toBe(400);
+  } finally {
+    cleanup();
+  }
+});
 it("blocks another classroom, a teacher registration and an expired token", () => {
   const { directory, advanceTo, cleanup } = setup();
   try {
@@ -132,7 +147,6 @@ it("blocks another classroom, a teacher registration and an expired token", () =
       token: author.token,
       ...makeWork("우리 반 작품"),
     });
-
     expect(
       statusOf(() =>
         directory.getClassroomWork({
@@ -152,7 +166,6 @@ it("blocks another classroom, a teacher registration and an expired token", () =
         }),
       ),
     ).toBe(403);
-
     advanceTo(start + CLASSROOM_LIFETIME_MS - 1);
     expect(
       directory.getClassroomWork({
@@ -160,7 +173,6 @@ it("blocks another classroom, a teacher registration and an expired token", () =
         workId: registered.workId,
       }).title,
     ).toBe("우리 반 작품");
-
     advanceTo(start + CLASSROOM_LIFETIME_MS);
     expect(
       statusOf(() => directory.listClassroomWorks({ token: author.token })),
@@ -177,7 +189,6 @@ it("blocks another classroom, a teacher registration and an expired token", () =
     cleanup();
   }
 });
-
 it("separates invalid, empty-id and oversized requests while preserving the work for retry", () => {
   const { directory, cleanup } = setup();
   try {
@@ -204,7 +215,6 @@ it("separates invalid, empty-id and oversized requests while preserving the work
           directory.getClassroomWork({ token: author.token, workId: "" }),
         ),
       ).toBe(400);
-
       const oversized = makeWork("큰 작품", 40000);
       expect(JSON.stringify(oversized).length).toBeGreaterThan(
         CLASSROOM_WORK_BODY_LIMIT,
@@ -219,7 +229,6 @@ it("separates invalid, empty-id and oversized requests while preserving the work
       ).toBe(413);
       expect(errorSpy).not.toHaveBeenCalled();
       expect(logSpy).not.toHaveBeenCalled();
-
       const retry = directory.registerClassroomWork({
         token: author.token,
         ...makeWork("다시 등록한 작품"),
