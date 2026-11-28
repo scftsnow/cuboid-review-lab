@@ -39,7 +39,7 @@ const FACES_QUIZZES = findTopic("FACES")?.quizzes ?? [];
 const STAGE_COPY: Readonly<Record<Stage, StageCopy>> = {
   "base-explain": { title: FACES_WORKSHOP_STEP_LABELS["faces-base"], instruction: "마주 보는 두 면은 평행합니다. 윗면과 아랫면처럼 반대쪽에 있는 두 면이 밑면쌍이에요." },
   "base-select": { title: FACES_WORKSHOP_STEP_LABELS["faces-find"], instruction: "마주 보는 평행한 세 쌍을 모두 찾으세요. 직육면체를 끝내면 정육면체에서 세 쌍을 다시 찾습니다." },
-  "side-select": { title: FACES_WORKSHOP_STEP_LABELS["faces-select"], instruction: "두 밑면과 수직으로 만나는 나머지 네 면이 옆면이에요." },
+  "side-select": { title: FACES_WORKSHOP_STEP_LABELS["faces-select"], instruction: "빨간 두 면이 밑면쌍이에요. 손가락으로 직육면체를 끌어 돌려 숨은 면을 찾고 빨간 면을 제외한 네 면을 눌러 보세요. 두 밑면과 수직으로 만나는 나머지 네 면이 옆면이에요." },
 };
 
 // prettier-ignore
