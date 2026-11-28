@@ -13,11 +13,13 @@ import { benchSurface } from "./workshopRoom";
 
 export type { StudyModel };
 
+export const WORKSHOP_DISPLAY_LIFT = 0.91;
+
 export function createWorkshopModel(
   room: Scene,
   canvas: HTMLCanvasElement,
   camera: Camera,
-  position = benchSurface.clone().add(new Vector3(0, 0.91, 0)),
+  position = benchSurface.clone().add(new Vector3(0, WORKSHOP_DISPLAY_LIFT, 0)),
 ) {
   const display = new Group();
   display.position.copy(position);
