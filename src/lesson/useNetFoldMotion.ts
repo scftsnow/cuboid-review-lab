@@ -17,10 +17,6 @@ function clamp(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 }
 
-function ease(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
-
 export function useNetFoldMotion(
   onMotionSettled?: (progress: 0 | 1) => void,
 ): NetFoldMotion {
@@ -74,7 +70,7 @@ export function useNetFoldMotion(
         if (generationRef.current !== generation) return;
         if (startedAt === null) startedAt = timestamp;
         const elapsed = Math.min(1, (timestamp - startedAt) / duration);
-        commit(start + (target - start) * ease(elapsed));
+        commit(start + (target - start) * elapsed);
         if (elapsed < 1) {
           frameRef.current = requestAnimationFrame(step);
           return;
