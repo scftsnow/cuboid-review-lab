@@ -202,7 +202,9 @@ export function Feedback({
           ))}
         </ul>
       ) : null}
-      {result.exhibitUpdated === true ? <p>전시실에 작품을 올렸어요.</p> : null}
+      {result.exhibitUpdated === true ? (
+        <p>완성한 전개도를 저장했어요.</p>
+      ) : null}
       {acknowledged === true ? (
         <p role="status" aria-label="확인됨">
           확인됨 결과입니다.
