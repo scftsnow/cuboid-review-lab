@@ -102,8 +102,19 @@ async function sampleFaceColor(
   }, png.toString("base64"));
 }
 
-function colorDistance(left: Color, right: Color): number {
-  return Math.hypot(left[0] - right[0], left[1] - right[1], left[2] - right[2]);
+function hueOf(color: Color): number {
+  const [red, green, blue] = color.map((value) => value / 255);
+  const max = Math.max(red, green, blue);
+  const delta = max - Math.min(red, green, blue);
+  if (delta < 0.05) return -1;
+  if (max === red) return (((green - blue) / delta + 6) % 6) * 60;
+  if (max === green) return ((blue - red) / delta + 2) * 60;
+  return ((red - green) / delta + 4) * 60;
+}
+function hueGap(left: Color, right: Color): number {
+  const hues = [hueOf(left), hueOf(right)];
+  const gap = Math.abs(hues[0] - hues[1]);
+  return hues.some((hue) => hue < 0) ? 360 : Math.min(gap, 360 - gap);
 }
 
 async function expectPairCount(
@@ -151,7 +162,7 @@ async function solvePairs(
       }
       const first = await sampleFaceColor(page, target.source, pair[0]);
       const second = await sampleFaceColor(page, target.source, pair[1]);
-      expect(colorDistance(first, second), "same pair color").toBeLessThan(30);
+      expect(hueGap(first, second), "same pair color family").toBeLessThan(12);
       colors.push(first);
     }
   } finally {
@@ -162,12 +173,10 @@ async function solvePairs(
 
 function expectDistinctColors(colors: readonly Color[]): void {
   expect(colors).toHaveLength(3);
-  for (let i = 0; i < colors.length; i += 1)
-    for (let j = i + 1; j < colors.length; j += 1)
-      expect(
-        colorDistance(colors[i], colors[j]),
-        "pair color " + i + "/" + j,
-      ).toBeGreaterThan(60);
+  const hues = colors.map(hueOf).sort((left, right) => left - right);
+  expect(hues[0], "pair color saturation").toBeGreaterThanOrEqual(0);
+  const separated = hues.slice(1).every((hue, index) => hue - hues[index] > 40);
+  expect(separated, "three pair color families").toBe(true);
 }
 
 async function goToStep(page: Page, step: string): Promise<void> {
