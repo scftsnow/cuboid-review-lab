@@ -150,13 +150,16 @@ export function WorkshopTopicActivity({
       />
     );
   }
+  const netVisual = (
+    <div
+      className="workshop-topic-visual"
+      data-net-workbench={netTopicId ? "" : undefined}
+      ref={setVisualTarget}
+    />
+  );
   const workbenchVisual = (blocked: boolean) => (
     <div className="workshop-activity-side" inert={blocked}>
-      <div
-        className="workshop-topic-visual"
-        data-net-workbench={netTopicId ? "" : undefined}
-        ref={setVisualTarget}
-      />
+      {netTopicId ? <div data-net-anchor-plane="">{netVisual}</div> : netVisual}
       <div className="workbench-tools" ref={setToolTarget} />
     </div>
   );
