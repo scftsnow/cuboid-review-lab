@@ -19,6 +19,7 @@ export const WORKSHOP_DISPLAY_LIFT = 0.91;
 
 const NARROW_VIEW_NDC_X = -0.48;
 const NARROW_VIEW_TARGET_X = -0.2;
+const NARROW_VIEW_ASPECT_MAX = 1.35;
 const VIEW_MARGIN = 0.82;
 
 function frameBenchDisplay(
@@ -28,10 +29,14 @@ function frameBenchDisplay(
   scale: number,
   benchMounted: boolean,
 ): number {
-  if (!benchMounted || !(camera instanceof PerspectiveCamera)) return scale;
+  if (
+    !benchMounted ||
+    !(camera instanceof PerspectiveCamera) ||
+    camera.aspect > NARROW_VIEW_ASPECT_MAX
+  )
+    return scale;
   camera.updateMatrixWorld();
   const center = display.position.clone().project(camera);
-  if (center.x > NARROW_VIEW_NDC_X || camera.aspect <= 1) return scale;
   source.updateMatrixWorld(true);
   const bounds = new Box3().setFromObject(source);
   if (bounds.isEmpty()) return scale;
@@ -44,17 +49,28 @@ function frameBenchDisplay(
   const halfHeight = distance * Math.tan((camera.fov * Math.PI) / 360);
   const halfWidth = halfHeight * camera.aspect;
   const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-  display.position.addScaledVector(
-    right,
-    (NARROW_VIEW_TARGET_X - center.x) * halfWidth,
+  const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const projectedRadius = Math.max(radius / halfWidth, radius / halfHeight);
+  const fittedScale =
+    projectedRadius > VIEW_MARGIN
+      ? scale * (VIEW_MARGIN / projectedRadius)
+      : scale;
+  const fitX = (radius * fittedScale) / halfWidth;
+  const fitY = (radius * fittedScale) / halfHeight;
+  const targetX = Math.min(
+    Math.max(
+      center.x < NARROW_VIEW_NDC_X ? NARROW_VIEW_TARGET_X : center.x,
+      -VIEW_MARGIN + fitX,
+    ),
+    VIEW_MARGIN - fitX,
   );
-  const projectedRadius = Math.max(
-    (radius * scale) / halfWidth,
-    (radius * scale) / halfHeight,
+  const targetY = Math.min(
+    Math.max(center.y, -VIEW_MARGIN + fitY),
+    VIEW_MARGIN - fitY,
   );
-  return projectedRadius > VIEW_MARGIN
-    ? scale * (VIEW_MARGIN / projectedRadius)
-    : scale;
+  display.position.addScaledVector(right, (targetX - center.x) * halfWidth);
+  display.position.addScaledVector(up, (targetY - center.y) * halfHeight);
+  return fittedScale;
 }
 
 export function createWorkshopModel(
