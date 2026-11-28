@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { CDPSession } from "@playwright/test";
 import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
+import { workshopWaypoints } from "./villageFountainWalk";
 import { finishStudentWelcome } from "./villageTouchStudent";
 type Pose = { x: number; z: number; yaw: number };
 type Session = { token: string; className: string };
@@ -64,38 +65,40 @@ async function enterSolidWorkshop(
 ): Promise<Locator> {
   const joystick = page.getByRole("group", { name: "이동 조이스틱" });
   const cdp = await page.context().newCDPSession(page);
-  for (let i = 0; i < 26; i += 1) {
-    if ((await readDoor(page)) === SOLID_DOOR) break;
-    const here = pose.current;
-    if (!here) throw new Error("실제 마을 위치를 확인하지 못했어요.");
-    const [dx, dz] = [0 - here.x, -11.85 - here.z];
-    const distance = Math.hypot(dx, dz);
-    if (distance < 0.92) break;
-    const heading = Math.atan2(dx, dz);
-    const error = Math.atan2(
-      Math.sin(heading - here.yaw),
-      Math.cos(heading - here.yaw),
-    );
-    if (Math.abs(error) > 0.15) {
-      const strength = Math.abs(error) < 0.35 ? 16 : 37;
-      const wait = Math.min(
-        630,
-        Math.max(100, (Math.abs(error) / 2.7) * 1000 + 65),
+  const door = { title: SOLID_DOOR, x: 0, z: -11.85 };
+  for (const [x, z] of workshopWaypoints(pose.current!, door)) {
+    for (let i = 0; i < 38; i += 1) {
+      if ((await readDoor(page)) === SOLID_DOOR) break;
+      const here = pose.current!;
+      const [dx, dz] = [x - here.x, z - here.z];
+      const distance = Math.hypot(dx, dz);
+      if (distance < 1.35) break;
+      const heading = Math.atan2(dx, dz);
+      const error = Math.atan2(
+        Math.sin(heading - here.yaw),
+        Math.cos(heading - here.yaw),
       );
-      await touch(
-        page,
-        cdp,
-        joystick,
-        error > 0 ? -strength : strength,
-        0,
-        wait,
-      );
-    } else {
-      const wait = Math.min(
-        1050,
-        Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45),
-      );
-      await touch(page, cdp, joystick, 0, -42, wait);
+      if (Math.abs(error) > 0.15) {
+        const strength = Math.abs(error) < 0.35 ? 16 : 37;
+        const wait = Math.min(
+          630,
+          Math.max(100, (Math.abs(error) / 2.7) * 1000 + 65),
+        );
+        await touch(
+          page,
+          cdp,
+          joystick,
+          error > 0 ? -strength : strength,
+          0,
+          wait,
+        );
+      } else {
+        const wait = Math.min(
+          1050,
+          Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45),
+        );
+        await touch(page, cdp, joystick, 0, -42, wait);
+      }
     }
   }
   await expect(page.locator(".village-action span")).toContainText(SOLID_DOOR);
@@ -105,15 +108,10 @@ async function enterSolidWorkshop(
     await touch(page, cdp, joystick, 0, -42, 560);
   await bench.tap();
   const panel = page.locator("aside.workbench-panel");
-  await panel.waitFor({ state: "visible" });
   return panel;
 }
 
-test.use({
-  screenshot: "only-on-failure",
-  trace: "off",
-  video: "off",
-});
+test.use({ screenshot: "only-on-failure", trace: "off", video: "off" });
 test.describe("교사 진행도 팝업", () => {
   test.skip(({ browserName }) => browserName !== "chromium");
 
