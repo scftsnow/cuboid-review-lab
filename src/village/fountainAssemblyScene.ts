@@ -2,10 +2,10 @@
 import {Box3,Color,DoubleSide,GridHelper,Group,Mesh,MeshBasicMaterial,PerspectiveCamera,PlaneGeometry,Raycaster,Scene,Sphere,SRGBColorSpace,Vector2,Vector3,WebGLRenderer} from "three";
 // prettier-ignore
 import type {ClassroomWorkDetail} from "../classroom/classroomWorkContract";
-import type { PlacedPart } from "../geometry/assemblyPlacement";
+// prettier-ignore
+import {rotatedSize,type PlaceResult,type PlacementInput,type PlacedPart} from "../geometry/assemblyPlacement";
 // prettier-ignore
 import type {WorkshopFace,WorkshopFaces,WorkshopPart} from "../progress/workshopParts";
-import { WORKSHOP_FACES } from "../progress/workshopParts";
 // prettier-ignore
 import {applyFountainPartPlacement,createFountainPartMesh,FOUNTAIN_PART_SCALE as SCALE,type FountainPartMesh} from "./fountainPartMesh";
 
@@ -14,7 +14,9 @@ export type FountainCellFace = "top"|"bottom"|"north"|"south"|"east"|"west";
 // prettier-ignore
 export type FountainCellIntent = {x:number;y:number;z:number;face:FountainCellFace};
 // prettier-ignore
-export type FountainAssemblyView = {parts:readonly WorkshopPart[];placements:readonly PlacedPart[]};
+export type FountainGhostStateWrapper = {placement:PlacementInput;result:PlaceResult};
+// prettier-ignore
+export type FountainAssemblyView = {parts:readonly WorkshopPart[];placements:readonly PlacedPart[];ghost?:FountainGhostStateWrapper|null};
 export type FountainWorkDetail = ClassroomWorkDetail;
 // prettier-ignore
 export type FountainAssemblySceneHandle = {setAssemblyView:(v:FountainAssemblyView)=>void;showHallWork:(w:FountainWorkDetail|null)=>void;dispose:()=>void};
@@ -38,6 +40,7 @@ type PartPlacement = {
 type Snapshot = FountainWorkDetail["parts"][number];
 type Callbacks = {
   onCellIntent: (intent: FountainCellIntent) => void;
+  onHoverCellIntent?: (intent: FountainCellIntent) => void;
   onFailure: (error: unknown) => void;
 };
 
@@ -45,14 +48,21 @@ type Callbacks = {
 const clamp = (v:number,a:number,b:number) => Math.max(a,Math.min(b,v));
 // prettier-ignore
 const cellOf = (p:Vector3):FountainCellIntent => ({x:Math.round(p.x/SCALE),y:Math.round(p.y/SCALE),z:Math.round(p.z/SCALE),face:"top"});
+// prettier-ignore
+const faceOf = (n:Vector3):FountainCellFace => Math.abs(n.y)>0.5?(n.y>0?"top":"bottom"):Math.abs(n.x)>0.5?(n.x>0?"east":"west"):n.z>0?"north":"south";
 
 function addPart(
   root: Group,
   part: WorkshopPart,
   p: PartPlacement,
+  tint?: "valid" | "invalid",
 ): FountainPartMesh {
-  const mesh = createFountainPartMesh(part);
+  const mesh = createFountainPartMesh(part, tint ? "ghost" : "placed");
   applyFountainPartPlacement(mesh, p);
+  const size = rotatedSize(part.dimensions, p.quarterTurn);
+  // prettier-ignore
+  if(size)mesh.object.position.set((p.x+(size.width-1)/2)*SCALE,(p.y+(size.height-1)/2)*SCALE,(p.z+(size.depth-1)/2)*SCALE);
+  if (tint) mesh.setGhostState(tint);
   root.add(mesh.object);
   return mesh;
 }
@@ -103,6 +113,7 @@ export function createFountainAssemblyScene(
   let elevation = 0.68;
   const distance = 3.8;
   let placed: FountainPartMesh[] = [];
+  let ghost: FountainPartMesh | null = null;
   let hallRoot: Group | null = null;
   let hallParts: FountainPartMesh[] = [];
   let disposed = false;
@@ -125,6 +136,8 @@ export function createFountainAssemblyScene(
     }
     placed = [];
   }
+  // prettier-ignore
+  const clearGhost=()=>{if(ghost){root.remove(ghost.object);ghost.dispose();ghost=null;}};
   function clearHall(): void {
     if (hallRoot) hall.remove(hallRoot);
     for (const mesh of hallParts) mesh.dispose();
@@ -132,11 +145,15 @@ export function createFountainAssemblyScene(
     hallParts = [];
   }
   // prettier-ignore
-  const emit = (e:PointerEvent) => {const b=canvas.getBoundingClientRect();if(b.width<=0||b.height<=0)return;pointer.set(((e.clientX-b.left)/b.width)*2-1,-((e.clientY-b.top)/b.height)*2+1);ray.setFromCamera(pointer,assemblyCamera);const hit=ray.intersectObjects([floor,...placed.map(m=>m.object)],true).find(h=>h.object instanceof Mesh);if(!hit)return;if(hit.object===floor){callbacks.onCellIntent({...cellOf(hit.point),y:0,face:"top"});return;}const i=hit.face?.materialIndex,f=i===undefined?undefined:WORKSHOP_FACES[i];if(!hit.face||!f)return;const n=hit.face.normal.clone().transformDirection(hit.object.matrixWorld),inside=cellOf(hit.point.clone().addScaledVector(n,-SCALE*0.05));callbacks.onCellIntent({x:inside.x+Math.round(n.x),y:inside.y+Math.round(n.y),z:inside.z+Math.round(n.z),face:FACE_TO_INTENT[f]});};
+  const intentAt = (e:PointerEvent):FountainCellIntent|null => {const b=canvas.getBoundingClientRect();if(b.width<=0||b.height<=0)return null;pointer.set(((e.clientX-b.left)/b.width)*2-1,-((e.clientY-b.top)/b.height)*2+1);ray.setFromCamera(pointer,assemblyCamera);const hit=ray.intersectObjects([floor,...placed.map(m=>m.object)],true).find(h=>h.object instanceof Mesh);if(!hit)return null;if(hit.object===floor)return {...cellOf(hit.point),y:0,face:"top"};const n=hit.face?.normal.clone().transformDirection(hit.object.matrixWorld);if(!n)return null;const inside=cellOf(hit.point.clone().addScaledVector(n,-SCALE*0.05));return {x:inside.x+Math.round(n.x),y:inside.y+Math.round(n.y),z:inside.z+Math.round(n.z),face:faceOf(n)};};
+  // prettier-ignore
+  const emit = (e:PointerEvent) => {const intent=intentAt(e);if(intent)callbacks.onCellIntent(intent);};
+  // prettier-ignore
+  const hover = (e:PointerEvent) => {if(disposed||mode!=="assembly"||gesture?.dragged)return;const intent=intentAt(e);if(intent)callbacks.onHoverCellIntent?.(intent);};
   // prettier-ignore
   const down = (e:PointerEvent) => {if(disposed||mode!=="assembly"||gesture||e.button!==0)return;e.preventDefault();gesture={id:e.pointerId,x:e.clientX,y:e.clientY,dragged:false};canvas.setPointerCapture(e.pointerId);};
   // prettier-ignore
-  const move = (e:PointerEvent) => {if(!gesture||gesture.id!==e.pointerId||disposed)return;const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;if(!gesture.dragged&&Math.hypot(dx,dy)<DRAG)return;e.preventDefault();gesture.dragged=true;gesture.x=e.clientX;gesture.y=e.clientY;azimuth-=dx*0.008;elevation=clamp(elevation+dy*0.006,0.18,1.25);aim();};
+  const move = (e:PointerEvent) => {if(disposed)return;if(!gesture||gesture.id!==e.pointerId){hover(e);return;}const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;if(!gesture.dragged&&Math.hypot(dx,dy)<DRAG){hover(e);return;}e.preventDefault();gesture.dragged=true;gesture.x=e.clientX;gesture.y=e.clientY;azimuth-=dx*0.008;elevation=clamp(elevation+dy*0.006,0.18,1.25);aim();};
   // prettier-ignore
   const up = (e:PointerEvent) => {if(!gesture||gesture.id!==e.pointerId)return;const g=gesture;gesture=null;if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);if(!g.dragged&&mode==="assembly")emit(e);};
   // prettier-ignore
@@ -162,6 +179,7 @@ export function createFountainAssemblyScene(
     setAssemblyView(view) {
       if (disposed) return;
       clearPlaced();
+      clearGhost();
       mode = "assembly";
       for (const item of view.placements) {
         // prettier-ignore
@@ -170,6 +188,13 @@ export function createFountainAssemblyScene(
         // prettier-ignore
         placed.push(addPart(root,part,{x:item.origin.x,y:item.origin.y,z:item.origin.z,quarterTurn:item.rotation}));
       }
+      const candidate = view.ghost;
+      if (!candidate) return;
+      // prettier-ignore
+      const part = view.parts.find(item=>item.id===candidate.placement.partId);
+      if (!part) return;
+      // prettier-ignore
+      ghost = addPart(root,part,{x:candidate.placement.origin.x,y:candidate.placement.origin.y,z:candidate.placement.origin.z,quarterTurn:candidate.placement.rotation},candidate.result.ok?"valid":"invalid");
     },
     showHallWork(work) {
       if (disposed) return;
@@ -205,6 +230,7 @@ export function createFountainAssemblyScene(
       canvas.removeEventListener("pointercancel", cancel);
       canvas.removeEventListener("webglcontextlost", contextLost);
       clearPlaced();
+      clearGhost();
       clearHall();
       floorGeometry.dispose();
       floorMaterial.dispose();
