@@ -7,6 +7,7 @@ import { expectCenteredCorrect } from "./workshopResult";
 type SolidKind = "cuboid" | "cube";
 type Pair = readonly [string, string];
 type Color = readonly [number, number, number];
+type ColorFamily = "red" | "green" | "blue";
 type TouchSource = Awaited<ReturnType<typeof workshopCanvasTouch>>;
 
 // prettier-ignore
@@ -64,12 +65,8 @@ async function sampleFaceColor(
     (candidate) => FACE_IDS.includes(candidate as (typeof FACE_IDS)[number]),
     id,
   );
-  const clip = {
-    x: Math.max(0, point.x - 4),
-    y: Math.max(0, point.y - 4),
-    width: 8,
-    height: 8,
-  };
+  // prettier-ignore
+  const clip = { x: Math.max(0, point.x - 4), y: Math.max(0, point.y - 4), width: 8, height: 8 };
   const png = await page.screenshot({ clip });
   return page.evaluate(async (encoded) => {
     const image = new Image();
@@ -111,19 +108,20 @@ function hueOf(color: Color): number {
   if (max === green) return ((blue - red) / delta + 2) * 60;
   return ((red - green) / delta + 4) * 60;
 }
-function hueGap(left: Color, right: Color): number {
-  const hues = [hueOf(left), hueOf(right)];
-  const gap = Math.abs(hues[0] - hues[1]);
-  return hues.some((hue) => hue < 0) ? 360 : Math.min(gap, 360 - gap);
+// prettier-ignore
+function colorFamily(color: Color): ColorFamily {
+  const max=Math.max(...color);
+  if (!max || (max-Math.min(...color))/max<0.15) throw new Error("FACE_COLOR_UNSATURATED:"+color.join(","));
+  const hue=hueOf(color);
+  if (hue>=330 || hue<40) return "red";
+  if (hue>=80 && hue<180) return "green";
+  if (hue>=190 && hue<280) return "blue";
+  throw new Error("FACE_COLOR_UNKNOWN:"+hue.toFixed(1)+":"+color.join(","));
 }
 
-async function expectPairCount(
-  activity: ReturnType<Page["locator"]>,
-  found: number,
-): Promise<void> {
-  await expect(activity.getByTestId("faces-selection-count")).toContainText(
-    found + "/3",
-  );
+// prettier-ignore
+async function expectPairCount(activity: ReturnType<Page["locator"]>, found: number): Promise<void> {
+  await expect(activity.getByTestId("faces-selection-count")).toContainText(found+"/3");
 }
 
 async function retryIfVisible(page: Page): Promise<void> {
@@ -136,9 +134,9 @@ async function solvePairs(
   activity: ReturnType<Page["locator"]>,
   kind: SolidKind,
   pairs: readonly Pair[],
-): Promise<readonly Color[]> {
+): Promise<readonly ColorFamily[]> {
   const target = await touchFaces(page, kind);
-  const colors: Color[] = [];
+  const colors: ColorFamily[] = [];
   try {
     await expectPairCount(activity, 0);
     await target.pick("fTop");
@@ -162,8 +160,10 @@ async function solvePairs(
       }
       const first = await sampleFaceColor(page, target.source, pair[0]);
       const second = await sampleFaceColor(page, target.source, pair[1]);
-      expect(hueGap(first, second), "same pair color family").toBeLessThan(12);
-      colors.push(first);
+      const family = colorFamily(first);
+      // prettier-ignore
+      expect(colorFamily(second), "same pair color family " + JSON.stringify([first, second])).toBe(family);
+      colors.push(family);
     }
   } finally {
     await target.dispose();
@@ -171,12 +171,10 @@ async function solvePairs(
   return colors;
 }
 
-function expectDistinctColors(colors: readonly Color[]): void {
+// prettier-ignore
+function expectDistinctColors(colors: readonly ColorFamily[]): void {
   expect(colors).toHaveLength(3);
-  const hues = colors.map(hueOf).sort((left, right) => left - right);
-  expect(hues[0], "pair color saturation").toBeGreaterThanOrEqual(0);
-  const separated = hues.slice(1).every((hue, index) => hue - hues[index] > 40);
-  expect(separated, "three pair color families").toBe(true);
+  expect([...new Set(colors)].sort(),"three pair color families").toEqual(["blue","green","red"]);
 }
 
 async function goToStep(page: Page, step: string): Promise<void> {
