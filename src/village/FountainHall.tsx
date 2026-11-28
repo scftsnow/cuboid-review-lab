@@ -101,6 +101,8 @@ export function FountainHall({
   }, [session.token, works, index, status]);
 
   const selected = status === "ready" ? (works[index] ?? null) : null;
+  const sceneState =
+    status === "error" ? "error" : detail ? "ready" : "loading";
 
   function move(delta: -1 | 1) {
     const next = nextFountainHallIndex(works.length, index, delta);
@@ -165,13 +167,24 @@ export function FountainHall({
       {selected ? (
         <>
           <div className="fountain-hall__header" aria-live="polite">
-            <strong className="fountain-hall__title">{selected.title}</strong>
-            <span className="fountain-hall__author">{selected.authorName}</span>
+            <strong
+              className="fountain-hall__title"
+              data-testid="fountain-work-title"
+            >
+              {selected.title}
+            </strong>
+            <span
+              className="fountain-hall__author"
+              data-testid="fountain-work-author"
+            >
+              {selected.authorName}
+            </span>
           </div>
           <div className="fountain-hall__stage">
             <button
               type="button"
               className="fountain-hall__arrow"
+              data-testid="fountain-prev-work"
               data-direction="previous"
               aria-label="이전 작품"
               onClick={() => move(-1)}
@@ -180,6 +193,9 @@ export function FountainHall({
             </button>
             <div
               className="fountain-hall__model"
+              data-testid="fountain-readonly-scene"
+              data-mode="hall"
+              data-state={sceneState}
               data-turn-rate={FOUNTAIN_HALL_TURN_RADIANS_PER_SECOND}
             >
               <FountainAssemblyCanvas mode="hall" currentWork={detail} />
@@ -192,6 +208,7 @@ export function FountainHall({
             <button
               type="button"
               className="fountain-hall__arrow"
+              data-testid="fountain-next-work"
               data-direction="next"
               aria-label="다음 작품"
               onClick={() => move(1)}
