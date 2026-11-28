@@ -29,6 +29,8 @@ if (solidPart === undefined || solidRule.parts.length !== 2)
   throw new Error("SOLID_REWARD_PART_INVALID");
 const solidRewardId = solidPart.id;
 // prettier-ignore
+const observeFirstAreaPoses = (page: Page) => { const first: Partial<Record<"village" | "workshop", { x: number; z: number }>> = {}; page.on("request", (request) => { if (request.method() !== "POST" || !request.url().endsWith("/api/classroom/presence")) return; const body = request.postDataJSON() as ({ x: number; z: number; area?: string } | null); const area = body?.area; if (body && (area === "village" || area === "workshop") && !first[area] && [body.x, body.z].every(Number.isFinite)) first[area] = { x: body.x, z: body.z }; }); return first; };
+// prettier-ignore
 test.use({ reducedMotion: "reduce", deviceScaleFactor: 1, launchOptions: { args: ["--enable-webgl", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } });
 // prettier-ignore
 test.skip(({ browserName }) => browserName !== "chromium", "Uses Chromium CDP to hold the touch joystick.");
@@ -76,14 +78,16 @@ async function walkToSolidDoor(page: Page, cdp: CDPSession, pose: VillagePose) {
     finally { await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
     await waitForVillagePresence(page);
   };
-  for (const [x, z] of workshopWaypoints(here, { x: 0, z: -11.85 })) {
+  const waypoints = workshopWaypoints(here, { x: 0, z: -11.85 });
+  for (const [index, [x, z]] of waypoints.entries()) {
+    const near = index === waypoints.length - 1 ? 1.35 : 2.1;
     let reached = false;
-    for (let i = 0; i < 38 && !reached; i += 1) {
+    for (let i = 0; i < 80 && !reached; i += 1) {
       const at = pose.current;
       if (!at) { await waitForVillagePresence(page); continue; }
       const [dx, dz] = [x - at.x, z - at.z];
       const distance = Math.hypot(dx, dz);
-      if (distance < 1.35) { reached = true; break; }
+      if (distance < near) { reached = true; break; }
       const heading = Math.atan2(dx, dz);
       const error = Math.atan2(Math.sin(heading - at.yaw), Math.cos(heading - at.yaw));
       if (Math.abs(error) > 0.15) {
@@ -124,6 +128,7 @@ async function openStudentWorkshop(page: Page) {
   await nameInput.fill("모래");
   await button(page, "선택").tap();
   await alert(page, "같은 이름");
+  const firstPoses = observeFirstAreaPoses(page);
   const joined = page.waitForResponse((response) =>
     response.url().includes("/api/classroom/join") && response.request().method() === "POST");
   await nameInput.fill("별빛");
@@ -140,7 +145,9 @@ async function openStudentWorkshop(page: Page) {
   await expect(page.locator(".village-welcome strong")).toHaveText("1번 ‘직육면체와 정육면체’ 공방");
   await expect(button(page, "다음")).toHaveCount(0);
   await button(page, "마을 둘러보기").tap();
+  await expect.poll(() => firstPoses.village).toEqual({ x: 0, z: 20 });
   await walkToSolidDoor(page, cdp, pose);
+  await expect.poll(() => firstPoses.workshop).toEqual({ x: 0, z: 4.45 });
   await walkTo(page, cdp, "작업대 열기");
   return { memberId: selectedId, cdp, className };
 }
