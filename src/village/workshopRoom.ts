@@ -42,8 +42,50 @@ export async function createWorkshopRoom() {
     }
     blocks.box("door", 0, 3.86, z, doorHalfWidth * 2 + 0.6, 0.12, 0.1);
   }
+  blocks.box(
+    "door",
+    0,
+    1.79,
+    roomFrontZ - 0.04,
+    doorHalfWidth * 2 - 0.12,
+    3.5,
+    0.16,
+  );
+  for (const y of [0.38, 1.79, 3.2]) {
+    blocks.box(
+      "log",
+      0,
+      y,
+      roomFrontZ - 0.15,
+      doorHalfWidth * 2 - 0.3,
+      0.14,
+      0.06,
+    );
+  }
+  for (const x of [-0.72, -0.24, 0.24, 0.72]) {
+    blocks.box("planks", x, 1.79, roomFrontZ - 0.15, 0.08, 3.12, 0.06);
+  }
+  blocks.box("log", 0.68, 1.78, roomFrontZ - 0.3, 0.2, 0.2, 0.1);
+  blocks.box("cream", 0.68, 1.78, roomFrontZ - 0.38, 0.1, 0.1, 0.12);
+  blocks.box(
+    "log",
+    doorHalfWidth + 0.58,
+    3.42,
+    roomFrontZ - 0.24,
+    0.28,
+    0.1,
+    0.18,
+  );
+  blocks.box(
+    "light",
+    doorHalfWidth + 0.58,
+    3.16,
+    roomFrontZ - 0.24,
+    0.28,
+    0.4,
+    0.2,
+  );
   blocks.box("cream", 0, 0.035, roomFrontZ - 0.4, doorHalfWidth * 2, 0.05, 0.2);
-  blocks.box("light", 0, 3.18, roomFrontZ - 0.24, 0.3, 0.4, 0.2);
 
   for (const x of [-5.1, -1.88, 1.88, 5.1]) {
     blocks.box("log", x, 1.83, -5.24, 0.35, 3.64, 0.33);
