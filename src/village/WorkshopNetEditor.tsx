@@ -15,6 +15,7 @@ type Props = {
   topicId: "NET-C" | "NET-R";
   onBack: () => void;
   visualTarget?: HTMLElement | null;
+  toolTarget?: HTMLElement | null;
 };
 
 const HINT_TEXT: Record<NetGradeHintCode, string> = {
@@ -57,6 +58,7 @@ export function WorkshopNetEditor({
   topicId,
   onBack,
   visualTarget,
+  toolTarget,
 }: Props): ReactElement {
   const kind: NetKind = topicId === "NET-C" ? "cube" : "cuboid";
   const quizId = topicId === "NET-C" ? "net-c-full-check" : "net-r-full-check";
@@ -158,7 +160,7 @@ export function WorkshopNetEditor({
           mode="blank"
           sideLengths={layout.sideLengths}
           layout={layout}
-          controlTarget={controls}
+          controlTarget={toolTarget ?? controls}
           selectedPartId={selectedPartId}
           onChange={changeLayout}
           onSelect={setSelectedPartId}
