@@ -177,6 +177,18 @@ const TOPIC_DEFINITIONS: Record<TopicId, TopicDefinition> = {
 export const TOPICS: Readonly<Record<TopicId, TopicDefinition>> =
   Object.freeze(TOPIC_DEFINITIONS);
 
+export const FACES_WORKSHOP_STEP_LABELS: Readonly<
+  Record<
+    "faces-base" | "faces-find" | "faces-relations" | "faces-select",
+    string
+  >
+> = Object.freeze({
+  "faces-base": "밑면 살펴보기",
+  "faces-find": "밑면쌍 고르기",
+  "faces-relations": "옆면 살펴보기",
+  "faces-select": "옆면 고르기",
+});
+
 const EMPTY_QUIZ_IDS: readonly string[] = Object.freeze([]);
 
 export function isTopicId(value: unknown): value is TopicId {
