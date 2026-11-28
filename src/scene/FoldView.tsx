@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import * as THREE from "three";
 import Viewport from "./Viewport";
+import { SOLID_PART_COLORS } from "./solidScene";
 import type { StudyDisplay } from "./studyDisplay";
 import { useStudyDisplay } from "./useStudyDisplay";
 import "./foldView.css";
-
 // prettier-ignore
 type Model = { P2:[number,number]; P3:[number,number,number]; Face:{id:string;corners:Model['P3'][]}; Member:{faceId:string;index:number}; Group:{canonical:string;aliases:string[];members:Model['Member'][]}; Groups:{groups:Model['Group'][];byMember:Map<string,Model['Group']>;byAlias:Map<string,Model['Group']>}; Part:{kind:'face'|'edge'|'vertex';alias:string;testId:string;foldedId:string;flat:Model['P3'][];folded:Model['P3'][];object:THREE.Mesh}; Corr:{face:Map<string,string>;edge:Map<string,string>;vertex:Map<string,string>;edgePoints:Map<string,[Model['P3'],Model['P3']]>;vertexPoints:Map<string,Model['P3']>}; Folded:Map<string,{foldedId:string;corners:Model['P3'][]}>; Layout:{faces?:unknown;kind?:unknown;sideLengths?:unknown}; FoldResult:{ok?:unknown;reasons?:unknown;faces?:unknown;transforms?:unknown;faceTransforms?:unknown;correspondence?:unknown;correspondences?:unknown;mapping?:unknown;parts?:unknown;inverse?:unknown}; Props:{layout:Model['Layout']|null|undefined;foldResult?:Model['FoldResult']|null;foldProgress?:number|null;selectedPartId?:string|null;onSelectPart?:((partId:string|null)=>void)|null;readOnly?:boolean|null} };
 export type FoldViewLayout = Model["Layout"];
@@ -18,7 +18,7 @@ const emptyPickables: readonly THREE.Object3D[] = [];
 // prettier-ignore
 const CAMERA = { position: [7, 5, 9] as const, target: [0, 0, 0] as const, fov: 50 };
 // prettier-ignore
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), HIGHLIGHT = 0xff7a3d;
 // prettier-ignore
 const REASONS: Record<string, string> = { INVALID_INPUT: "전개도 형식이 올바르지 않습니다.", EMPTY_LAYOUT: "배치에 면이 없습니다.", DISCONNECTED_FACE: "연결되지 않은 면이 있습니다.", EDGE_LENGTH_MISMATCH: "맞닿는 변의 길이가 다릅니다.", OVERLAP_2D: "전개도 면이 겹쳤습니다.", FACE_OVERLAP_3D: "접힌 면이 같은 자리에 겹칩니다.", UNMATCHED_EDGE: "모서리가 짝을 이루지 못했습니다.", UNMATCHED_VERTEX: "꼭짓점이 짝을 이루지 못했습니다." };
 // prettier-ignore
@@ -162,7 +162,7 @@ function build(faces: Model['Face'][], folded: Model['Folded'], corr: Model['Cor
     light.position.set(3, 7, 4);
     scene.add(light, new THREE.HemisphereLight(0xffffff, 0xa2b5cf, 1.45));
   }
-  const mesh = (geometry: THREE.BufferGeometry, color: number, pickId: string): THREE.Mesh => { const item = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide })); item.userData.pickId = pickId; group.add(item); return item; };
+  const mesh = (geometry: THREE.BufferGeometry, color: number | string, pickId: string, basic = false): THREE.Mesh => { const item = new THREE.Mesh(geometry, basic ? new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide })); item.userData.pickId = pickId; group.add(item); return item; };
   for (const face of faces) {
     const flat = face.corners.map(shift), foldedId = corr.face.get(face.id) ?? face.id, target = folded.get(face.id)?.corners ?? folded.get(foldedId)?.corners ?? flat;
     const item = mesh(new THREE.BufferGeometry(), 0x8ecae6, foldedId);
@@ -176,7 +176,7 @@ function build(faces: Model['Face'][], folded: Model['Folded'], corr: Model['Cor
     const flat = [face.corners[member.index], face.corners[(member.index + 1) % 4]].map(shift) as [Model['P3'], Model['P3']], target = corr.edge.get(info.canonical) ?? info.canonical;
     const corners = folded.get(member.faceId)?.corners ?? folded.get(corr.face.get(member.faceId) ?? "")?.corners;
     const foldedPoints = corr.edgePoints.get(target) ?? (corners ? [corners[member.index], corners[(member.index + 1) % 4]] : flat);
-    const item = mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 8), 0x2b2d42, target);
+    const item = mesh(new THREE.CylinderGeometry(0.04, 0.04, 1, 8), SOLID_PART_COLORS.edge, target, true);
     place(item, flat[0], flat[1]);
     parts.push({ kind: "edge", alias: target, testId: member.faceId + ":edge:" + member.index, foldedId: target, flat, folded: foldedPoints.map(shift), object: item });
   }
@@ -186,7 +186,7 @@ function build(faces: Model['Face'][], folded: Model['Folded'], corr: Model['Cor
     const flat = [shift(face.corners[member.index])], target = corr.vertex.get(info.canonical) ?? info.canonical;
     const corners = folded.get(member.faceId)?.corners ?? folded.get(corr.face.get(member.faceId) ?? "")?.corners;
     const point = corr.vertexPoints.get(target) ?? corners?.[member.index] ?? face.corners[member.index];
-    const item = mesh(new THREE.SphereGeometry(0.07, 12, 8), 0x495057, target);
+    const item = mesh(new THREE.SphereGeometry(0.09, 12, 12), SOLID_PART_COLORS.vertex, target, true);
     item.position.set(...shift(point));
     parts.push({ kind: "vertex", alias: target, testId: member.faceId + ":vertex:" + member.index, foldedId: target, flat, folded: [shift(point)], object: item });
   }
@@ -201,7 +201,6 @@ const pointsAt = (part: Model['Part'], progress: number): Model['P3'][] => part.
 const project = (point: Model['P3']): Model['P2'] => [(point[0] - point[2]) * 0.87, (point[0] + point[2]) * 0.5 - point[1]];
 // prettier-ignore
 function overlayOf(parts: Model['Part'][], progress: number) { const raw = parts.map((part) => ({ part, points: pointsAt(part, progress).map(project) })), all = raw.flatMap((item) => item.points); if (all.length === 0) return []; const xs = all.map((point) => point[0]), ys = all.map((point) => point[1]); const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys); const scale = Math.min(320 / Math.max(maxX - minX, 1), 200 / Math.max(maxY - minY, 1)), dx = 200 - ((minX + maxX) / 2) * scale, dy = 140 - ((minY + maxY) / 2) * scale; return raw.map((item) => ({ part: item.part, points: item.points.map(([x, y]) => [x * scale + dx, y * scale + dy] as Model['P2']) })); }
-
 // prettier-ignore
 export default function FoldView({ layout, foldResult, foldProgress, selectedPartId, onSelectPart, readOnly, studyDisplay, visible = true }: FoldViewProps): ReactElement {
   const [retry, setRetry] = useState(0), [buildFailed, setBuildFailed] = useState(false);
@@ -215,7 +214,8 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
   const scene = useMemo(() => { if (!faces) return null; try { return build(faces, folded, corr, edges, vertices, !studyDisplay); } catch { return null; } }, [faces, folded, corr, edges, vertices, retry, studyDisplay]);
   useEffect(() => { setBuildFailed(scene === null); }, [scene]);
   const highlighted = useMemo(() => (ok && scene && !buildFailed && selected ? highlightedOf(selected, corr) : new Set<string>()), [ok, scene, buildFailed, selected, corr]);
-  useEffect(() => { if (!scene) return; for (const part of scene.parts) { const points = pointsAt(part, progress); if (part.kind === "face") setFace(part.object, points); else if (part.kind === "edge") place(part.object, points[0], points[1]); else part.object.position.set(...points[0]); const marked = highlighted.has(part.alias) || highlighted.has(part.foldedId); const color = marked ? 0xffd166 : part.kind === "face" ? (ok ? 0x8ecae6 : 0xb8b8b8) : part.kind === "edge" ? 0x2b2d42 : 0x495057; (part.object.material as THREE.MeshStandardMaterial).color.setHex(color); } }, [scene, progress, highlighted, ok]);
+  // prettier-ignore
+  useEffect(() => { if (!scene) return; for (const part of scene.parts) { const points = pointsAt(part, progress); if (part.kind === "face") setFace(part.object, points); else if (part.kind === "edge") place(part.object, points[0], points[1]); else part.object.position.set(...points[0]); const marked = highlighted.has(part.alias) || highlighted.has(part.foldedId); const color = marked ? HIGHLIGHT : part.kind === "face" ? (ok ? 0x8ecae6 : 0xb8b8b8) : part.kind === "edge" ? SOLID_PART_COLORS.edge : SOLID_PART_COLORS.vertex; (part.object.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial).color.set(color); } }, [scene, progress, highlighted, ok]);
   const overlay = useMemo(() => (scene ? overlayOf(scene.parts, progress) : []), [scene, progress]);
   const reasons = root && Array.isArray(root.reasons) ? root.reasons : [];
   const state = !ok ? (progress >= 0.95 ? "unclosed" : "flat") : progress <= 0.05 ? "flat" : progress >= 0.95 ? "closed" : "folding";
@@ -225,6 +225,7 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
     { scale: scene?.workbenchScale, onPick: (id) => { if (id) select(id); } });
   if (!faces) return <section hidden={!visible} className="fold-view" data-error="INVALID_LAYOUT"><p role="alert">전개도 배치가 올바르지 않아 장면을 표시할 수 없습니다.</p></section>;
   if (buildFailed || !scene) return <section hidden={!visible} className="fold-view" data-error="SCENE_INIT_FAILED"><p role="alert">3D 장면을 열지 못했습니다. 창을 다시 열어 주세요.</p><button type="button" onClick={() => setRetry((value) => value + 1)}>다시 열기</button></section>;
+  // prettier-ignore
   return (
     <section hidden={!visible} className="fold-view" data-on-workbench={studyDisplay ? "" : undefined} data-fold-progress={progress} data-fold-state={state} data-fold-ok={String(ok)} data-readonly={String(Boolean(readOnly))} data-selected-part-id={selected ?? ""} aria-label="전개도 접기 보기">
       <div className="fold-view__status" data-testid="fold-state">{stateText}</div>
