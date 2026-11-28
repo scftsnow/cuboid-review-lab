@@ -39,7 +39,8 @@ export function VillageScreen({
   const [approach, setApproach] = useState<WorkshopApproach>(null);
   const [activeTopic, setActiveTopic] = useState<TopicId | null>(null);
   const [welcomeDone, setWelcomeDone] = useState(false);
-  const memberId = session?.role === "student" ? session.id : undefined;
+  const student = session?.role === "student";
+  const memberId = student ? session?.id : undefined;
   const rewards = readWorkshopRewardLedger(memberId);
   useEffect(() => {
     let active = true;
@@ -90,7 +91,7 @@ export function VillageScreen({
   }, [session, stage]);
   const walking = stage === "walk" || stage === "room";
   const showWelcome =
-    stage === "walk" && session?.role === "student" && !welcomeDone;
+    stage === "walk" && student && !welcomeDone && rewards.count === 0;
   const guidance = readFountainGuidance({
     rewardCount: rewards.count,
     acquiredRewardIds: rewards.rewardIds,
@@ -102,14 +103,13 @@ export function VillageScreen({
   const title = ["overview", "loading", "error", "travel"].includes(stage);
   const reducedMotion = () =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const doorAction = stage === "walk" && approach?.kind === "door";
+  const door = stage === "walk" && approach?.kind === "door" ? approach : null;
   const benchAction = stage === "room" && approach?.kind === "bench";
-  const actionTitle =
-    doorAction && approach?.kind === "door"
-      ? `${TOPICS[approach.topicId].order}번 · ${TOPICS[approach.topicId].titleKo}`
-      : benchAction
-        ? "작업대"
-        : null;
+  const actionTitle = door
+    ? `${TOPICS[door.topicId].order}번 · ${TOPICS[door.topicId].titleKo}`
+    : benchAction
+      ? "작업대"
+      : null;
   function start() {
     if (stage !== "overview" || !world.current || session) return;
     if (onRequestStart) {
@@ -128,7 +128,7 @@ export function VillageScreen({
   function openNearby() {
     const current = world.current;
     if (!current) return;
-    if (doorAction && approach?.kind === "door") {
+    if (door) {
       const entered = current.enterRoom();
       if (!entered) return;
       setApproach(null);
@@ -165,7 +165,7 @@ export function VillageScreen({
       {walking && !showWelcome ? (
         <>
           <VillageJoystick onChange={(x, z) => world.current?.move(x, z)} />
-          {!doorAction && !benchAction ? (
+          {!door && !benchAction ? (
             <p className="village-entry-hint" data-testid="fountain-guide">
               {stage === "walk" && session?.role === "student"
                 ? `모은 박스 ${rewards.count}/${FOUNTAIN_REWARD_COUNT} · `
@@ -182,7 +182,7 @@ export function VillageScreen({
               {actionTitle ? <span>{actionTitle}</span> : null}
               {actionTitle ? (
                 <button type="button" onClick={openNearby}>
-                  {doorAction ? "들어가기" : "작업대 열기"}
+                  {door ? "들어가기" : "작업대 열기"}
                 </button>
               ) : null}
               {canAssemble && (
