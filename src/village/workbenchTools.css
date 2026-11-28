@@ -50,10 +50,6 @@
   gap: 0.55rem;
 }
 
-.workbench-tools .workshop-count-inputs {
-  width: min(17rem, 100%);
-}
-
 .workshop-activity-side {
   position: absolute;
   inset: 1rem calc(var(--workbench-panel-width) + 2rem) 1rem 0.75rem;
