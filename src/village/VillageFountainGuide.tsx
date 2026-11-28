@@ -55,6 +55,10 @@ function nextWorkshopLabel(acquiredRewardIds: readonly string[]): string {
   return `${rule.order}번 공방 · ${TOPICS[rule.topicId].titleKo} · 박스를 더 모으고 있어요.`;
 }
 
+function hasValidReward(acquiredRewardIds: readonly string[]): boolean {
+  return acquiredRewardIds.some((id) => ALL_REWARD_IDS.includes(id));
+}
+
 export function readFountainGuidance(
   input: FountainGuidanceInput,
 ): FountainGuidance {
@@ -80,7 +84,10 @@ export function readFountainGuidance(
           : FOUNTAIN_GUIDE_LABELS.hall;
     } else if (ready) {
       label = FOUNTAIN_GUIDE_LABELS.ready;
-    } else if (input.viewerRole === "student" && input.rewardCount > 0) {
+    } else if (
+      input.viewerRole === "student" &&
+      hasValidReward(input.acquiredRewardIds)
+    ) {
       label = nextWorkshopLabel(input.acquiredRewardIds);
     }
   }
