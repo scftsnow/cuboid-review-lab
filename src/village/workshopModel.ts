@@ -21,25 +21,19 @@ const NARROW_VIEW_NDC_X = -0.48;
 const NARROW_VIEW_TARGET_X = -0.2;
 const NARROW_VIEW_ASPECT_MAX = 1.35;
 const VIEW_MARGIN = 0.82;
-type Transform = { position: Vector3; scale: Vector3 };
 
 function fitAxis(value: number, fit: number): number {
   return Math.min(Math.max(value, -VIEW_MARGIN + fit), VIEW_MARGIN - fit);
 }
 
-type DisplayFit = {
-  center: Vector3;
-  offset: Vector3;
-  factor: number;
-};
-
-function frameBenchDisplay(
+function frameCanvas(
   display: Group,
   source: Scene,
   camera: Camera,
   scale: number,
   benchMounted: boolean,
-): DisplayFit | null {
+  canvas: HTMLCanvasElement,
+): string | null {
   if (
     !benchMounted ||
     !(camera instanceof PerspectiveCamera) ||
@@ -50,15 +44,20 @@ function frameBenchDisplay(
   source.updateMatrixWorld(true);
   const bounds = new Box3().setFromObject(source);
   if (bounds.isEmpty()) return null;
-  const center = source.worldToLocal(bounds.getCenter(new Vector3()));
+  const width = canvas.clientWidth || canvas.width;
+  const height = canvas.clientHeight || canvas.height;
+  if (width <= 0 || height <= 0) return null;
+  const center = bounds
+    .getCenter(new Vector3())
+    .multiplyScalar(scale)
+    .applyEuler(display.rotation)
+    .add(display.position);
   const radius =
     Math.max(bounds.getSize(new Vector3()).length() / 2, 0.001) * scale;
-  const worldCenter = center.clone().multiplyScalar(scale);
-  worldCenter.applyEuler(display.rotation).add(display.position);
-  const ndc = worldCenter.clone().project(camera);
+  const ndc = center.clone().project(camera);
   const distance = Math.max(
     0.1,
-    worldCenter
+    center
       .clone()
       .sub(camera.position)
       .dot(camera.getWorldDirection(new Vector3())),
@@ -67,22 +66,14 @@ function frameBenchDisplay(
   const halfWidth = halfHeight * camera.aspect;
   const projectedRadius = Math.max(radius / halfWidth, radius / halfHeight);
   const factor = Math.min(1, VIEW_MARGIN / projectedRadius);
-  const fitX = (radius * factor) / halfWidth;
-  const fitY = (radius * factor) / halfHeight;
   const targetX = fitAxis(
     ndc.x < NARROW_VIEW_NDC_X ? NARROW_VIEW_TARGET_X : ndc.x,
-    fitX,
+    (radius * factor) / halfWidth,
   );
-  const targetY = fitAxis(ndc.y, fitY);
-  const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-  const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-  const worldOffset = right
-    .multiplyScalar((targetX - ndc.x) * halfWidth)
-    .addScaledVector(up, (targetY - ndc.y) * halfHeight);
-  const localOffset = worldOffset
-    .applyQuaternion(display.quaternion.clone().invert())
-    .divideScalar(scale > 0 ? scale : 1);
-  return { center, offset: localOffset, factor };
+  const targetY = fitAxis(ndc.y, (radius * factor) / halfHeight);
+  const x = ((targetX - factor * ndc.x) * width) / 2;
+  const y = ((factor * ndc.y - targetY) * height) / 2;
+  return `translate(${x}px, ${y}px) scale(${factor})`;
 }
 
 export function createWorkshopModel(
@@ -103,7 +94,8 @@ export function createWorkshopModel(
     MeshBasicMaterial,
     { color: number; opacity: number }
   >();
-  const transformOriginals = new Map<Object3D, Transform>();
+  let canvasTransform: string | null = null;
+  let canvasOrigin: string | null = null;
   let detach: (() => void) | undefined;
   let currentSource: Scene | undefined;
 
@@ -120,22 +112,22 @@ export function createWorkshopModel(
     currentSource = source;
     display.position.copy(home);
     display.rotation.set(0, yaw, 0);
-    const fit = frameBenchDisplay(display, source, camera, scale, benchMounted);
     display.scale.setScalar(scale);
-    for (const part of [...source.children]) {
-      display.add(part);
-      if (fit) {
-        transformOriginals.set(part, {
-          position: part.position.clone(),
-          scale: part.scale.clone(),
-        });
-        part.scale.multiplyScalar(fit.factor);
-        part.position
-          .multiplyScalar(fit.factor)
-          .addScaledVector(fit.center, 1 - fit.factor)
-          .add(fit.offset);
-      }
+    const fit = frameCanvas(
+      display,
+      source,
+      camera,
+      scale,
+      benchMounted,
+      canvas,
+    );
+    if (fit) {
+      canvasTransform = canvas.style.transform;
+      canvasOrigin = canvas.style.transformOrigin;
+      canvas.style.transformOrigin = "50% 50%";
+      canvas.style.transform = fit;
     }
+    for (const part of [...source.children]) display.add(part);
     for (const part of pickables) {
       if (part instanceof Mesh && part.material instanceof MeshBasicMaterial) {
         original.set(part.material, {
@@ -201,11 +193,10 @@ export function createWorkshopModel(
   function clear() {
     detach?.();
     detach = undefined;
-    for (const [part, transform] of transformOriginals) {
-      part.position.copy(transform.position);
-      part.scale.copy(transform.scale);
-    }
-    transformOriginals.clear();
+    if (canvasTransform !== null) canvas.style.transform = canvasTransform;
+    if (canvasOrigin !== null) canvas.style.transformOrigin = canvasOrigin;
+    canvasTransform = null;
+    canvasOrigin = null;
     for (const child of [...display.children]) {
       display.remove(child);
       currentSource?.add(child);
