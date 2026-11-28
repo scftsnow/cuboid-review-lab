@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { getSolidTopology } from "../../src/geometry/solid";
 import { buildSolidScene } from "../../src/scene/solidScene";
 import { findTouchPoint, workshopCanvasTouch } from "./workshopCanvasTouch";
-import { expectCenteredCorrect } from "./workshopResult";
+import { expectCenteredCorrect, workshopResult } from "./workshopResult";
 
 type SolidKind = "cuboid" | "cube";
 type Pair = readonly [string, string];
@@ -12,59 +12,43 @@ type TouchSource = Awaited<ReturnType<typeof workshopCanvasTouch>>;
 
 // prettier-ignore
 const FACE_IDS = ["fBack", "fFront", "fBottom", "fTop", "fLeft", "fRight"] as const;
-const SIDE_FACES = ["fBack", "fFront", "fLeft", "fRight"] as const;
+// prettier-ignore
+const SIDE_ROUNDS = [["fTop", "fBottom"], ["fFront", "fBack"], ["fLeft", "fRight"]] as const;
 // prettier-ignore
 const CUBOID_PAIRS: readonly Pair[] = [["fTop", "fBottom"], ["fRight", "fLeft"], ["fFront", "fBack"]];
 // prettier-ignore
 const CUBE_PAIRS: readonly Pair[] = [["fBottom", "fTop"], ["fLeft", "fRight"], ["fBack", "fFront"]];
 
 async function solidKind(page: Page): Promise<SolidKind> {
-  const marked = await page
-    .locator('[data-testid="faces-lesson"][data-solid-kind]')
-    .getAttribute("data-solid-kind");
+  // prettier-ignore
+  const marked = await page.locator('[data-testid="faces-lesson"][data-solid-kind]').getAttribute("data-solid-kind");
   if (marked === "cube" || marked === "cuboid") return marked;
-  return (await page
-    .getByTestId("solid-kind-cube")
-    .getAttribute("aria-pressed")) === "true"
-    ? "cube"
-    : "cuboid";
+  // prettier-ignore
+  return (await page.getByTestId("solid-kind-cube").getAttribute("aria-pressed")) === "true" ? "cube" : "cuboid";
 }
 
 async function touchFaces(page: Page, kind: SolidKind) {
-  const topology = getSolidTopology(
-    kind === "cube" ? "solid-cube" : "solid-cuboid",
-  );
+  // prettier-ignore
+  const topology = getSolidTopology(kind === "cube" ? "solid-cube" : "solid-cuboid");
   if (!topology.ok) throw new Error("Missing " + kind + " topology");
-  const { pickables } = buildSolidScene(topology.value, {
-    visibleParts: ["face"],
-    opaqueFaces: false,
-  });
+  // prettier-ignore
+  const { pickables } = buildSolidScene(topology.value, { visibleParts: ["face"], opaqueFaces: false });
   const touch = await workshopCanvasTouch(page, pickables, 1.05);
   return {
     source: touch,
-    async pick(id: string) {
-      const point = await findTouchPoint(
-        touch,
-        (candidate) =>
-          FACE_IDS.includes(candidate as (typeof FACE_IDS)[number]),
-        id,
-      );
+    async pick(id: string, eligible: readonly string[] = FACE_IDS) {
+      // prettier-ignore
+      const point = await findTouchPoint(touch, (candidate) => eligible.includes(candidate), id);
       await page.touchscreen.tap(point.x, point.y);
     },
     dispose: () => touch.cdp.detach(),
   };
 }
 
-async function sampleFaceColor(
-  page: Page,
-  touch: TouchSource,
-  id: string,
-): Promise<Color> {
-  const point = await findTouchPoint(
-    touch,
-    (candidate) => FACE_IDS.includes(candidate as (typeof FACE_IDS)[number]),
-    id,
-  );
+// prettier-ignore
+async function sampleFaceColor(page: Page, touch: TouchSource, id: string): Promise<Color> {
+  // prettier-ignore
+  const point = await findTouchPoint(touch, (candidate) => FACE_IDS.includes(candidate as (typeof FACE_IDS)[number]), id);
   // prettier-ignore
   const clip = { x: Math.max(0, point.x - 4), y: Math.max(0, point.y - 4), width: 8, height: 8 };
   const png = await page.screenshot({ clip });
@@ -91,21 +75,19 @@ async function sampleFaceColor(
       count += 1;
     }
     if (!count) throw new Error("FACE_PIXEL_MISSING");
-    return [
-      Math.round(red / count),
-      Math.round(green / count),
-      Math.round(blue / count),
-    ] as [number, number, number];
+    // prettier-ignore
+    return [Math.round(red/count), Math.round(green/count), Math.round(blue/count)] as [number, number, number];
   }, png.toString("base64"));
 }
-
 function hueOf(color: Color): number {
   const [red, green, blue] = color.map((value) => value / 255);
-  const max = Math.max(red, green, blue);
-  const delta = max - Math.min(red, green, blue);
+  // prettier-ignore
+  const max=Math.max(red,green,blue), delta=max-Math.min(red,green,blue);
   if (delta < 0.05) return -1;
-  if (max === red) return (((green - blue) / delta + 6) % 6) * 60;
-  if (max === green) return ((blue - red) / delta + 2) * 60;
+  // prettier-ignore
+  if (max===red) return (((green-blue)/delta+6)%6)*60;
+  // prettier-ignore
+  if (max===green) return ((blue-red)/delta+2)*60;
   return ((red - green) / delta + 4) * 60;
 }
 // prettier-ignore
@@ -124,10 +106,8 @@ async function expectPairCount(activity: ReturnType<Page["locator"]>, found: num
   await expect(activity.getByTestId("faces-selection-count")).toContainText(found+"/3");
 }
 
-async function retryIfVisible(page: Page): Promise<void> {
-  const retry = page.getByRole("button", { name: "다시 하기" });
-  if (await retry.isVisible().catch(() => false)) await retry.tap();
-}
+// prettier-ignore
+async function retryIfVisible(page: Page): Promise<void> { const retry=page.getByRole("button", { name: "다시 하기" }); if (await retry.isVisible().catch(() => false)) await retry.tap(); }
 
 async function solvePairs(
   page: Page,
@@ -180,22 +160,37 @@ function expectDistinctColors(colors: readonly ColorFamily[]): void {
 async function goToStep(page: Page, step: string): Promise<void> {
   const activity = page.locator('section[data-topic="FACES"]');
   const next = page.getByRole("button", { name: "다음 활동", exact: true });
-  for (
-    let attempt = 0;
-    attempt < 6 && (await activity.getAttribute("data-step")) !== step;
-    attempt += 1
-  )
-    await next.tap();
+  // prettier-ignore
+  for (let attempt=0; attempt<6 && (await activity.getAttribute("data-step"))!==step; attempt+=1) await next.tap();
   await expect(activity).toHaveAttribute("data-step", step);
 }
 
 export async function answerFaceRelation(page: Page): Promise<void> {
   const target = await touchFaces(page, await solidKind(page));
+  const count = page.getByTestId("faces-selection-count");
   try {
-    for (const id of SIDE_FACES) await target.pick(id);
-    await expect(page.getByTestId("faces-selection-count")).toContainText(
-      "4/4",
-    );
+    for (const [index, base] of SIDE_ROUNDS.entries()) {
+      // prettier-ignore
+      await expect(page.getByTestId("faces-side-round")).toHaveText((index+1)+"/3");
+      // prettier-ignore
+      const sides=FACE_IDS.filter((id)=>!(base as readonly string[]).includes(id));
+      await target.pick(base[0]);
+      await expect(count).toHaveText("0/4");
+      const picked: string[] = [];
+      for (const side of sides) {
+        await target.pick(side);
+        picked.push(side);
+        // prettier-ignore
+        await expect(count).toHaveText(picked.length+"/4");
+        // prettier-ignore
+        if (picked.length>1) { await target.pick(picked[0]); await expect(count).toHaveText(picked.length+"/4"); }
+      }
+      // prettier-ignore
+      if (index<2) { await expect(page.getByTestId("faces-side-next")).toBeVisible(); await expect(workshopResult(page)).toHaveCount(0); await page.getByTestId("faces-side-next").tap(); await expect(count).toHaveText("0/4"); }
+      else await expect(page.getByTestId("faces-side-next")).toHaveCount(0);
+    }
+    // prettier-ignore
+    await expect(page.getByTestId("faces-side-confirmed")).toContainText("두 밑면과 수직으로 만나는 옆면 네 개");
   } finally {
     await target.dispose();
   }
@@ -208,7 +203,8 @@ export async function verifyFacesWorkshopFlow(
   const activity = page.locator('section[data-topic="FACES"]');
   const feedback = activity.getByRole("status", { name: "결과 확인" });
   await goToStep(page, "faces-base");
-  const baseExplanation = await page.getByTestId("faces-explain").innerText();
+  // prettier-ignore
+  await expect(page.getByTestId("faces-explain")).toContainText("윗면과 아랫면처럼 반대쪽에 있는 두 면이 밑면쌍이에요.");
   await goToStep(page, "faces-find");
   const cuboidColors = await solvePairs(page, activity, "cuboid", CUBOID_PAIRS);
   expectDistinctColors(cuboidColors);
@@ -233,10 +229,15 @@ export async function verifyFacesWorkshopFlow(
   await expectCenteredCorrect(page);
   await expectUnawarded();
   await feedback.getByRole("button", { name: "확인" }).tap();
-  await goToStep(page, "faces-relations");
-  const sideExplanation = await page.getByTestId("faces-explain").innerText();
-  expect(sideExplanation).not.toBe(baseExplanation);
   await goToStep(page, "faces-select");
+  // prettier-ignore
+  await expect(page.getByText("면의 성질 · 3/3", { exact: true })).toBeVisible();
+  const sideExplanation = await page.getByTestId("faces-explain").innerText();
+  // prettier-ignore
+  expect(sideExplanation).toContain("두 밑면과 수직으로 만나는 나머지 네 면이 옆면이에요.");
+  expect(sideExplanation).not.toContain("아랫면");
+  // prettier-ignore
+  await expect(page.getByText("옆면 살펴보기", { exact: true })).toHaveCount(0);
   await answerFaceRelation(page);
   await expect(feedback).toContainText("정답입니다");
   await expectCenteredCorrect(page);
