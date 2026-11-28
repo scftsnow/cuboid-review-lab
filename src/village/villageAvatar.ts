@@ -46,6 +46,7 @@ export async function loadAvatar(avatarId?: AvatarId) {
   const idle = clips.idle;
   const walk = clips.walk;
   if (!idle || !walk) throw new Error("VILLAGE_AVATAR_ANIMATIONS_MISSING");
+  walk.setEffectiveTimeScale(1.5);
   let active: AnimationAction = idle.play();
 
   function animate(moving: boolean, dt: number) {
