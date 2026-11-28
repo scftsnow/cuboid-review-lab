@@ -207,8 +207,7 @@ export function parseRegisterClassroomWorkRequest(
   const partIds = new Set(parts.map(({ id }) => id));
   const placements = parsePlacements(value.placements, partIds);
   if (placements === null) return null;
-  const usedBoxes = new Set(placements.map(({ partId }) => partId)).size;
-  return usedBoxes === placements.length ? { title, parts, placements } : null;
+  return { title, parts, placements };
 }
 function parseSummary(value: unknown): ClassroomWorkSummary | null {
   if (!isRecord(value)) return null;
