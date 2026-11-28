@@ -7,13 +7,23 @@ import {
 import { POINTS, SKETCH_TOPOLOGY } from "../lesson/sketchExercises";
 
 type Side = "left" | "right";
-type Height = "top" | "bottom";
+type TopViewSpec = {
+  id: string;
+  side: Side;
+  rearX: number;
+  rearY: number;
+  frontWidth: number;
+  frontHeight: number;
+};
 
-function makeView(side: Side, height: Height) {
-  const offsetX = side === "left" ? -62 : 62;
-  const offsetY = height === "bottom" ? 46 : -46;
-  const frontWidth = side === "left" ? 164 : 180;
-  const frontHeight = height === "bottom" ? 96 : 104;
+function makeView({
+  id,
+  side,
+  rearX,
+  rearY,
+  frontWidth,
+  frontHeight,
+}: TopViewSpec) {
   const positions = new Map(
     POINTS.map(({ pointId, vertexId }) => {
       const [, x, y, z] = vertexId;
@@ -21,8 +31,8 @@ function makeView(side: Side, height: Height) {
       return [
         pointId,
         {
-          x: Number(x) * frontWidth + (rear ? offsetX : 0),
-          y: (1 - Number(y)) * frontHeight + (rear ? offsetY : 0),
+          x: Number(x) * frontWidth + (rear ? rearX : 0),
+          y: (1 - Number(y)) * frontHeight + (rear ? rearY : 0),
         },
       ];
     }),
@@ -33,7 +43,7 @@ function makeView(side: Side, height: Height) {
   const visibleFaces = new Set([
     "fFront",
     side === "left" ? "fLeft" : "fRight",
-    height === "bottom" ? "fBottom" : "fTop",
+    "fTop",
   ]);
   const faces = SKETCH_TOPOLOGY.faces.filter((face) =>
     visibleFaces.has(face.id),
@@ -54,9 +64,8 @@ function makeView(side: Side, height: Height) {
       visible.has(id) ? "solid" : "dashed",
     ]),
   );
-  const viewId = `${side}-${height}`;
   const question: SketchQuestion = {
-    fixedView: viewId,
+    fixedView: id,
     target: "cuboid",
     points: Array.from(positions, ([id, coordinates]) => ({
       id,
@@ -64,13 +73,41 @@ function makeView(side: Side, height: Height) {
     })),
     answer,
   };
-  return { id: viewId, question, positions, answer, polygons };
+  return { id, question, positions, answer, polygons };
 }
 
-const rightTop = makeView("right", "top");
-const leftTop = makeView("left", "top");
-const rightBottom = makeView("right", "bottom");
-const leftBottom = makeView("left", "bottom");
+const rightTop = makeView({
+  id: "right-top",
+  side: "right",
+  rearX: 62,
+  rearY: -46,
+  frontWidth: 180,
+  frontHeight: 104,
+});
+const leftTop = makeView({
+  id: "left-top",
+  side: "left",
+  rearX: -62,
+  rearY: -46,
+  frontWidth: 164,
+  frontHeight: 96,
+});
+const leftTopHigh = makeView({
+  id: "left-top-high",
+  side: "left",
+  rearX: -78,
+  rearY: -72,
+  frontWidth: 156,
+  frontHeight: 88,
+});
+const rightTopHigh = makeView({
+  id: "right-top-high",
+  side: "right",
+  rearX: 78,
+  rearY: -64,
+  frontWidth: 168,
+  frontHeight: 92,
+});
 
 export type WorkshopSketchView = typeof rightTop;
 type Segment = readonly [string, string];
@@ -94,7 +131,7 @@ function draw(view: WorkshopSketchView, segments: readonly Segment[]) {
 export const referenceSketch = rightTop;
 export const FIND_PROBLEMS = [
   find(rightTop, [["p2", "p3"]]),
-  find(leftBottom, [
+  find(leftTopHigh, [
     ["p1", "p2"],
     ["p6", "p7"],
   ]),
@@ -114,7 +151,7 @@ export const DRAW_PROBLEMS = [
     ["p3", "p7"],
     ["p5", "p8"],
   ]),
-  draw(rightBottom, [
+  draw(rightTopHigh, [
     ["p2", "p6"],
     ["p3", "p4"],
     ["p1", "p5"],
