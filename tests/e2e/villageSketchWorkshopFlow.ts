@@ -3,17 +3,17 @@ import { expectCenteredCorrect } from "./workshopResult";
 
 const find = [
   ["right-top", "p2|p3"],
-  ["left-bottom", "p1|p2", "p6|p7"],
+  ["left-top-high", "p1|p2", "p6|p7"],
   ["left-top", "p1|p5", "p6|p7", "p7|p8"],
 ];
 const draw = [
   ["right-top", ["p1|p4", "solid"], ["p4|p8", "dashed"]],
   ["left-top", ["p1|p2", "solid"], ["p3|p7", "dashed"], ["p5|p8", "solid"]],
   [
-    "right-bottom",
+    "right-top-high",
     ["p2|p6", "solid"],
     ["p3|p4", "solid"],
-    ["p1|p5", "dashed"],
+    ["p1|p5", "solid"],
     ["p5|p8", "dashed"],
   ],
 ] as const;
@@ -35,6 +35,20 @@ async function point(board: Locator, id: string) {
     .boundingBox();
   if (!box) throw new Error("Sketch point is missing: " + id);
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+async function expectUpperView(board: Locator, view: string) {
+  await expect(board).toHaveAttribute("data-view-id", view);
+  await expect(board).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const faces = await board
+    .locator("polygon[data-sketch-face]")
+    .evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("data-sketch-face")),
+    );
+  expect(faces).toHaveLength(3);
+  expect(faces).toContain("fFront");
+  expect(faces).toContain("fTop");
+  expect(faces).not.toContain("fBottom");
 }
 
 export async function verifySketchWorkshopFlow(
@@ -70,6 +84,7 @@ export async function verifySketchWorkshopFlow(
   await expect(
     board.locator('polygon[fill="#74c7ff"][fill-opacity="0.28"]'),
   ).toHaveCount(3);
+  await expectUpperView(board, "right-top");
   const diagramWidth = (await board.boundingBox())?.width ?? 0;
   expect(diagramWidth).toBeGreaterThan(500);
   await expect(board.getByRole("button")).toHaveCount(0);
@@ -79,8 +94,7 @@ export async function verifySketchWorkshopFlow(
   await button("다음 활동").tap();
   await expect(activity).toHaveAttribute("data-step", "sketch-fix");
   for (const [index, [view, ...keys]] of find.entries()) {
-    await expect(board).toHaveAttribute("data-view-id", view);
-    await expect(board).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expectUpperView(board, view);
     await expect(activity.getByText(`문제 ${index + 1} / 3`)).toBeVisible();
     if (index === 1) {
       await tapEdge(page, edge(keys[0]).locator("line").first());
@@ -125,7 +139,7 @@ export async function verifySketchWorkshopFlow(
   }
   try {
     for (const [index, [view, ...segments]] of draw.entries()) {
-      await expect(board).toHaveAttribute("data-view-id", view);
+      await expectUpperView(board, view);
       await expect(activity.getByText(`문제 ${index + 1} / 3`)).toBeVisible();
       if (index === 0) {
         const first = segments[0][0];
