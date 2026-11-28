@@ -3,27 +3,3 @@
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
-
-.workshop-count-inputs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.65rem;
-}
-
-.workshop-count-field {
-  display: grid;
-  gap: 0.25rem;
-  font-weight: 700;
-}
-
-.workshop-count-inputs input {
-  min-height: 44px;
-  width: 100%;
-  padding: 0.3rem;
-  border: 1px solid #b38b64;
-  border-radius: 0.3rem;
-  background: #fff8e9;
-  color: #382820;
-  font: inherit;
-  text-align: center;
-}
