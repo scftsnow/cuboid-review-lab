@@ -13,6 +13,7 @@ import { progressStorageKey } from "../../src/progress/progressStorageKey";
 import { expectCenteredCorrect, workshopResult } from "./workshopResult";
 import { answerFaceRelation } from "./villageFacesWorkshopFlow";
 import { observeVillagePose, walkFountain } from "./villageFountainWalk";
+import { expectWorkshopRewardBoxes } from "./workshopRewardBoxes";
 
 const PARTS = "boxcraft.workshop.parts.v1";
 const QUIZZES: Record<WorkshopTopic, readonly string[]> = {
@@ -141,12 +142,6 @@ async function paint(page: Page): Promise<void> {
   expect(before.equals(await page.screenshot({ clip }))).toBe(false);
 }
 
-const anim = (page: Page, selector: string) =>
-  page
-    .locator(selector)
-    .first()
-    .evaluate((el) => getComputedStyle(el).animationName);
-
 // prettier-ignore
 async function openBoxEditorFixture(page: Page) {
   const pose = observeVillagePose(page);
@@ -203,8 +198,7 @@ test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async 
   await expect(explanation).toHaveCSS("text-align", "center");
   expect(await page.locator(".village").evaluate((el) => getComputedStyle(el, "::after").animationName)).toContain("village-study-edge");
   await feedback.getByRole("button", { name: "확인" }).tap();
-  await expect(page.getByRole("heading", { name: "박스 2개 획득" })).toBeVisible();
-  expect(await anim(page, "[data-celebration=complete]")).toContain("village-complete-bloom");
+  await expectWorkshopRewardBoxes(page, "FACES");
   await student.returnToDoor("FACES"); await student.reopenWorkshop("FACES");
   await expect(workshopResult(page)).toHaveCount(0);
   await expect(page.getByText("획득한 박스는 명예의 전당에서 꾸밀 수 있어요.")).toBeVisible();
