@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import * as THREE from "three";
 import { evaluateNetHinges } from "../geometry/netHingePose";
+import { validateNetLayout } from "../geometry/netLayout";
 import Viewport from "./Viewport";
 import { SOLID_PART_COLORS } from "./solidScene";
 import type { StudyDisplay } from "./studyDisplay";
@@ -11,7 +12,7 @@ type Hinges = ReturnType<typeof evaluateNetHinges>;
 type LayoutArg = Parameters<typeof evaluateNetHinges>[0];
 type FoldArg = Parameters<typeof evaluateNetHinges>[1];
 // prettier-ignore
-type Model = { P2:[number,number]; P3:[number,number,number]; Face:{id:string;corners:Model['P3'][]}; Member:{faceId:string;index:number}; Group:{target:string;aliases:string[];members:Model['Member'][]}; Groups:{groups:Model['Group'][];byMember:Map<string,Model['Group']>;byAlias:Map<string,Model['Group']>}; Part:{kind:'face'|'edge'|'vertex';alias:string;testId:string;foldedId:string;faceId:string;indices:readonly number[];object:THREE.Mesh}; Scene:{scene:THREE.Scene;parts:Model['Part'][];pickables:readonly THREE.Object3D[];hasFold:boolean;workbenchScale:number;center:Model['P3']}; Corr:{face:Map<string,string>;edge:Map<string,string>;vertex:Map<string,string>}; Layout:{faces?:unknown;kind?:unknown;sideLengths?:unknown}; FoldResult:{ok?:unknown;reasons?:unknown;faces?:unknown;correspondence?:unknown;correspondences?:unknown}; Props:{layout:Model['Layout']|null|undefined;foldResult?:Model['FoldResult']|null;foldProgress?:number|null;selectedPartId?:string|null;onSelectPart?:((partId:string|null)=>void)|null;readOnly?:boolean|null} };
+type Model = { P2:[number,number]; P3:[number,number,number]; Face:{id:string;corners:Model['P3'][]}; Member:{faceId:string;index:number}; Group:{target:string;aliases:string[];members:Model['Member'][]}; Groups:{groups:Model['Group'][];byMember:Map<string,Model['Group']>;byAlias:Map<string,Model['Group']>}; Part:{kind:'face'|'edge'|'vertex';alias:string;testId:string;foldedId:string;faceId:string;indices:readonly number[];dash?:number;object:THREE.Mesh}; Scene:{scene:THREE.Scene;parts:Model['Part'][];pickables:readonly THREE.Object3D[];hasFold:boolean;workbenchScale:number;center:Model['P3']}; Corr:{face:Map<string,string>;edge:Map<string,string>;vertex:Map<string,string>}; Layout:{faces?:unknown;kind?:unknown;sideLengths?:unknown}; FoldResult:{ok?:unknown;reasons?:unknown;faces?:unknown;correspondence?:unknown;correspondences?:unknown}; Props:{layout:Model['Layout']|null|undefined;foldResult?:Model['FoldResult']|null;foldProgress?:number|null;selectedPartId?:string|null;onSelectPart?:((partId:string|null)=>void)|null;readOnly?:boolean|null} };
 export type FoldViewLayout = Model["Layout"];
 export type FoldViewFoldResult = Model["FoldResult"];
 export type FoldViewProps = Model["Props"] & {
@@ -88,29 +89,42 @@ const cornerOf = (corner: { x: number; y: number; z: number } | undefined): Mode
 // prettier-ignore
 const flatCornerOf = (point: Model['P3']): Model['P3'] => [point[0], -point[1], point[2]];
 // prettier-ignore
-const pointsFor = (part: Model['Part'], poses: Hinges, shift: (point: Model['P3']) => Model['P3']): Model['P3'][] => { const corners = poses.get(part.faceId); return part.indices.map((index) => shift(cornerOf(corners?.[index]))); };
+const DASHES = [0, 1, 2] as const;
+// prettier-ignore
+const mixPoint = (a: Model['P3'], b: Model['P3'], amount: number): Model['P3'] => [a[0] + (b[0] - a[0]) * amount, a[1] + (b[1] - a[1]) * amount, a[2] + (b[2] - a[2]) * amount];
+// prettier-ignore
+const pointsFor = (part: Model['Part'], poses: Hinges, shift: (point: Model['P3']) => Model['P3'], solidFold = false): Model['P3'][] => { const corners = poses.get(part.faceId); const base = part.indices.map((index) => shift(cornerOf(corners?.[index]))); if (part.dash === undefined || base.length < 2) return base; const gap = solidFold ? 0 : 0.08; const from = part.dash / 3 + (part.dash === 0 ? 0 : gap / 2), to = (part.dash + 1) / 3 - (part.dash === 2 ? 0 : gap / 2); const a = base[0] ?? ([0, 0, 0] as Model['P3']), b = base[1] ?? a; return [mixPoint(a, b, from), mixPoint(a, b, to)]; };
 // prettier-ignore
 function setFace(mesh: THREE.Mesh, points: Model['P3'][]): void { const attribute = mesh.geometry.getAttribute("position") as THREE.BufferAttribute; (attribute.array as Float32Array).set([...points[0], ...points[1], ...points[2], ...points[0], ...points[2], ...points[3]]); attribute.needsUpdate = true; mesh.geometry.computeVertexNormals(); }
 // prettier-ignore
 function place(mesh: THREE.Mesh, from: Model['P3'], to: Model['P3']): void { const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), direction = b.clone().sub(a); mesh.position.copy(a.add(b).multiplyScalar(0.5)); mesh.scale.set(1, Math.max(direction.length(), 0.0001), 1); mesh.quaternion.setFromUnitVectors(UP, direction.normalize()); }
 
 // prettier-ignore
-function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['Groups'], corr: Model['Corr'], endpoint: Hinges, travel: readonly Model['P3'][], lit: boolean, foldOk: boolean): Model['Scene'] {
+function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['Groups'], corr: Model['Corr'], endpoint: Hinges, travel: readonly Model['P3'][], foldLines: ReadonlySet<string>, lit: boolean, foldOk: boolean): Model['Scene'] {
   const all = travel.length > 0 ? travel : [...faces.flatMap((face) => face.corners.map(flatCornerOf)), ...[...endpoint.values()].flatMap((corners) => corners.map(cornerOf))];
   const bounds = new THREE.Box3().setFromPoints(all.map((point) => new THREE.Vector3(...point)));
   const boxCenter = bounds.getCenter(new THREE.Vector3());
   const center: Model['P3'] = [boxCenter.x, boxCenter.y, boxCenter.z];
   const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]];
+  const size = bounds.getSize(new THREE.Vector3()), largest = Math.max(size.x, size.y, size.z, 1);
+  const workbenchScale = Math.min(0.82, 1.3 / largest), edgeRadius = Math.max(0.04, Math.min(0.16, largest * 0.01)), vertexRadius = edgeRadius * 2.25;
   const scene = new THREE.Scene(), group = new THREE.Group(), parts: Model['Part'][] = [];
   scene.add(group);
   if (lit) { const light = new THREE.DirectionalLight(0xffffff, 2); light.position.set(3, 7, 4); scene.add(light, new THREE.HemisphereLight(0xffffff, 0xa2b5cf, 1.45)); }
   const mesh = (geometry: THREE.BufferGeometry, color: number | string, pickId: string, basic = false): THREE.Mesh => { const item = new THREE.Mesh(geometry, basic ? new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide })); item.userData.pickId = pickId; group.add(item); return item; };
   for (const face of faces) { const foldedId = corr.face.get(face.id) ?? face.id, item = mesh(new THREE.BufferGeometry(), 0x8ecae6, foldedId); item.geometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(18), 3)); parts.push({ kind: "face", alias: foldedId, testId: face.id, foldedId, faceId: face.id, indices: [0, 1, 2, 3], object: item }); }
-  for (const info of edges.groups) { const member = info.members[0]; if (!member) continue; const item = mesh(new THREE.CylinderGeometry(0.04, 0.04, 1, 8), SOLID_PART_COLORS.edge, info.target, true); parts.push({ kind: "edge", alias: info.target, testId: member.faceId + ":edge:" + member.index, foldedId: info.target, faceId: member.faceId, indices: [member.index, (member.index + 1) % 4], object: item }); }
-  for (const info of vertices.groups) { const member = info.members[0]; if (!member) continue; const item = mesh(new THREE.SphereGeometry(0.09, 12, 12), SOLID_PART_COLORS.vertex, info.target, true); parts.push({ kind: "vertex", alias: info.target, testId: member.faceId + ":vertex:" + member.index, foldedId: info.target, faceId: member.faceId, indices: [member.index], object: item }); }
+  for (const info of edges.groups) for (const member of info.members) {
+    const testId = member.faceId + ":edge:" + member.index, dashed = foldLines.has(testId), indices = [member.index, (member.index + 1) % 4] as const, radius = edgeRadius * (dashed ? 0.9 : 1);
+    for (const dash of dashed ? DASHES : [undefined]) {
+      const item = mesh(new THREE.CylinderGeometry(radius, radius, 1, 8), SOLID_PART_COLORS.edge, info.target, true);
+      parts.push({ kind: "edge", alias: info.target, testId: dash === undefined ? testId : testId + ":dash" + dash, foldedId: info.target, faceId: member.faceId, indices, dash, object: item });
+    }
+  }
+  for (const info of vertices.groups) for (const member of info.members) {
+    const item = mesh(new THREE.SphereGeometry(vertexRadius, 12, 12), SOLID_PART_COLORS.vertex, info.target, true);
+    parts.push({ kind: "vertex", alias: info.target, testId: member.faceId + ":vertex:" + member.index, foldedId: info.target, faceId: member.faceId, indices: [member.index], object: item });
+  }
   for (const part of parts) { const points = pointsFor(part, endpoint, shift); if (part.kind === "face") setFace(part.object, points); else if (part.kind === "edge") place(part.object, points[0], points[1]); else part.object.position.set(...points[0]); }
-  const size = bounds.getSize(new THREE.Vector3());
-  const workbenchScale = Math.min(0.82, 1.3 / Math.max(size.x, size.y, size.z, 1));
   if (!lit) group.position.y = WORKBENCH_CLEARANCE;
   return { scene, parts, pickables: parts.map((part) => part.object), hasFold: foldOk && endpoint.size > 0, workbenchScale, center };
 }
@@ -118,7 +132,7 @@ function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['
 // prettier-ignore
 const project = (point: Model['P3']): Model['P2'] => [(point[0] - point[2]) * 0.87, (point[0] + point[2]) * 0.5 - point[1]];
 // prettier-ignore
-function overlayOf(parts: Model['Part'][], poses: Hinges, center: Model['P3']) { const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]]; const raw = parts.map((part) => ({ part, points: pointsFor(part, poses, shift).map(project) })), all = raw.flatMap((item) => item.points); if (all.length === 0) return []; const xs = all.map((point) => point[0]), ys = all.map((point) => point[1]); const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys); const scale = Math.min(320 / Math.max(maxX - minX, 1), 200 / Math.max(maxY - minY, 1)), dx = 200 - ((minX + maxX) / 2) * scale, dy = 140 - ((minY + maxY) / 2) * scale; return raw.map((item) => ({ part: item.part, points: item.points.map(([x, y]) => [x * scale + dx, y * scale + dy] as Model['P2']) })); }
+function overlayOf(parts: Model['Part'][], poses: Hinges, center: Model['P3'], solidFold = false) { const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]]; const raw = parts.map((part) => ({ part, points: pointsFor(part, poses, shift, solidFold).map(project) })), all = raw.flatMap((item) => item.points); if (all.length === 0) return []; const xs = all.map((point) => point[0]), ys = all.map((point) => point[1]); const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys); const scale = Math.min(320 / Math.max(maxX - minX, 1), 200 / Math.max(maxY - minY, 1)), dx = 200 - ((minX + maxX) / 2) * scale, dy = 140 - ((minY + maxY) / 2) * scale; return raw.map((item) => ({ part: item.part, points: item.points.map(([x, y]) => [x * scale + dx, y * scale + dy] as Model['P2']) })); }
 
 // prettier-ignore
 export default function FoldView({ layout, foldResult, foldProgress, selectedPartId, onSelectPart, readOnly, studyDisplay, visible = true }: FoldViewProps): ReactElement {
@@ -139,12 +153,13 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
   const edges = useMemo(() => (faces ? groupsOf(faces, root, "edge") : EMPTY_GROUPS), [faces, root]);
   const vertices = useMemo(() => (faces ? groupsOf(faces, root, "vertex") : EMPTY_GROUPS), [faces, root]);
   const corr = useMemo(() => (faces ? corrOf(root, faces, edges, vertices) : emptyCorr()), [root, faces, edges, vertices]);
-  const scene = useMemo(() => { if (!faces) return null; try { return build(faces, edges, vertices, corr, endpoint, travel, !studyDisplay, ok); } catch { return null; } }, [faces, edges, vertices, corr, endpoint, travel, retry, studyDisplay, ok]);
+  const foldLines = useMemo(() => { const lines = new Set<string>(); if (layoutArg) for (const edge of validateNetLayout(layoutArg, "partial").sharedEdges) { lines.add(edge.a.faceId + ":edge:" + edge.a.edgeIndex); lines.add(edge.b.faceId + ":edge:" + edge.b.edgeIndex); } return lines; }, [layoutArg]);
+  const scene = useMemo(() => { if (!faces) return null; try { return build(faces, edges, vertices, corr, endpoint, travel, foldLines, !studyDisplay, ok); } catch { return null; } }, [faces, edges, vertices, corr, endpoint, travel, foldLines, retry, studyDisplay, ok]);
   useEffect(() => { setBuildFailed(scene === null); }, [scene]);
   const poses = useMemo(() => (layoutArg ? evaluateNetHinges(layoutArg, foldArg, progress) : endpoint), [layoutArg, foldArg, progress, endpoint]);
   const highlighted = useMemo(() => (ok && scene && !buildFailed && selected ? highlightedOf(selected, corr) : new Set<string>()), [ok, scene, buildFailed, selected, corr]);
-  useEffect(() => { if (!scene) return; const shift = (point: Model['P3']): Model['P3'] => [point[0] - scene.center[0], point[1] - scene.center[1], point[2] - scene.center[2]]; for (const part of scene.parts) { const points = pointsFor(part, poses, shift); if (part.kind === "face") setFace(part.object, points); else if (part.kind === "edge") place(part.object, points[0], points[1]); else part.object.position.set(...points[0]); const marked = highlighted.has(part.alias) || highlighted.has(part.foldedId); const color = marked ? HIGHLIGHT : part.kind === "face" ? (ok ? 0x8ecae6 : 0xb8b8b8) : part.kind === "edge" ? SOLID_PART_COLORS.edge : SOLID_PART_COLORS.vertex; (part.object.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial).color.set(color); } }, [scene, poses, highlighted, ok]);
-  const overlay = useMemo(() => (scene ? overlayOf(scene.parts, poses, scene.center) : []), [scene, poses]);
+  useEffect(() => { if (!scene) return; const solidFold = progress >= 0.95, shift = (point: Model['P3']): Model['P3'] => [point[0] - scene.center[0], point[1] - scene.center[1], point[2] - scene.center[2]]; for (const part of scene.parts) { const points = pointsFor(part, poses, shift, solidFold); if (part.kind === "face") setFace(part.object, points); else if (part.kind === "edge") place(part.object, points[0], points[1]); else part.object.position.set(...points[0]); const marked = highlighted.has(part.alias) || highlighted.has(part.foldedId); const color = marked ? HIGHLIGHT : part.kind === "face" ? (ok ? 0x8ecae6 : 0xb8b8b8) : part.kind === "edge" ? SOLID_PART_COLORS.edge : SOLID_PART_COLORS.vertex; (part.object.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial).color.set(color); } }, [scene, poses, highlighted, ok, progress]);
+  const overlay = useMemo(() => (scene ? overlayOf(scene.parts, poses, scene.center, progress >= 0.95) : []), [scene, poses, progress]);
   const reasons = root && Array.isArray(root.reasons) ? root.reasons : [];
   const state = !ok ? (progress >= 0.95 ? "unclosed" : "flat") : progress <= 0.05 ? "flat" : progress >= 0.95 ? "closed" : "folding";
   const foldLabel = studyDisplay ? "접는 중" : "접는 중 " + Math.round(progress * 100) + "%";
