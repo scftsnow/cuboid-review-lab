@@ -9,7 +9,13 @@ import {
   MeshBasicMaterial,
   SRGBColorSpace,
 } from "three";
-import { WORKSHOP_FACES, type WorkshopPart } from "../progress/workshopParts";
+import {
+  WORKSHOP_FACES,
+  type WorkshopFace,
+  type WorkshopFaceDesign,
+  type WorkshopFaces,
+  type WorkshopPart,
+} from "../progress/workshopParts";
 import { drawWorkshopFace } from "./workshopFacePainting";
 
 export const FOUNTAIN_PART_SCALE = 0.3;
@@ -21,13 +27,26 @@ export type FountainPlacement = {
   quarterTurn: 0 | 1 | 2 | 3;
 };
 
+export type FountainPartMode = "placed" | "ghost";
+export type FountainGhostState = "valid" | "invalid";
+
 export type FountainPartMesh = {
   object: Group;
+  updateFaces: (next: WorkshopFaces) => void;
+  setGhostState: (state: FountainGhostState) => void;
   dispose: () => void;
 };
 
 const FACE_TEXTURE_SIZE = 256;
 const PLACED_OUTLINE_COLOR = 0x243c36;
+const GHOST_OPACITY = 0.45;
+const GHOST_STYLES: Record<
+  FountainGhostState,
+  { face: number; outline: number }
+> = {
+  valid: { face: 0xb8f0d8, outline: 0x2f8f6a },
+  invalid: { face: 0xffa3a3, outline: 0xc63f4f },
+};
 
 function assertPart(part: WorkshopPart): void {
   if (!part || typeof part.id !== "string" || part.id.length === 0) {
@@ -46,8 +65,24 @@ function assertPart(part: WorkshopPart): void {
   }
 }
 
-export function createFountainPartMesh(part: WorkshopPart): FountainPartMesh {
+function designKey(design?: WorkshopFaceDesign): string {
+  return JSON.stringify(design ?? null);
+}
+
+export function createFountainPartMesh(
+  part: WorkshopPart,
+  modeOrOutlineColor: FountainPartMode | number = "placed",
+): FountainPartMesh {
   assertPart(part);
+  const mode: FountainPartMode =
+    typeof modeOrOutlineColor === "number" ? "placed" : modeOrOutlineColor;
+  const outlineColor =
+    typeof modeOrOutlineColor === "number"
+      ? modeOrOutlineColor
+      : PLACED_OUTLINE_COLOR;
+  if (mode !== "placed" && mode !== "ghost") {
+    throw new Error("FOUNTAIN_PART_INVALID");
+  }
 
   const { width, height, depth } = part.dimensions;
   const faces = part.faces ?? {};
@@ -64,17 +99,35 @@ export function createFountainPartMesh(part: WorkshopPart): FountainPartMesh {
     drawWorkshopFace(canvas, faces[face]);
     return canvas;
   });
+  const currentKeys = new Map<WorkshopFace, string>(
+    WORKSHOP_FACES.map((face) => [face, designKey(faces[face])]),
+  );
   const textures = canvases.map((canvas) => {
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     return texture;
   });
-  const faceMaterials = textures.map(
-    (texture) => new MeshBasicMaterial({ map: texture }),
+  const faceMaterials = textures.map((texture) =>
+    mode === "ghost"
+      ? new MeshBasicMaterial({
+          map: texture,
+          color: GHOST_STYLES.valid.face,
+          transparent: true,
+          opacity: GHOST_OPACITY,
+          depthWrite: false,
+        })
+      : new MeshBasicMaterial({ map: texture }),
   );
-  const outlineMaterial = new LineBasicMaterial({
-    color: PLACED_OUTLINE_COLOR,
-  });
+  const outlineMaterial = new LineBasicMaterial(
+    mode === "ghost"
+      ? {
+          color: GHOST_STYLES.valid.outline,
+          transparent: true,
+          opacity: GHOST_OPACITY,
+          depthWrite: false,
+        }
+      : { color: outlineColor },
+  );
   const object = new Group();
   object.add(
     new Mesh(geometry, faceMaterials),
@@ -83,6 +136,27 @@ export function createFountainPartMesh(part: WorkshopPart): FountainPartMesh {
 
   return {
     object,
+    updateFaces(next) {
+      WORKSHOP_FACES.forEach((face, index) => {
+        const key = designKey(next[face]);
+        if (currentKeys.get(face) === key) return;
+        const canvas = canvases[index];
+        const texture = textures[index];
+        if (!canvas || !texture) return;
+        drawWorkshopFace(canvas, next[face]);
+        texture.needsUpdate = true;
+        currentKeys.set(face, key);
+      });
+    },
+    setGhostState(state) {
+      if (mode !== "ghost") return;
+      if (state !== "valid" && state !== "invalid") {
+        throw new Error("FOUNTAIN_GHOST_STATE_INVALID");
+      }
+      const style = GHOST_STYLES[state];
+      for (const material of faceMaterials) material.color.setHex(style.face);
+      outlineMaterial.color.setHex(style.outline);
+    },
     dispose() {
       for (const texture of textures) texture.dispose();
       for (const material of faceMaterials) material.dispose();
