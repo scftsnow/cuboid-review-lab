@@ -1,18 +1,62 @@
+import { useEffect, useMemo } from "react";
+import type { TopicId } from "../lesson/topics";
+import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
+import { findRewardRuleByTopic } from "../progress/workshopRewardRules";
+import type { WorkshopModel } from "./useWorkshopSolid";
+import { createWorkshopRewardScene } from "./workshopRewardScene";
 import { WorkshopWorkbench } from "./WorkshopWorkbench";
 
 export function WorkshopRewardNotice({
+  topicId,
+  model,
   title,
-  count,
   onClose,
 }: {
+  topicId: TopicId;
+  model: WorkshopModel;
   title: string;
-  count: number;
   onClose: () => void;
 }) {
+  const parts = useMemo(() => {
+    const rewardIds = findRewardRuleByTopic(topicId)?.parts.map(({ id }) => id);
+    return readWorkshopRewardLedger().parts.filter(({ id }) =>
+      rewardIds?.includes(id),
+    );
+  }, [topicId]);
+
+  useEffect(() => {
+    if (!parts.length) return;
+    const { source, dispose } = createWorkshopRewardScene(parts);
+    const clear = model.show({
+      source,
+      pickables: [],
+      onPick: () => {},
+      attachPointer: () => () => {},
+      yaw: 0,
+    });
+    return () => {
+      clear();
+      dispose();
+    };
+  }, [model, parts]);
+
   return (
-    <WorkshopWorkbench label="공방 완료" title={title} onClose={onClose}>
-      <div data-testid="workshop-reward-notice" data-celebration="complete">
-        <h2>박스 {count}개 획득</h2>
+    <WorkshopWorkbench
+      label="공방 완료"
+      title={title}
+      onClose={onClose}
+      visual={
+        <div
+          className="sr-only"
+          role="img"
+          aria-label={`작업대에 빛나는 박스 ${parts.length}개`}
+          data-testid="workshop-reward-display"
+          data-reward-ids={parts.map(({ id }) => id).join(" ")}
+        />
+      }
+    >
+      <div data-testid="workshop-reward-notice">
+        <h2>박스 {parts.length}개 획득</h2>
         <p>모은 박스는 명예의 전당에서 꾸미고 조립할 수 있어요.</p>
       </div>
       <button type="button" className="workbench-primary" onClick={onClose}>
