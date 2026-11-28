@@ -6,11 +6,9 @@
   inset: 0;
   pointer-events: none;
 }
-
 .workshop-topic > section {
   min-height: 100%;
 }
-
 .workshop-topic :is(.workbench-panel, .workshop-topic-visual) {
   pointer-events: auto;
 }
@@ -72,7 +70,9 @@
   border: 0;
   background: transparent;
 }
-.workshop-topic .fold-view[data-on-workbench] .fold-view__status {
+.workshop-topic .fold-view__status,
+.fold-view[data-on-workbench] .fold-view__status,
+[data-net-workbench-controls] .fold-view__status {
   display: none;
 }
 
