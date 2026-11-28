@@ -1,4 +1,9 @@
-import { TOPICS, TOPIC_ORDER, requiredQuizIds } from "../lesson/topics";
+import {
+  FACES_WORKSHOP_STEP_LABELS,
+  TOPICS,
+  TOPIC_ORDER,
+  requiredQuizIds,
+} from "../lesson/topics";
 import type { PersistedState } from "../progress/progressSnapshot";
 import type { WorkshopProgress } from "./classroomProgressContract";
 
@@ -12,10 +17,7 @@ const STEP_LABELS_KO: Readonly<Record<string, string>> = {
   "sketch-fix": "잘못 그린 모서리 찾기",
   "sketch-partial": "겨냥도 일부 그리기",
   "sketch-full": "빠진 모서리 그리기",
-  "faces-base": "밑면 정하기",
-  "faces-find": "맞는 면 찾기",
-  "faces-relations": "면의 관계 살펴보기",
-  "faces-select": "마주 보는 면 고르기",
+  ...FACES_WORKSHOP_STEP_LABELS,
   "net-c-observe": "정육면체 전개도 살펴보기",
   "net-c-predict": "정육면체 전개도 접기 예측하기",
   "net-c-correspond": "정육면체 면과 칸 대응시키기",
