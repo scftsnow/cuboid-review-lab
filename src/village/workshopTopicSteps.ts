@@ -1,5 +1,9 @@
 import type { TopicSpec } from "../lesson/TopicPlayer";
-import { TOPICS, type TopicId } from "../lesson/topics";
+import {
+  FACES_WORKSHOP_STEP_LABELS,
+  TOPICS,
+  type TopicId,
+} from "../lesson/topics";
 import { isAcknowledgedCorrect } from "../progress/progressSnapshot";
 import { getState, getTopicSummary } from "../progress/store";
 
@@ -16,10 +20,10 @@ const netSteps = [
 const headings: Record<WorkshopTopicId, readonly string[]> = {
   SKETCH: ["겨냥도 살펴보기", "잘못 그린 모서리 찾기", "빠진 모서리 그리기"],
   FACES: [
-    "밑면과 옆면 살펴보기",
-    "밑면과 옆면 찾기",
-    "평행과 수직 살펴보기",
-    "평행인 면과 수직인 면 찾기",
+    FACES_WORKSHOP_STEP_LABELS["faces-base"],
+    FACES_WORKSHOP_STEP_LABELS["faces-find"],
+    FACES_WORKSHOP_STEP_LABELS["faces-relations"],
+    FACES_WORKSHOP_STEP_LABELS["faces-select"],
   ],
   "NET-C": netSteps,
   "NET-R": netSteps,
