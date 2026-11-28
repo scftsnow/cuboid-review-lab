@@ -18,7 +18,10 @@ import {
   type QuarterTurn,
 } from "../geometry/assemblyPlacement";
 import type { WorkshopPart } from "../progress/workshopParts";
-import type { FountainCellIntent } from "./FountainAssemblyCanvas";
+import type {
+  FountainCellIntent,
+  FountainGhostStateWrapper,
+} from "./FountainAssemblyCanvas";
 import { FOUNTAIN_GRID } from "./fountainAssemblyScene";
 
 type UseFountainAssemblyInput = {
@@ -50,11 +53,28 @@ function originFromIntent(
   return origin;
 }
 
+function candidateFor(
+  intent: FountainCellIntent,
+  part: WorkshopPart,
+  rotation: QuarterTurn,
+  placementId: string,
+): PlacementInput | null {
+  const footprint = rotatedSize(part.dimensions, rotation);
+  if (footprint === null) return null;
+  return {
+    placementId,
+    partId: part.id,
+    size: { ...part.dimensions },
+    origin: originFromIntent(intent, footprint),
+    rotation,
+  };
+}
+
 function snapshotFrom(part: WorkshopPart): ClassroomWorkPartSnapshot {
   return {
     id: part.id,
     dimensions: { ...part.dimensions },
-    ...(part.faces ? { faces: part.faces } : {}),
+    ...(part.faces ? { faces: { ...part.faces } } : {}),
   };
 }
 
@@ -65,65 +85,100 @@ export function useFountainAssembly({
 }: UseFountainAssemblyInput) {
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [rotation, setRotation] = useState<QuarterTurn>(0);
-  const [placementError, setPlacementError] = useState<string | null>(null);
+  const [pendingIntent, setPendingIntent] = useState<FountainCellIntent | null>(
+    null,
+  );
+  const [ghost, setGhost] = useState<FountainGhostStateWrapper | null>(null);
   const [placements, setPlacements] = useState<readonly PlacedPart[]>([]);
   const [title, setTitleValue] = useState("");
   const [registrationError, setRegistrationError] = useState<string | null>(
     null,
   );
   const [isRegistering, setIsRegistering] = useState(false);
-  const usedPartIds = new Set(placements.map(({ partId }) => partId));
 
   const selectedPart = parts.find((part) => part.id === selectedPartId) ?? null;
+  const usedPartIds = new Set(placements.map(({ partId }) => partId));
   const registrationMessage =
     registrationError === "FOUNTAIN_TITLE_REQUIRED"
       ? "작품 이름을 입력해 주세요."
       : registrationError === "FOUNTAIN_PLACEMENTS_REQUIRED"
         ? "배치한 박스가 없어요. 박스를 놓은 뒤 등록할 수 있어요."
         : registrationError;
+  const placementError =
+    ghost !== null && !ghost.result.ok
+      ? PLACEMENT_MESSAGE[ghost.result.code]
+      : null;
 
-  function placeAt(intent: FountainCellIntent): void {
-    if (!selectedPart || usedPartIds.has(selectedPart.id) || isRegistering)
-      return;
-    const footprint = rotatedSize(selectedPart.dimensions, rotation);
-    if (!footprint) return;
-    const placement: PlacementInput = {
-      placementId: selectedPart.id,
-      partId: selectedPart.id,
-      size: { ...selectedPart.dimensions },
-      origin: originFromIntent(intent, footprint),
-      rotation,
-    };
-    const result = canPlacePlacement(placement, placements, BOUNDS);
-    if (!result.ok) {
-      setPlacementError(PLACEMENT_MESSAGE[result.code]);
+  function previewAt(intent: FountainCellIntent): void {
+    if (!selectedPart || isRegistering) return;
+    setPendingIntent(intent);
+    const placementId =
+      ghost !== null && ghost.placement.partId === selectedPart.id
+        ? ghost.placement.placementId
+        : crypto.randomUUID();
+    const placement = candidateFor(intent, selectedPart, rotation, placementId);
+    if (placement === null) {
+      setGhost(null);
       return;
     }
-    setPlacements((current) =>
-      current.some(({ partId }) => partId === placement.partId)
-        ? current
-        : [...current, result.placement],
-    );
-    setSelectedPartId(null);
-    setRotation(0);
-    setPlacementError(null);
-  }
-
-  function selectPart(partId: string): void {
-    if (usedPartIds.has(partId)) return;
-    setSelectedPartId(partId);
-    setRotation(0);
-    setPlacementError(null);
+    setGhost({
+      placement,
+      result: canPlacePlacement(placement, placements, BOUNDS),
+    });
   }
 
   function rotate(): void {
-    setRotation((current) => ((current + 1) % 4) as QuarterTurn);
-    setPlacementError(null);
+    if (!selectedPart || isRegistering) return;
+    const next = ((rotation + 1) % 4) as QuarterTurn;
+    setRotation(next);
+    if (pendingIntent === null) {
+      setGhost(null);
+      return;
+    }
+    const placementId =
+      ghost !== null && ghost.placement.partId === selectedPart.id
+        ? ghost.placement.placementId
+        : crypto.randomUUID();
+    const placement = candidateFor(
+      pendingIntent,
+      selectedPart,
+      next,
+      placementId,
+    );
+    if (placement === null) {
+      setGhost(null);
+      return;
+    }
+    setGhost({
+      placement,
+      result: canPlacePlacement(placement, placements, BOUNDS),
+    });
+  }
+
+  function confirmPlacement(): void {
+    if (ghost === null || !ghost.result.ok || isRegistering) return;
+    const placement = ghost.result.placement;
+    setPlacements((current) => [...current, placement]);
+    setGhost(null);
+    setPendingIntent(null);
+  }
+
+  function cancelPreview(): void {
+    setGhost(null);
+    setPendingIntent(null);
+  }
+
+  function selectPart(partId: string): void {
+    setSelectedPartId(partId);
+    setRotation(0);
+    setGhost(null);
+    setPendingIntent(null);
   }
 
   function undoPlacement(): void {
     setPlacements((current) => removeLastPlacement(current));
-    setPlacementError(null);
+    setGhost(null);
+    setPendingIntent(null);
   }
 
   function setTitle(value: string): void {
@@ -173,17 +228,22 @@ export function useFountainAssembly({
   return {
     selectedPartId,
     rotation,
+    ghost,
     placements,
-    usedPartIds,
     title,
-    registrationMessage,
-    placementError,
+    registrationError,
     isRegistering,
     selectPart,
-    placeAt,
+    previewAt,
     rotate,
+    confirmPlacement,
+    cancelPreview,
     undoPlacement,
     setTitle,
     register,
+    usedPartIds,
+    placementError,
+    registrationMessage,
+    placeAt: previewAt,
   };
 }
