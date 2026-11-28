@@ -19,6 +19,10 @@ export type FoldViewProps = Model["Props"] & {
   visible?: boolean;
 };
 const emptyPickables: readonly THREE.Object3D[] = [];
+const WORKBENCH_CLEARANCE = 0.4;
+const FOLD_SAMPLES = [
+  0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1,
+] as const;
 // prettier-ignore
 const CAMERA = { position: [7, 5, 9] as const, target: [0, 0, 0] as const, fov: 50 }, UP = new THREE.Vector3(0, 1, 0), HIGHLIGHT = 0xff7a3d;
 // prettier-ignore
@@ -78,8 +82,7 @@ function groupsOf(faces: Model['Face'][], result: unknown, kind: "edge" | "verte
 function corrOf(result: unknown, faces: Model['Face'][], edges: Model['Groups'], vertices: Model['Groups']): Model['Corr'] { const corr = emptyCorr(), root = rec(result), link = rec(root?.correspondence) ?? rec(root?.correspondences); for (const face of faces) corr.face.set(face.id, face.id); if (Array.isArray(link?.faces)) for (const entry of link.faces) { const item = rec(entry), id = first(item?.faceId), target = first(item?.foldedFaceId); if (id && target) corr.face.set(id, target); } for (const group of edges.groups) for (const alias of group.aliases) corr.edge.set(alias, group.target); for (const group of vertices.groups) for (const alias of group.aliases) corr.vertex.set(alias, group.target); return corr; }
 // prettier-ignore
 function highlightedOf(selected: string | null, corr: Model['Corr']): Set<string> { const out = new Set<string>(); if (!selected) return out; out.add(selected); for (const map of [corr.face, corr.edge, corr.vertex]) { const direct = map.get(selected); if (direct) out.add(direct); for (const [key, value] of map) if (key === selected || value === selected) out.add(key); } return out; }
-// prettier-ignore
-const centerOf = (points: Model['P3'][]): Model['P3'] => points.length === 0 ? [0, 0, 0] : points.reduce<Model['P3']>((sum, point) => [sum[0] + point[0] / points.length, sum[1] + point[1] / points.length, sum[2] + point[2] / points.length], [0, 0, 0]);
+
 // prettier-ignore
 const cornerOf = (corner: { x: number; y: number; z: number } | undefined): Model['P3'] => corner ? [corner.x, -corner.y, corner.z] : [0, 0, 0];
 // prettier-ignore
@@ -92,8 +95,12 @@ function setFace(mesh: THREE.Mesh, points: Model['P3'][]): void { const attribut
 function place(mesh: THREE.Mesh, from: Model['P3'], to: Model['P3']): void { const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), direction = b.clone().sub(a); mesh.position.copy(a.add(b).multiplyScalar(0.5)); mesh.scale.set(1, Math.max(direction.length(), 0.0001), 1); mesh.quaternion.setFromUnitVectors(UP, direction.normalize()); }
 
 // prettier-ignore
-function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['Groups'], corr: Model['Corr'], endpoint: Hinges, lit: boolean, foldOk: boolean): Model['Scene'] {
-  const all = [...faces.flatMap((face) => face.corners.map(flatCornerOf)), ...[...endpoint.values()].flatMap((corners) => corners.map(cornerOf))], center = centerOf(all), shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]];
+function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['Groups'], corr: Model['Corr'], endpoint: Hinges, travel: readonly Model['P3'][], lit: boolean, foldOk: boolean): Model['Scene'] {
+  const all = travel.length > 0 ? travel : [...faces.flatMap((face) => face.corners.map(flatCornerOf)), ...[...endpoint.values()].flatMap((corners) => corners.map(cornerOf))];
+  const bounds = new THREE.Box3().setFromPoints(all.map((point) => new THREE.Vector3(...point)));
+  const boxCenter = bounds.getCenter(new THREE.Vector3());
+  const center: Model['P3'] = [boxCenter.x, boxCenter.y, boxCenter.z];
+  const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]];
   const scene = new THREE.Scene(), group = new THREE.Group(), parts: Model['Part'][] = [];
   scene.add(group);
   if (lit) { const light = new THREE.DirectionalLight(0xffffff, 2); light.position.set(3, 7, 4); scene.add(light, new THREE.HemisphereLight(0xffffff, 0xa2b5cf, 1.45)); }
@@ -102,7 +109,9 @@ function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['
   for (const info of edges.groups) { const member = info.members[0]; if (!member) continue; const item = mesh(new THREE.CylinderGeometry(0.04, 0.04, 1, 8), SOLID_PART_COLORS.edge, info.target, true); parts.push({ kind: "edge", alias: info.target, testId: member.faceId + ":edge:" + member.index, foldedId: info.target, faceId: member.faceId, indices: [member.index, (member.index + 1) % 4], object: item }); }
   for (const info of vertices.groups) { const member = info.members[0]; if (!member) continue; const item = mesh(new THREE.SphereGeometry(0.09, 12, 12), SOLID_PART_COLORS.vertex, info.target, true); parts.push({ kind: "vertex", alias: info.target, testId: member.faceId + ":vertex:" + member.index, foldedId: info.target, faceId: member.faceId, indices: [member.index], object: item }); }
   for (const part of parts) { const points = pointsFor(part, endpoint, shift); if (part.kind === "face") setFace(part.object, points); else if (part.kind === "edge") place(part.object, points[0], points[1]); else part.object.position.set(...points[0]); }
-  const bounds = new THREE.Box3().setFromPoints(all.map((point) => new THREE.Vector3(...point))), size = bounds.getSize(new THREE.Vector3()), workbenchScale = Math.min(0.86, 2.25 / Math.max(size.x, size.y, size.z, 1));
+  const size = bounds.getSize(new THREE.Vector3());
+  const workbenchScale = Math.min(0.82, 1.3 / Math.max(size.x, size.y, size.z, 1));
+  if (!lit) group.position.y = WORKBENCH_CLEARANCE;
   return { scene, parts, pickables: parts.map((part) => part.object), hasFold: foldOk && endpoint.size > 0, workbenchScale, center };
 }
 
@@ -120,10 +129,17 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
   const foldArg = useMemo(() => foldArgOf(root), [root]);
   const layoutArg = useMemo(() => (faces ? (layout as unknown as LayoutArg) : null), [faces, layout]);
   const endpoint = useMemo(() => (layoutArg ? evaluateNetHinges(layoutArg, foldArg, 1) : new Map() as Hinges), [layoutArg, foldArg]);
+  const travel = useMemo(() => {
+    if (!layoutArg) return [] as Model['P3'][];
+    return FOLD_SAMPLES.flatMap((amount) => {
+      const poses = amount === 1 ? endpoint : evaluateNetHinges(layoutArg, foldArg, amount);
+      return [...poses.values()].flatMap((corners) => corners.map(cornerOf));
+    });
+  }, [layoutArg, foldArg, endpoint]);
   const edges = useMemo(() => (faces ? groupsOf(faces, root, "edge") : EMPTY_GROUPS), [faces, root]);
   const vertices = useMemo(() => (faces ? groupsOf(faces, root, "vertex") : EMPTY_GROUPS), [faces, root]);
   const corr = useMemo(() => (faces ? corrOf(root, faces, edges, vertices) : emptyCorr()), [root, faces, edges, vertices]);
-  const scene = useMemo(() => { if (!faces) return null; try { return build(faces, edges, vertices, corr, endpoint, !studyDisplay, ok); } catch { return null; } }, [faces, edges, vertices, corr, endpoint, retry, studyDisplay, ok]);
+  const scene = useMemo(() => { if (!faces) return null; try { return build(faces, edges, vertices, corr, endpoint, travel, !studyDisplay, ok); } catch { return null; } }, [faces, edges, vertices, corr, endpoint, travel, retry, studyDisplay, ok]);
   useEffect(() => { setBuildFailed(scene === null); }, [scene]);
   const poses = useMemo(() => (layoutArg ? evaluateNetHinges(layoutArg, foldArg, progress) : endpoint), [layoutArg, foldArg, progress, endpoint]);
   const highlighted = useMemo(() => (ok && scene && !buildFailed && selected ? highlightedOf(selected, corr) : new Set<string>()), [ok, scene, buildFailed, selected, corr]);
@@ -131,7 +147,8 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
   const overlay = useMemo(() => (scene ? overlayOf(scene.parts, poses, scene.center) : []), [scene, poses]);
   const reasons = root && Array.isArray(root.reasons) ? root.reasons : [];
   const state = !ok ? (progress >= 0.95 ? "unclosed" : "flat") : progress <= 0.05 ? "flat" : progress >= 0.95 ? "closed" : "folding";
-  const stateText = state === "closed" ? "상자 모양" : state === "folding" ? "접는 중 " + Math.round(progress * 100) + "%" : state === "unclosed" ? "아직 상자로 접히지 않아요" : "펼친 모습";
+  const foldLabel = studyDisplay ? "접는 중" : "접는 중 " + Math.round(progress * 100) + "%";
+  const stateText = state === "closed" ? "상자 모양" : state === "folding" ? foldLabel : state === "unclosed" ? "아직 상자로 접히지 않아요" : "펼친 모습";
   const select = (id: string) => onSelectPart?.(id);
   useStudyDisplay(visible ? studyDisplay : undefined, scene?.scene ?? null, scene?.pickables ?? emptyPickables, { scale: scene?.workbenchScale, onPick: (id) => { if (id) select(id); } });
   if (!faces) return <section hidden={!visible} className="fold-view" data-error="INVALID_LAYOUT"><p role="alert">전개도 배치가 올바르지 않아 장면을 표시할 수 없습니다.</p></section>;
