@@ -1,9 +1,12 @@
 import {
   AdditiveBlending,
   CanvasTexture,
+  Mesh,
+  MeshBasicMaterial,
   Scene,
   Sprite,
   SpriteMaterial,
+  SRGBColorSpace,
 } from "three";
 import type { WorkshopPart } from "../progress/workshopParts";
 import {
@@ -26,6 +29,54 @@ function makeGlow() {
   return new CanvasTexture(canvas);
 }
 
+const FACE_SHADES = [0.72, 0.8, 1, 0.52, 0.9, 0.62] as const;
+const GOLD_RED = 255;
+const GOLD_GREEN = 202;
+const GOLD_BLUE = 74;
+
+function makeGoldFaces(
+  object: Mesh["parent"],
+  textures: CanvasTexture[],
+): void {
+  if (object === null) return;
+  for (const child of object.children) {
+    if (!(child instanceof Mesh)) continue;
+    const materials = Array.isArray(child.material)
+      ? child.material
+      : [child.material];
+    materials.forEach((material, index) => {
+      if (!(material instanceof MeshBasicMaterial)) return;
+      const source = material.map?.image;
+      if (!(source instanceof HTMLCanvasElement)) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = source.width;
+      canvas.height = source.height;
+      const context = canvas.getContext("2d");
+      if (context === null) throw new Error("WORKSHOP_REWARD_FACE_UNAVAILABLE");
+      context.drawImage(source, 0, 0);
+      const image = context.getImageData(0, 0, canvas.width, canvas.height);
+      const shade = FACE_SHADES[index % FACE_SHADES.length];
+      for (let offset = 0; offset < image.data.length; offset += 4) {
+        const luminance =
+          (image.data[offset] * 0.2126 +
+            image.data[offset + 1] * 0.7152 +
+            image.data[offset + 2] * 0.0722) /
+          255;
+        const tone = (0.48 + luminance * 0.52) * shade;
+        image.data[offset] = Math.round(GOLD_RED * tone);
+        image.data[offset + 1] = Math.round(GOLD_GREEN * tone);
+        image.data[offset + 2] = Math.round(GOLD_BLUE * tone);
+      }
+      context.putImageData(image, 0, 0);
+      const texture = new CanvasTexture(canvas);
+      texture.colorSpace = SRGBColorSpace;
+      material.map = texture;
+      material.needsUpdate = true;
+      textures.push(texture);
+    });
+  }
+}
+
 export function createWorkshopRewardScene(parts: readonly WorkshopPart[]) {
   const gap = 0.42;
   const width = parts.reduce(
@@ -42,6 +93,7 @@ export function createWorkshopRewardScene(parts: readonly WorkshopPart[]) {
     toneMapped: false,
   });
   let left = -width / 2;
+  const goldTextures: CanvasTexture[] = [];
 
   const boxes = parts.map((part) => {
     const { width, height, depth } = part.dimensions;
@@ -49,6 +101,7 @@ export function createWorkshopRewardScene(parts: readonly WorkshopPart[]) {
     const x = left + size / 2;
     const y = (height * FOUNTAIN_PART_SCALE) / 2 - WORKSHOP_DISPLAY_LIFT;
     const box = createFountainPartMesh(part, 0xffcf66);
+    makeGoldFaces(box.object, goldTextures);
     box.object.position.set(x, y, 0.12);
     box.object.rotation.y = -0.3;
     const halo = new Sprite(glowMaterial);
@@ -63,6 +116,7 @@ export function createWorkshopRewardScene(parts: readonly WorkshopPart[]) {
     source,
     dispose() {
       boxes.forEach((box) => box.dispose());
+      goldTextures.forEach((texture) => texture.dispose());
       glowMaterial.dispose();
       map.dispose();
     },
