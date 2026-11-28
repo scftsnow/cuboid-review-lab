@@ -29,6 +29,18 @@ const explainSketch = (quizId: string) =>
     ? "빠진 모서리를 모두 그렸어요."
     : "잘못 그린 모서리를 모두 찾았어요. 보는 방향에 따라 가려지는 모서리가 달라져요.";
 
+const explainFaces = (quizId: string) =>
+  quizId === "faces-base-check"
+    ? "직육면체에서 마주 보는 평행한 두 면이 한 쌍의 밑면이에요."
+    : "두 밑면에 각각 모서리로 닿는 나머지 네 면이 옆면이에요.";
+
+const quizExplanations: Partial<
+  Record<WorkshopTopicId, (quizId: string) => string>
+> = {
+  FACES: explainFaces,
+  SKETCH: explainSketch,
+};
+
 export type WorkshopTopicActivityProps = {
   topicId: WorkshopTopicId;
   model: VillageWorld["model"];
@@ -165,7 +177,7 @@ export function WorkshopTopicActivity({
         visualTarget={visualTarget}
         toolTarget={toolTarget}
         studyDisplay={model}
-        explainQuiz={sketch ? explainSketch : undefined}
+        explainQuiz={quizExplanations[topicId]}
         renderStep={({
           title,
           heading,
