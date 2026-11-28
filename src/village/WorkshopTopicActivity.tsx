@@ -6,6 +6,7 @@ import {
   type ProgressStore,
 } from "../lesson/TopicPlayer";
 import { TOPICS } from "../lesson/topics";
+import { WorkshopNetLesson } from "../lesson/WorkshopNetLesson";
 import { getExhibit, getState } from "../progress/store";
 import { applyWorkshopQuizReward } from "../progress/workshopRewardInventory";
 import { WorkshopNetEditor } from "./WorkshopNetEditor";
@@ -32,7 +33,12 @@ const explainSketch = (quizId: string) =>
 const explainFaces = (quizId: string) =>
   quizId === "faces-base-check"
     ? "직육면체에서 마주 보는 평행한 두 면이 한 쌍의 밑면이에요."
-    : "두 밑면에 각각 모서리로 닿는 나머지 네 면이 옆면이에요.";
+    : "두 밑면과 수직으로 만나는 나머지 네 면이 옆면이에요.";
+
+const netLessonRegistry: LessonRegistry = {
+  "NET-C": WorkshopNetLesson,
+  "NET-R": WorkshopNetLesson,
+};
 
 const quizExplanations: Partial<
   Record<WorkshopTopicId, (quizId: string) => string>
@@ -54,6 +60,8 @@ export function WorkshopTopicActivity({
 }: WorkshopTopicActivityProps) {
   const topic = TOPICS[topicId];
   const sketch = topicId === "SKETCH";
+  const netTopicId =
+    topicId === "NET-C" || topicId === "NET-R" ? topicId : null;
   const topicSpec = useMemo(() => makeWorkshopTopicSpec(topicId), [topicId]);
   const [completed, setCompleted] = useState(
     () => correctWorkshopQuizzes(topicId).length === topic.quizzes.length,
@@ -69,8 +77,10 @@ export function WorkshopTopicActivity({
               <WorkshopSketchLesson {...props} model={model} />
             ),
           }
-        : buildLessons(topicId),
-    [model, sketch, topicId],
+        : netTopicId
+          ? netLessonRegistry
+          : buildLessons(topicId),
+    [model, netTopicId, sketch, topicId],
   );
   const playerStore = useMemo<ProgressStore>(
     () => ({
@@ -129,8 +139,6 @@ export function WorkshopTopicActivity({
     }),
     [topicId, topic.quizzes],
   );
-  const netTopicId =
-    topicId === "NET-C" || topicId === "NET-R" ? topicId : null;
   const savedNet = netTopicId
     ? getExhibit(netTopicId === "NET-C" ? "cube" : "cuboid")
     : null;
@@ -214,7 +222,10 @@ export function WorkshopTopicActivity({
             >
               <h2>{heading}</h2>
               {content}
-              <WorkshopNavigation onPrevious={previous} onNext={next} />
+              <WorkshopNavigation
+                onPrevious={previous}
+                onNext={netTopicId ? undefined : next}
+              />
               {completed && position === total ? (
                 <div role="group" aria-label="복습과 수정">
                   <p>획득한 박스는 명예의 전당에서 꾸밀 수 있어요.</p>
