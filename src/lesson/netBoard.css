@@ -29,12 +29,12 @@
 .net-edge-hit[data-highlighted-2d] {
   fill: #ff7a3d;
   stroke: #8a2b06;
-  stroke-width: 0.04;
+  stroke-width: 0.1;
 }
 .net-vertex-hit[data-highlighted-2d] {
   fill: #ff7a3d;
   stroke: #8a2b06;
-  stroke-width: 0.06;
+  stroke-width: 0.1;
 }
 .is-highlighted {
   fill: #ffd166;
