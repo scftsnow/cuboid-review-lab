@@ -13,27 +13,27 @@ type Point = { x: number; y: number };
 type Box = { x: number; y: number; width: number; height: number };
 type Pixel = number[];
 type Progress = ReturnType<Page["getByRole"]>;
-type Counts = Record<WorkshopPartKind, number>;
-const FOUND_SUFFIX = "개를 모두 찾았어요!";
-const COMPLETE_TEXT = "구성 요소를 모두 찾았어요.";
+const resultText: Record<WorkshopPartKind, string> = {
+  face: "직육면체에는 면이 6개 있어요.",
+  edge: "직육면체에는 모서리가 12개 있어요.",
+  vertex: "직육면체에는 꼭짓점이 8개 있어요.",
+};
 const scene = buildWorkshopSolid("solid-cuboid");
 const pageHeading = (page: Page, name: string) =>
   page.getByRole("heading", { name, exact: true });
 export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
-  await expect(pageHeading(page, "구성 요소 알아보기")).toBeVisible();
+  await expect(pageHeading(page, "구성 요소 찾아 세기")).toBeVisible();
+  await expect(page.locator(".workbench-header")).toContainText("3/3");
   const touch = await workshopCanvasTouch(page, scene.pickables);
   const { box, cdp } = touch;
   const progress = page.getByRole("group", { name: "구성 요소 진행" });
   await expect(progress).toBeVisible();
   await expect(progress.getByRole("button")).toHaveCount(0);
-  const counts: Counts = { face: 0, edge: 0, vertex: 0 };
-  await expectCounts(progress, counts);
   await expectActive(progress, "face", 0);
   await page.touchscreen.tap(box.x + 6, box.y + 6);
-  await expectCounts(progress, counts);
-  for (const [groupIndex, kind] of workshopPartKinds.entries()) {
+  await expectActive(progress, "face", 0);
+  for (const kind of workshopPartKinds) {
     const ids = workshopParts[kind];
-    const nextKind = workshopPartKinds[groupIndex + 1];
     for (const [index, id] of ids.entries()) {
       const last = index === ids.length - 1;
       await expectActive(progress, kind, index);
@@ -42,57 +42,30 @@ export async function verifyWorkshopPartTouches(page: Page): Promise<void> {
         (part) => isWorkshopPart(kind, part),
         id,
       );
-      const before = await screenshotPixel(page, box, point);
-      counts[kind] = index + 1;
+      const before =
+        index === 0 ? await screenshotPixel(page, box, point) : null;
       await page.touchscreen.tap(point.x, point.y);
       if (last) {
         const popup = await expectCenteredCorrect(page);
-        await expect(popup).toContainText(
-          nextKind ? foundText(kind) : COMPLETE_TEXT,
+        await expect(popup.locator(".feedback-explanation")).toHaveText(
+          resultText[kind],
         );
+        await expect(page.getByTestId("workshop-reward-notice")).toHaveCount(0);
         await popup.getByRole("button", { name: "확인" }).tap();
         continue;
       }
-      await expectCounts(progress, counts);
       await expectActive(progress, kind, index + 1);
-      if (index === 0) {
+      if (before) {
         const after = await screenshotPixel(page, box, point);
         expect(samePixel(before, after)).toBe(false);
         await page.touchscreen.tap(point.x, point.y);
-        await expectCounts(progress, counts);
+        await expectActive(progress, kind, index + 1);
       }
     }
-    if (!nextKind) {
-      await expect(pageHeading(page, "구성 요소 찾아 세기")).toBeVisible();
-      await expect(progress).toHaveCount(0);
-      await cdp.detach();
-      const countTouch = await workshopCanvasTouch(page, scene.pickables);
-      const point = await findTouchPoint(
-        countTouch,
-        (id) => isWorkshopPart("face", id),
-        workshopParts.face[1],
-      );
-      await page.touchscreen.tap(point.x, point.y);
-      await expect(
-        page.getByRole("textbox", { name: "면", exact: true }),
-      ).toHaveValue("1");
-      await countTouch.cdp.detach();
-      return;
-    }
-    await expectActive(progress, nextKind, 0);
-    await expectCounts(progress, counts);
   }
-}
-const countText = (kind: WorkshopPartKind, count: number) =>
-  `${workshopPartLabels[kind]} ${count}/${workshopParts[kind].length}`;
-const foundText = (kind: WorkshopPartKind) =>
-  workshopPartLabels[kind] + " " + workshopParts[kind].length + FOUND_SUFFIX;
-async function expectCounts(progress: Progress, counts: Counts) {
-  for (const kind of workshopPartKinds) {
-    await expect(
-      progress.getByText(countText(kind, counts[kind]), { exact: true }),
-    ).toBeVisible();
-  }
+  await cdp.detach();
+  await expect(progress).toHaveCount(0);
+  await expect(pageHeading(page, "박스 2개 획득")).toBeVisible();
 }
 async function expectActive(
   progress: Progress,
@@ -101,7 +74,9 @@ async function expectActive(
 ) {
   const active = progress.locator('[aria-current="step"]');
   await expect(active).toHaveCount(1);
-  await expect(active).toHaveText(new RegExp("^" + countText(kind, count)));
+  await expect(progress).toHaveText(
+    `찾은 ${workshopPartLabels[kind]} ${count}개`,
+  );
 }
 async function screenshotPixel(
   page: Page,
