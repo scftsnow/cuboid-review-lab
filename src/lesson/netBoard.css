@@ -8,33 +8,33 @@
   stroke-width: 0.06;
 }
 .net-edge-hit {
-  fill: #e9eef6;
-  stroke: #6b7f99;
+  fill: #163b57;
+  stroke: #163b57;
   stroke-width: 0.04;
 }
 .net-vertex-hit {
-  fill: #ffffff;
-  stroke: #6b7f99;
+  fill: #ffc857;
+  stroke: #163b57;
   stroke-width: 0.06;
 }
 [data-highlighted-2d] .net-face-shape {
-  fill: #ffd166;
-  stroke: #8a5a00;
+  fill: #ff7a3d;
+  stroke: #8a2b06;
   stroke-width: 0.14;
 }
 [data-highlighted-2d] .net-face-label {
-  fill: #5a3400;
+  fill: #5a1f00;
   font-weight: 700;
 }
 .net-edge-hit[data-highlighted-2d] {
-  fill: #ffd166;
-  stroke: #8a5a00;
-  stroke-width: 0.1;
+  fill: #ff7a3d;
+  stroke: #8a2b06;
+  stroke-width: 0.04;
 }
 .net-vertex-hit[data-highlighted-2d] {
-  fill: #ffd166;
-  stroke: #8a5a00;
-  stroke-width: 0.1;
+  fill: #ff7a3d;
+  stroke: #8a2b06;
+  stroke-width: 0.06;
 }
 .is-highlighted {
   fill: #ffd166;
