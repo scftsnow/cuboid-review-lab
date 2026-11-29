@@ -12,7 +12,6 @@
 .workshop-topic :is(.workbench-panel, .workshop-topic-visual) {
   pointer-events: auto;
 }
-
 .workshop-topic-visual {
   position: absolute;
   inset: 1rem calc(var(--workbench-panel-width) + 2rem) 1rem 0.75rem;
@@ -26,7 +25,6 @@
   color: var(--topic-ink);
   color-scheme: light;
 }
-
 .workshop-topic-visual:empty {
   display: none;
 }
@@ -72,7 +70,9 @@
 }
 .workshop-topic .fold-view__status,
 .fold-view[data-on-workbench] .fold-view__status,
-[data-net-workbench-controls] .fold-view__status {
+[data-net-workbench-controls] .fold-view__status,
+.workshop-topic:has([data-net-classify-progress])
+  :is([data-testid="fold-unavailable"], .fold-view__reasons) {
   display: none;
 }
 
