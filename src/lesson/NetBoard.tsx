@@ -14,7 +14,7 @@ type Point = [number, number];
 // prettier-ignore
 type Props={kind:'cube'|'cuboid';mode?:Mode|null;sideLengths:readonly [number,number,number];editable?:boolean;
   layout?:NetLayout|null;selectedPartId?:string|null;highlightedPartIds?:readonly string[]|null;
-  fixedFaceIds?:readonly string[];controlTarget?:HTMLElement|null;onChange?:(layout:NetLayout)=>void;
+  fixedFaceIds?:readonly string[];controlTarget?:HTMLElement|null;pickKind?:"edge"|"vertex"|"face";onChange?:(layout:NetLayout)=>void;
   onSelect?:(partId:string)=>void;onNotice?:(code:Notice)=>void};
 // prettier-ignore
 const MODES:readonly Mode[]=['predict','repair','partial','blank'],EDGES=[0,1,2,3] as const;
@@ -52,7 +52,7 @@ function knownPartIdsOf(faces:readonly NetFace[]):ReadonlySet<string> {
 }
 // prettier-ignore
 export function NetBoard(props:Props):ReactElement|null {
-  const {kind,mode,sideLengths,layout,selectedPartId,highlightedPartIds,fixedFaceIds,controlTarget,onChange,onSelect,onNotice,editable=true}=props;
+  const {kind,mode,sideLengths,layout,selectedPartId,highlightedPartIds,fixedFaceIds,controlTarget,pickKind,onChange,onSelect,onNotice,editable=true}=props;
   const validKind=kind==='cube'||kind==='cuboid';
   const validSides=Array.isArray(sideLengths)&&sideLengths.length===3&&
     sideLengths.every(v=>Number.isFinite(v)&&v>0)&&
@@ -97,6 +97,8 @@ export function NetBoard(props:Props):ReactElement|null {
   },[validKind,validSides,selected,highlights,knownIds,onNotice]);
   if(!validKind||!validSides)return null;
   const rects=faces.map(rectOf),bounds=boundsOf(rects),notify=(code:Notice)=>onNotice?.(code);
+  // prettier-ignore
+  const viewBox = pickKind && rects.length ? (() => { const left=Math.min(...rects.map(r=>r.x)), top=Math.min(...rects.map(r=>r.y)), right=Math.max(...rects.map(r=>r.x+r.w)), bottom=Math.max(...rects.map(r=>r.y+r.h)); return [left-0.5,top-0.5,right-left+1,bottom-top+1].join(" "); })() : `${bounds.minX-0.5} ${bounds.minY-0.5} ${bounds.maxX-bounds.minX+2} ${bounds.maxY-bounds.minY+2}`;
   const highlight=(partId:string)=>highlights.has(partId)?{'data-highlighted-2d':''}:{};
   const choose=(partId:string,event:MouseEvent)=>{event.stopPropagation();onSelect?.(partId)};
   const place=(x:number,y:number,event:MouseEvent)=>{
@@ -128,7 +130,7 @@ export function NetBoard(props:Props):ReactElement|null {
     onChange({...boardLayout,faces:faces.filter(face=>face.id!==active.id)});
   };
   return (
-    <section className="net-board-root" data-net-board-root="" data-topic={kind==='cube'?'cube':'rect'} data-mode={currentMode}>
+    <section className="net-board-root" data-net-board-root="" data-topic={kind==='cube'?'cube':'rect'} data-mode={currentMode} data-pick-kind={pickKind}>
       {editable && renderLessonVisual(<div className="face-palette-list" role="group" aria-label="붙일 면 고르기">
         {palette.map((item,index)=>{
           const remaining=item.count-(placed.get(sizeKey(item.width,item.height))??0);
@@ -145,9 +147,8 @@ export function NetBoard(props:Props):ReactElement|null {
           },item.width+'×'+item.height);
         })}
       </div>, controlTarget)}
-      <svg className="net-grid" aria-label="전개도 격자"
-        viewBox={`${bounds.minX-0.5} ${bounds.minY-0.5} ${bounds.maxX-bounds.minX+2} ${bounds.maxY-bounds.minY+2}`}>
-        {Array.from({length:bounds.maxY-bounds.minY+1},(_row,row)=>
+      <svg className="net-grid" aria-label={pickKind ? "짝을 고르는 전개도" : "전개도 격자"} viewBox={viewBox}>
+        {!pickKind && Array.from({length:bounds.maxY-bounds.minY+1},(_row,row)=>
           Array.from({length:bounds.maxX-bounds.minX+1},(_cell,column)=>{
             const x=bounds.minX+column,y=bounds.minY+row;
             if(rects.some(r=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h))return null;
@@ -158,22 +159,22 @@ export function NetBoard(props:Props):ReactElement|null {
           const rect=rectOf(face);
           return <g key={face.id} className="net-board" data-face-id={face.id} data-grid-x={face.origin.x}
             data-grid-y={face.origin.y} data-rot={face.quarterTurns*90} data-part-id={face.id}
-            {...highlight(face.id)} onClick={event=>choose(face.id,event)}>
+            {...highlight(face.id)} onClick={!pickKind || pickKind==="face" ? event=>choose(face.id,event) : undefined}>
             <rect className="net-face-shape" x={rect.x} y={rect.y} width={rect.w} height={rect.h} />
             {EDGES.map(index=>{
               const partId=face.id+':edge:'+index,band=edgeBand(rect,index);
               return <rect key={partId} className="net-edge-hit" data-part-id={partId} {...highlight(partId)}
-                x={band.x} y={band.y} width={band.w} height={band.h} onClick={event=>choose(partId,event)} />;
+                x={band.x} y={band.y} width={band.w} height={band.h} pointerEvents={!pickKind||pickKind==="edge"?"auto":"none"} onClick={event=>choose(partId,event)} />;
             })}
             {vertices(rect).map((point,index)=>{
               const partId=face.id+':vertex:'+index;
               return <circle key={partId} className="net-vertex-hit" data-part-id={partId} {...highlight(partId)}
-                cx={point[0]} cy={point[1]} r={0.18} onClick={event=>choose(partId,event)} />;
+                cx={point[0]} cy={point[1]} r={0.18} pointerEvents={!pickKind||pickKind==="vertex"?"auto":"none"} onClick={event=>choose(partId,event)} />;
             })}
           </g>;
         })}
       </svg>
-      {(editable || selected || highlights.size > 0) && renderLessonVisual(<div className="net-board-actions" role="group" aria-label="전개도 조작">
+      {!pickKind && (editable || selected || highlights.size > 0) && renderLessonVisual(<div className="net-board-actions" role="group" aria-label="전개도 조작">
         {editable && <button type="button" data-board-action="rotate" disabled={!active} onClick={rotate}>면 돌리기</button>}
         {editable && <button type="button" data-board-action="remove" disabled={!active} onClick={remove}>면 빼기</button>}
         <button type="button" data-board-action="clear-selection" disabled={!selected&&highlights.size===0} onClick={()=>onSelect?.('')}>선택 해제</button>

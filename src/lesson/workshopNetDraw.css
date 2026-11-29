@@ -1,0 +1,18 @@
+.net-grid[data-net-draw-grid] {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.workshop-draw-grid-base {
+  fill: #f8fbfc;
+  stroke: #486c7d;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.workshop-draw-grid-line {
+  fill: none;
+  stroke: #87a6b6;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}

@@ -17,6 +17,7 @@ export type FoldViewLayout = Model["Layout"];
 export type FoldViewFoldResult = Model["FoldResult"];
 export type FoldViewProps = Model["Props"] & {
   studyDisplay?: StudyDisplay;
+  studyScale?: number;
   visible?: boolean;
 };
 const emptyPickables: readonly THREE.Object3D[] = [];
@@ -135,7 +136,7 @@ const project = (point: Model['P3']): Model['P2'] => [(point[0] - point[2]) * 0.
 function overlayOf(parts: Model['Part'][], poses: Hinges, center: Model['P3'], solidFold = false) { const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]]; const raw = parts.map((part) => ({ part, points: pointsFor(part, poses, shift, solidFold).map(project) })), all = raw.flatMap((item) => item.points); if (all.length === 0) return []; const xs = all.map((point) => point[0]), ys = all.map((point) => point[1]); const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys); const scale = Math.min(320 / Math.max(maxX - minX, 1), 200 / Math.max(maxY - minY, 1)), dx = 200 - ((minX + maxX) / 2) * scale, dy = 140 - ((minY + maxY) / 2) * scale; return raw.map((item) => ({ part: item.part, points: item.points.map(([x, y]) => [x * scale + dx, y * scale + dy] as Model['P2']) })); }
 
 // prettier-ignore
-export default function FoldView({ layout, foldResult, foldProgress, selectedPartId, onSelectPart, readOnly, studyDisplay, visible = true }: FoldViewProps): ReactElement {
+export default function FoldView({ layout, foldResult, foldProgress, selectedPartId, onSelectPart, readOnly, studyDisplay, studyScale = 1, visible = true }: FoldViewProps): ReactElement {
   const [retry, setRetry] = useState(0), [buildFailed, setBuildFailed] = useState(false);
   const faces = useMemo(() => facesOf(layout), [layout]);
   const root = rec(foldResult), ok = root ? root.ok !== false : false, progress = Math.min(1, Math.max(0, num(foldProgress)));
@@ -165,7 +166,7 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
   const foldLabel = studyDisplay ? "접는 중" : "접는 중 " + Math.round(progress * 100) + "%";
   const stateText = state === "closed" ? "상자 모양" : state === "folding" ? foldLabel : state === "unclosed" ? "아직 상자로 접히지 않아요" : "펼친 모습";
   const select = (id: string) => onSelectPart?.(id);
-  useStudyDisplay(visible ? studyDisplay : undefined, scene?.scene ?? null, scene?.pickables ?? emptyPickables, { scale: scene?.workbenchScale, onPick: (id) => { if (id) select(id); } });
+  useStudyDisplay(visible ? studyDisplay : undefined, scene?.scene ?? null, scene?.pickables ?? emptyPickables, { scale: (scene?.workbenchScale ?? 1) * studyScale, onPick: (id) => { if (id) select(id); } });
   if (!faces) return <section hidden={!visible} className="fold-view" data-error="INVALID_LAYOUT"><p role="alert">전개도 배치가 올바르지 않아 장면을 표시할 수 없습니다.</p></section>;
   if (buildFailed || !scene) return <section hidden={!visible} className="fold-view" data-error="SCENE_INIT_FAILED"><p role="alert">3D 장면을 열지 못했습니다. 창을 다시 열어 주세요.</p><button type="button" onClick={() => setRetry((value) => value + 1)}>다시 열기</button></section>;
   return (

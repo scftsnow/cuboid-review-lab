@@ -165,7 +165,7 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
     props.onSubmit({
       quizId: quizIdOf(kind, "partial"),
       correct: true,
-      reason: "네 가지 전개도를 접어 확인했습니다.",
+      reason: "전개도 " + cases.classify.length + "개를 접어 확인했습니다.",
     });
   }
 
@@ -182,37 +182,30 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
 
   const action =
     phase === "observe"
-      ? "세 전개도를 각각 끝까지 접어 보세요."
+      ? "슬라이더를 움직여 전개도가 접히는 모습을 살펴보세요."
       : phase === "classify"
         ? CLASSIFY_QUESTION
         : phase === "match"
           ? challenge
             ? MATCH_PROMPT[challenge.kind]
             : "강조된 부분과 접었을 때 만나는 평면 부분을 고르세요."
-          : "빠진 면을 실선과 점선으로 그려 완성하세요.";
-  // prettier-ignore
-  const foldControls=<div className="workbench-row" role="group" aria-label="접기 조작">
-    <button type="button" data-net-view="flat" onClick={()=>motion.seek(0)}>펼친 모습</button>
-    <button type="button" data-net-view="fold" onClick={()=>motion.fold()}>천천히 접기</button>
-    <button type="button" data-net-fold-end="" onClick={()=>motion.seek(1)}>끝까지 접기</button>
-    <button type="button" data-net-unfold="" onClick={()=>motion.unfold()}>천천히 펼치기</button>
-    <label>접는 정도<input type="range" min={0} max={1} step={0.01} data-testid="fold-slider" value={motion.progress} onChange={(event)=>motion.seek(Number(event.target.value))}/></label>
-  </div>;
+          : "빠진 면을 그리세요. 맞닿는 변은 점선, 바깥쪽 변은 실선으로 그려요.";
+  const matchFlat = phase === "match" && motion.progress === 0;
   // prettier-ignore
   const foldVisual=<FoldView layout={currentLayout} foldResult={currentFold} foldProgress={motion.progress}
     selectedPartId={phase==="match"&&challenge?challenge.clueId:null} readOnly studyDisplay={props.studyDisplay}
-    visible={phase!=="build"}/>;
+    studyScale={1.8} visible={phase!=="build"&&!matchFlat}/>;
   // prettier-ignore
   const controls=<div className="net-workbench-actions" data-net-workbench-controls="" data-phase={phase}>
-    {phase!=="classify"?<p data-net-current-action="" data-net-match-clue={phase === "match" ? "" : undefined} style={phase==="observe"?{position:"sticky",top:0,zIndex:1,backgroundColor:"white"}:undefined}>{action}</p>:null}
+    {phase!=="classify"?<p data-net-current-action="" data-net-match-clue={phase === "match" ? "" : undefined}>{action}</p>:null}
     {phase==="observe"?<>
-      <div role="group" aria-label="전개도 고르기">{cases.observe.map((_layout,index)=><button key={index} type="button" data-net-observe-sample={index} aria-pressed={observeIndex===index} onClick={()=>selectObserve(index)}>{index+1}번 전개도</button>)}</div>
-      {foldControls}
-      <span data-net-observe-progress="">{reached.length}/3</span>
-      <button type="button" data-net-observe-continue="" disabled={reached.length<3} onClick={()=>props.onPracticeComplete?.()}>다음 활동</button>
+      <label>펼치기 · 접기<input type="range" min={0} max={1} step={0.01} data-testid="fold-slider" value={motion.progress} onChange={(event)=>motion.seek(Number(event.target.value))}/></label>
+      {observeIndex+1<cases.observe.length
+        ? <button type="button" data-net-observe-next="" disabled={!reached.includes(observeIndex)} onClick={()=>selectObserve(observeIndex+1)}>다음 도형</button>
+        : <button type="button" data-net-observe-continue="" disabled={!reached.includes(observeIndex)} onClick={()=>props.onPracticeComplete?.()}>다음 활동</button>}
     </>:null}
     {phase==="classify"?<>
-      <p data-net-current-action="" data-net-classify-question="" style={{margin:0}}><span data-net-classify-progress="">문제 {classifyIndex+1}/4</span> {CLASSIFY_QUESTION}</p>
+      <p data-net-current-action="" data-net-classify-question=""><span data-net-classify-progress="">문제 {classifyIndex+1}/{cases.classify.length}</span> {CLASSIFY_QUESTION}</p>
       {classification.viewed?null:<div role="group" aria-label="접힘 예측">
         <button type="button" data-net-classify-predict="true" onClick={()=>choosePrediction(true)}>접혀요</button>
         <button type="button" data-net-classify-predict="false" onClick={()=>choosePrediction(false)}>접히지 않아요</button>
@@ -223,21 +216,22 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
       </>:null}
     </>:null}
     {phase==="match"&&challenge?<>
-      <NetBoard kind={kind} mode="predict" sideLengths={cases.match.sideLengths} layout={cases.match} editable={false} highlightedPartIds={[challenge.clueId]} selectedPartId={answer} controlTarget={props.toolTarget} onSelect={chooseMatchAnswer}/>
-      <p role="status" data-net-match-feedback="">{wrongAnswer?"다시 골라 보세요.":confirmed[challengeIndex]?"접어서 확인했습니다.":answer?"접어서 확인해 보세요.":"평면에서 짝을 고르세요."}</p>
+      <p role="status" data-net-match-feedback="">{wrongAnswer?"다시 골라 보세요.":confirmed[challengeIndex]?"접어서 확인했습니다.":answer?"접어서 확인해 보세요.":null}</p>
       <button type="button" data-net-match-fold="" disabled={!answer||confirmed[challengeIndex]} onClick={()=>motion.fold()}>접어 확인</button>
-      <span data-net-match-progress="">{confirmed.filter(Boolean).length}/{challenges.length}</span>
       {challengeIndex+1<challenges.length?<button type="button" data-net-match-next="" disabled={!confirmed[challengeIndex]} onClick={nextChallenge}>다음 문제</button>:<button type="button" data-net-match-continue="" disabled={!matchReady} onClick={()=>props.onPracticeComplete?.()}>다음 활동</button>}
     </>:null}
-    {phase==="build"?<p role="status" data-net-build-status="">{drawing?"완성한 전개도를 저장했습니다.":"여섯 면이 닫히도록 그려 주세요."}</p>:null}
+    {phase==="build"&&drawing?<p role="status" data-net-build-status="">완성한 전개도를 저장했습니다.</p>:null}
   </div>;
   // prettier-ignore
-  const visual=phase==="build"?<WorkshopNetDraw layout={cases.draw.layout} missingFace={cases.draw.missingFace} visualTarget={props.visualTarget} toolTarget={props.toolTarget} onComplete={completeDrawing}/>:foldVisual;
+  const visual=phase==="build"?<WorkshopNetDraw layout={cases.draw.layout} missingFace={cases.draw.missingFace} visualTarget={props.visualTarget} toolTarget={props.toolTarget} onComplete={completeDrawing}/>:<>
+    {matchFlat&&challenge ? <NetBoard kind={kind} mode="predict" sideLengths={cases.match.sideLengths} layout={cases.match} editable={false} pickKind={challenge.kind} highlightedPartIds={answer?[challenge.clueId,answer]:[challenge.clueId]} selectedPartId={answer} onSelect={chooseMatchAnswer}/> : null}
+    {foldVisual}
+  </>;
 
   // prettier-ignore
   return <section className="workshop-net-lesson" data-net-workbench="" data-topic={props.topicId} data-phase={phase}>
-    {renderLessonVisual(visual,props.visualTarget)}
     {renderLessonVisual(controls,props.toolTarget)}
+    {renderLessonVisual(visual,props.visualTarget)}
   </section>;
 }
 

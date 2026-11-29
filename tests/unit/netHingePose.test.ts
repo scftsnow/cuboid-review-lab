@@ -187,6 +187,7 @@ function expectPose(layout: NetLayout, amount: number, label: string): void {
 
 function expectClassification(kind: WorkshopNetKind): void {
   const cases = workshopNetCases(kind);
+  expect(cases.classify).toHaveLength(3);
   cases.classify.forEach((layout, index) => {
     const folded = foldNetLayout(layout);
     const closed =
@@ -196,9 +197,6 @@ function expectClassification(kind: WorkshopNetKind): void {
   expect(
     foldNetLayout(cases.classify[2]).reasons.map((reason) => reason.code),
   ).toContain("FACE_OVERLAP_3D");
-  expect(
-    foldNetLayout(cases.classify[3]).reasons.map((reason) => reason.code),
-  ).toContain("DISCONNECTED_FACE");
 }
 
 describe("evaluateNetHinges", () => {
@@ -213,7 +211,7 @@ describe("evaluateNetHinges", () => {
     });
   }
 
-  it("separates two valid and two invalid canonical fixtures for each topic", () => {
+  it("separates two valid nets and one overlapping candidate for each topic", () => {
     expectClassification("cube");
     expectClassification("cuboid");
   });

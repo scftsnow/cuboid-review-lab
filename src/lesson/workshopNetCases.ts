@@ -10,7 +10,7 @@ export type WorkshopNetKind = "cube" | "cuboid";
 export type WorkshopDrawCase = { layout: NetLayout; missingFace: NetFace };
 export type WorkshopNetCases = {
   readonly observe: readonly [NetLayout, NetLayout, NetLayout];
-  readonly classify: readonly [NetLayout, NetLayout, NetLayout, NetLayout];
+  readonly classify: readonly [NetLayout, NetLayout, NetLayout];
   readonly match: NetLayout;
   readonly draw: WorkshopDrawCase;
 };
@@ -101,10 +101,6 @@ function verifyCases(cases: WorkshopNetCases, kind: WorkshopNetKind): void {
     "classify collision must fold into an overlapping face",
   );
   assert(
-    reasonsOf(cases.classify[3], kind).includes("DISCONNECTED"),
-    "classify detached candidate must be disconnected",
-  );
-  assert(
     foldNetLayout(cases.match).ok &&
       gradeNet(cases.match, target, "complete").ok,
     "match must be a closed net",
@@ -160,13 +156,9 @@ function cubeCases(): WorkshopNetCases {
     face("F", 1, 2),
   ]);
   const match = cubeAliasNet();
-  const detached = layoutOf("cube", [
-    ...match.faces.filter((item) => item.id !== "cut-b"),
-    face("cut-b", 8, 8),
-  ]);
   return {
     observe: [match, rowNet, stairNet],
-    classify: [rowNet, stairNet, collision, detached],
+    classify: [rowNet, stairNet, collision],
     match,
     draw: {
       layout: layoutOf("cube", [
@@ -217,13 +209,9 @@ function cuboidCases(): WorkshopNetCases {
     face("F", 2, 3, 3, 4),
   ]);
   const match = cuboidAliasNet();
-  const detached = layoutOf("cuboid", [
-    ...match.faces.filter((item) => item.id !== "cut-b"),
-    face("cut-b", 20, 20, 2, 4),
-  ]);
   return {
     observe: [match, chainNet, columnNet],
-    classify: [chainNet, columnNet, collision, detached],
+    classify: [chainNet, columnNet, collision],
     match,
     draw: {
       layout: layoutOf("cuboid", [
