@@ -194,7 +194,7 @@ test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async 
   await expect(feedback).toContainText("정답입니다");
   await expectCenteredCorrect(page);
   const explanation = page.locator(".feedback-explanation");
-  await expect(explanation).toHaveText("두 밑면에 각각 모서리로 닿는 나머지 네 면이 옆면이에요.");
+  await expect(explanation).toHaveText("두 밑면과 수직으로 만나는 나머지 네 면이 옆면이에요.");
   await expect(explanation).toHaveCSS("text-align", "center");
   expect(await page.locator(".village").evaluate((el) => getComputedStyle(el, "::after").animationName)).toContain("village-study-edge");
   await feedback.getByRole("button", { name: "확인" }).tap();
