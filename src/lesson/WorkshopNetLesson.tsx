@@ -16,7 +16,7 @@ type Prediction = boolean | null;
 // prettier-ignore
 type Classification={prediction:Prediction;viewed:boolean;correct:boolean};
 // prettier-ignore
-const REASON_TEXT:Readonly<Record<string,string>>={DISCONNECTED:"떨어진 면이 있습니다.",FACE_OVERLAP_3D:"접힌 면이 겹칩니다.",EDGE_LENGTH_MISMATCH:"맞닿는 변의 길이가 다릅니다.",OVERLAP_2D:"평면에서 면이 겹칩니다.",UNMATCHED_EDGE:"모서리가 닫히지 않았습니다.",UNMATCHED_VERTEX:"꼭짓점이 닫히지 않았습니다."};
+const REASON_TEXT:Readonly<Record<string,string>>={DISCONNECTED_FACE:"떨어진 면이 있습니다.",FACE_OVERLAP_3D:"접힌 면이 겹칩니다.",EDGE_LENGTH_MISMATCH:"맞닿는 변의 길이가 다릅니다.",OVERLAP_2D:"평면에서 면이 겹칩니다.",UNMATCHED_EDGE:"모서리가 닫히지 않았습니다.",UNMATCHED_VERTEX:"꼭짓점이 닫히지 않았습니다."};
 // prettier-ignore
 const MATCH_PROMPT:Readonly<Record<string,string>>={edge:"강조된 모서리와 접었을 때 만나는 모서리를 고르세요.",vertex:"강조된 꼭짓점과 접었을 때 만나는 꼭짓점을 고르세요.",face:"강조된 면과 접었을 때 만나는 면을 고르세요."};
 const CLASSIFY_QUESTION = "이 전개도는 접힐까요?";
@@ -29,9 +29,7 @@ function quizIdOf(kind: WorkshopNetKind, mode: "partial" | "full"): string {
 }
 
 // prettier-ignore
-function reasonsOf(fold:FoldResult):string {const messages=[...new Set(fold.reasons.map((item)=>REASON_TEXT[item.code]??"면의 위치를 확인해 보세요."))];return messages.join(" ");}
-// prettier-ignore
-function briefReason(fold:FoldResult):string {const reason=reasonsOf(fold).split(" ")[0]??"";return reason?" "+reason:"";}
+function firstReason(fold:FoldResult):string {return [...new Set(fold.reasons.map((item)=>REASON_TEXT[item.code]??"면의 위치를 확인해 보세요."))][0]??"면의 위치를 확인해 보세요.";}
 
 export function WorkshopNetLesson(props: LessonProps): ReactElement {
   const kind: WorkshopNetKind = props.topicId === "NET-R" ? "cuboid" : "cube";
@@ -206,7 +204,7 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
     visible={phase!=="build"}/>;
   // prettier-ignore
   const controls=<div className="net-workbench-actions" data-net-workbench-controls="" data-phase={phase}>
-    {phase!=="classify"?<p data-net-current-action="" data-net-match-clue={phase === "match" ? "" : undefined}>{action}</p>:null}
+    {phase!=="classify"?<p data-net-current-action="" data-net-match-clue={phase === "match" ? "" : undefined} style={phase==="observe"?{position:"sticky",top:0,zIndex:1,backgroundColor:"white"}:undefined}>{action}</p>:null}
     {phase==="observe"?<>
       <div role="group" aria-label="전개도 고르기">{cases.observe.map((_layout,index)=><button key={index} type="button" data-net-observe-sample={index} aria-pressed={observeIndex===index} onClick={()=>selectObserve(index)}>{index+1}번 전개도</button>)}</div>
       {foldControls}
@@ -220,7 +218,7 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
         <button type="button" data-net-classify-predict="false" onClick={()=>choosePrediction(false)}>접히지 않아요</button>
       </div>}
       {classification.viewed?<>
-        <p role="status" data-net-classify-feedback="" style={{margin:0}}>{classification.correct?"맞았어요. ":"다시 생각해 보세요. "}{classifyFolds[classifyIndex].ok?"이 전개도는 접혀요.":"이 전개도는 접히지 않아요."}{classification.correct?"":briefReason(classifyFolds[classifyIndex])}</p>
+        <p role="status" data-net-classify-feedback="" style={{margin:0}}>{classification.correct?"맞았어요. ":"다시 생각해 보세요. "}{classifyFolds[classifyIndex].ok?"이 전개도는 접혀요.":"이 전개도는 접히지 않아요."}{classifyFolds[classifyIndex].ok?"":" "+firstReason(classifyFolds[classifyIndex])}</p>
         {classification.correct?(classifyIndex+1===cases.classify.length?<button type="button" data-net-classify-submit="" disabled={classifySubmitted} onClick={submitClassify}>{classifySubmitted?"제출 완료":"다음 활동"}</button>:<button type="button" data-net-classify-next="" onClick={nextClassify}>다음 문제</button>):<button type="button" data-net-classify-retry="" onClick={retryClassify}>다시 고르기</button>}
       </>:null}
     </>:null}
