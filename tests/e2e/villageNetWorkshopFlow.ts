@@ -210,34 +210,35 @@ async function drawMissingFace(page: Page, topic: Topic): Promise<void> {
     { x: x + width, y: y + height },
     { x, y: y + height },
   ];
-  const panel = page.locator("aside.workbench-panel");
   const grid = page.locator("[data-net-draw-grid]");
   await expect(grid).toBeVisible();
   await expect(grid).toBeInViewport({ ratio: 0.99 });
   const folds = grid.locator('[data-net-line="fold"]');
   await expect(folds).toHaveCount(4);
-  await expect(folds.first()).not.toHaveCSS("stroke-dasharray", "none");
+  const guides = grid.locator('[data-net-line="attachment"]');
+  await expect(guides).toHaveCount(4);
+  await expect(guides.first()).not.toHaveCSS("stroke-dasharray", "none");
   await expect(
     grid.locator("[data-missing-face], [data-net-draw-point]"),
   ).toHaveCount(0);
   const cdp = await page.context().newCDPSession(page);
   try {
-    for (let i = 0; i < 4; i += 1) {
-      await drawStroke(
-        page,
-        cdp,
-        corners[i],
-        corners[(i + 1) % 4],
-        i === 3 ? "dashed" : "solid",
-      );
+    for (let i = 0; i < 3; i += 1) {
+      await drawStroke(page, cdp, corners[i], corners[i + 1], "solid");
       await expect(grid.locator("[data-net-draw-stroke]")).toHaveCount(i + 1);
     }
   } finally {
     await cdp.detach();
   }
-  await panel.locator('[data-net-draw-action="confirm"]').tap();
-  await expect(panel.locator("[data-net-build-status]")).toContainText(
-    "완성한 전개도를 저장했습니다.",
+  await Promise.all([
+    page.waitForSelector('.fold-view[data-fold-state="folding"]', {
+      state: "attached",
+    }),
+    page.locator('[data-net-draw-action="confirm"]').tap(),
+  ]);
+  await expect(page.locator(".fold-view")).toHaveAttribute(
+    "data-fold-state",
+    "closed",
   );
 }
 

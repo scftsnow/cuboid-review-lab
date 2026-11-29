@@ -16,3 +16,9 @@
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
+
+.net-linework [data-net-line="attachment"] {
+  stroke: #a34b16;
+  stroke-width: 3px;
+  stroke-dasharray: 6 4;
+}

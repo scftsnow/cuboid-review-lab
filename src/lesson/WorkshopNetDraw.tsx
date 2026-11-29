@@ -1,14 +1,17 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useMemo, useRef, useState, type PointerEvent } from "react";
 import type { NetFace, NetLayout } from "../geometry/netLayout";
 import { rectOf, type Point2 } from "../geometry/netLayoutGeometry";
 import { renderLessonVisual } from "./lessonVisual";
 import { NetLinework } from "./NetLinework";
 import {
+  attachmentGuides,
   completeWorkshopDrawing,
   drawingBounds,
   type DrawingStroke,
   type DrawingStyle,
+  type FoldableDrawing,
 } from "./workshopNetDrawing";
+import { WorkshopNetDrawTools } from "./WorkshopNetDrawTools";
 import "./workshopNetDraw.css";
 
 type Props = {
@@ -16,7 +19,8 @@ type Props = {
   missingFace: NetFace;
   visualTarget?: HTMLElement | null;
   toolTarget?: HTMLElement | null;
-  onComplete: (layout: NetLayout) => void;
+  onCheck: (result: FoldableDrawing) => void;
+  hidden: boolean;
 };
 
 export function WorkshopNetDraw({
@@ -24,7 +28,8 @@ export function WorkshopNetDraw({
   missingFace,
   visualTarget,
   toolTarget,
-  onComplete,
+  onCheck,
+  hidden,
 }: Props) {
   const [tool, setTool] = useState<DrawingStyle>("solid");
   const [strokes, setStrokes] = useState<readonly DrawingStroke[]>([]);
@@ -33,6 +38,10 @@ export function WorkshopNetDraw({
   const pointer = useRef<{ id: number; from: Point2 } | null>(null);
   const patternId = "workshop-drawing-grid-" + layout.kind;
   const bounds = drawingBounds(layout, missingFace.size);
+  const guides = useMemo(
+    () => attachmentGuides(layout, missingFace),
+    [layout, missingFace],
+  );
 
   function pointOf(event: PointerEvent<SVGSVGElement>): Point2 | null {
     const transform = event.currentTarget.getScreenCTM();
@@ -83,11 +92,11 @@ export function WorkshopNetDraw({
 
   function confirm() {
     const result = completeWorkshopDrawing(layout, missingFace, strokes);
-    if (result.ok) {
-      setMessage("");
-      onComplete(result.layout);
-    } else setMessage(result.message);
+    setMessage(result.ok ? "" : result.message);
+    if (result.layout) onCheck(result);
   }
+
+  if (hidden) return null;
 
   const visual = (
     <svg
@@ -148,6 +157,7 @@ export function WorkshopNetDraw({
       })}
       <NetLinework
         layout={layout}
+        attachmentGuides={guides}
         hideUnder={{
           bounds,
           segments: [...strokes, ...(preview ? [preview] : [])].filter(
@@ -162,58 +172,21 @@ export function WorkshopNetDraw({
     </svg>
   );
   const tools = (
-    <div>
-      <div
-        className="net-board-actions"
-        role="group"
-        aria-label="선 종류와 전개도 조작"
-      >
-        <button
-          type="button"
-          data-net-tool="solid"
-          aria-pressed={tool === "solid"}
-          onClick={() => setTool("solid")}
-        >
-          실선
-        </button>
-        <button
-          type="button"
-          data-net-tool="dashed"
-          aria-pressed={tool === "dashed"}
-          onClick={() => setTool("dashed")}
-        >
-          점선
-        </button>
-        <button
-          type="button"
-          data-net-draw-action="undo"
-          disabled={!strokes.length}
-          onClick={() => {
-            setStrokes(strokes.slice(0, -1));
-            setMessage("");
-          }}
-        >
-          되돌리기
-        </button>
-        <button
-          type="button"
-          data-net-draw-action="clear"
-          disabled={!strokes.length}
-          onClick={() => {
-            setStrokes([]);
-            setMessage("");
-          }}
-        >
-          지우기
-        </button>
-        <button type="button" data-net-draw-action="confirm" onClick={confirm}>
-          확인
-        </button>
-      </div>
-      <p role="status" data-net-draw-message="">
-        {message}
-      </p>
-    </div>
+    <WorkshopNetDrawTools
+      tool={tool}
+      hasStrokes={strokes.length > 0}
+      message={message}
+      onTool={setTool}
+      onUndo={() => {
+        setStrokes(strokes.slice(0, -1));
+        setMessage("");
+      }}
+      onClear={() => {
+        setStrokes([]);
+        setMessage("");
+      }}
+      onConfirm={confirm}
+    />
   );
   return (
     <section className="net-board-root" data-net-draw-workbench="">

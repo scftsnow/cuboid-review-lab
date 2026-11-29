@@ -40,10 +40,12 @@ function NetLineMask({ id, bounds, segments }: LineMask & { id: string }) {
 export function NetLinework({
   layout,
   highlighted,
+  attachmentGuides,
   hideUnder,
 }: {
   layout: NetLayout;
   highlighted?: ReadonlySet<string>;
+  attachmentGuides?: ReadonlySet<string>;
   hideUnder?: LineMask;
 }) {
   const maskId = useId();
@@ -74,7 +76,13 @@ export function NetLinework({
             return (
               <line
                 key={id}
-                data-net-line={foldIds.has(id) ? "fold" : "outline"}
+                data-net-line={
+                  attachmentGuides?.has(id)
+                    ? "attachment"
+                    : foldIds.has(id)
+                      ? "fold"
+                      : "outline"
+                }
                 data-highlighted-2d={highlighted?.has(id) ? "" : undefined}
                 x1={x}
                 y1={y}

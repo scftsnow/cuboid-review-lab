@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { foldNetLayout, type FoldResult } from "../geometry/netFold";
-import { gradeNet } from "../geometry/netGrade";
 import type { NetLayout } from "../geometry/netLayout";
 import FoldView from "../scene/FoldView";
 import type { LessonProps } from "./TopicPlayer";
@@ -9,7 +8,7 @@ import { NetBoard } from "./NetBoard";
 import { useNetFoldMotion } from "./useNetFoldMotion";
 import { workshopNetCases, type WorkshopNetKind } from "./workshopNetCases";
 import { buildNetMatchChallenges, type NetMatchKind } from "./workshopNetMatch";
-import { WorkshopNetDraw } from "./WorkshopNetDraw";
+import { WorkshopNetBuild } from "./WorkshopNetBuild";
 import { PracticeResultDialog } from "./LessonResultDialog";
 
 type Phase = "observe" | "classify" | "match" | "build";
@@ -47,7 +46,6 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   // prettier-ignore
   const classifyFolds=useMemo(()=>cases.classify.map((layout)=>foldNetLayout(layout)),[cases]);
   const matchFold = useMemo(() => foldNetLayout(cases.match), [cases]);
-  const drawFold = useMemo(() => foldNetLayout(cases.draw.layout), [cases]);
   // prettier-ignore
   const challenges=useMemo(()=>buildNetMatchChallenges(cases.match,matchFold),[cases,matchFold]);
   const [observeIndex, setObserveIndex] = useState(0);
@@ -60,7 +58,6 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   const [challengeIndex, setChallengeIndex] = useState(0);
   const [answers, setAnswers] = useState<readonly string[]>([]);
   const [wrongAnswer, setWrongAnswer] = useState(false);
-  const [drawing, setDrawing] = useState<NetLayout | null>(null);
 
   const motion = useNetFoldMotion((endpoint) => {
     if (endpoint !== 1) return;
@@ -94,9 +91,9 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   });
 
   // prettier-ignore
-  const currentLayout=phase==="observe"?cases.observe[observeIndex]:phase==="classify"?cases.classify[classifyIndex]:phase==="match"?cases.match:cases.draw.layout;
+  const currentLayout=phase==="observe"?cases.observe[observeIndex]:phase==="classify"?cases.classify[classifyIndex]:cases.match;
   // prettier-ignore
-  const currentFold=phase==="observe"?observeFolds[observeIndex]:phase==="classify"?classifyFolds[classifyIndex]:phase==="match"?matchFold:drawFold;
+  const currentFold=phase==="observe"?observeFolds[observeIndex]:phase==="classify"?classifyFolds[classifyIndex]:matchFold;
   const challenge = challenges[challengeIndex] ?? null;
 
   useEffect(() => {
@@ -178,9 +175,6 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   }
 
   function completeDrawing(layout: NetLayout): void {
-    const grade = gradeNet(layout, cases.draw.layout, "complete");
-    if (!grade.ok || !grade.closed) return;
-    setDrawing(layout);
     props.onSubmit({
       quizId: quizIdOf(kind, "full"),
       correct: true,
@@ -197,7 +191,7 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
           ? challenge
             ? MATCH_PROMPT[challenge.kind]
             : "접었을 때 겹치는 점과 선분을 찾아보세요."
-          : "여섯째 면을 붙일 자리를 찾아 그리세요. 새 면이 기존 면과 맞닿는 변은 점선, 바깥쪽 변은 실선으로 그려요.";
+          : "갈색 점선 중 하나를 골라 빠진 면의 바깥쪽 세 변을 실선으로 그리세요. 확인을 누르면 전개도를 접어 봐요.";
   const matchFlat = phase === "match" && motion.progress === 0;
   const matchedParts =
     phase === "match" && challenge ? [challenge.clueId, ...answers] : undefined;
@@ -226,10 +220,9 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
       </>:null}
     </>:null}
     {phase==="match"&&challenge&&matchFlat&&answers.length<challenge.answerIds.length&&(wrongAnswer||answers.length>0)?<p role="status" data-net-match-feedback="">{wrongAnswer?"다시 골라 보세요.":`${challenge.answerIds.length-answers.length}개 더 찾아보세요.`}</p>:null}
-    {phase==="build"&&drawing?<p role="status" data-net-build-status="">완성한 전개도를 저장했습니다.</p>:null}
   </div>;
   // prettier-ignore
-  const visual=phase==="build"?<WorkshopNetDraw layout={cases.draw.layout} missingFace={cases.draw.missingFace} visualTarget={props.visualTarget} toolTarget={props.toolTarget} onComplete={completeDrawing}/>:<>
+  const visual=phase==="build"?<WorkshopNetBuild drawCase={cases.draw} visualTarget={props.visualTarget} toolTarget={props.toolTarget} studyDisplay={props.studyDisplay} onComplete={completeDrawing}/>:<>
     {matchFlat&&challenge ? <NetBoard kind={kind} mode="predict" sideLengths={cases.match.sideLengths} layout={cases.match} editable={false} workshopParts pickKind={challenge.kind} highlightedPartIds={matchedParts} onSelect={chooseMatchAnswer}/> : null}
     {foldVisual}
   </>;

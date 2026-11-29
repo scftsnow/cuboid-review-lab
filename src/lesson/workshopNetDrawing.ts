@@ -48,11 +48,60 @@ function outline(rect: Rect): readonly Point2[] {
   ];
 }
 
+type FoldableDrawing =
+  | { ok: true; layout: NetLayout }
+  | { ok: false; layout: NetLayout; message: string };
 type DrawingResult =
-  { ok: true; layout: NetLayout } | { ok: false; message: string };
+  FoldableDrawing | { ok: false; layout?: never; message: string };
 
-const BAD_OUTLINE = "알맞은 크기의 직사각형을 네 변으로 이어 그려 주세요.";
+export type { FoldableDrawing };
+
+const BAD_OUTLINE = "안내 점선에 이어 빠진 면의 바깥쪽을 실선으로 그려 주세요.";
 const BAD_STYLE = "맞닿는 변은 점선, 바깥쪽 변은 실선으로 그려 주세요.";
+
+function attachedEdges(layout: NetLayout, faceId: string) {
+  return validateNetLayout(layout, "partial").sharedEdges.filter(
+    ({ a, b }) => a.faceId === faceId || b.faceId === faceId,
+  );
+}
+
+export function attachmentGuides(
+  layout: NetLayout,
+  missingFace: NetFace,
+): ReadonlySet<string> {
+  const guides = new Set<string>();
+  const { width, height } = missingFace.size;
+  const orientations = width === height ? ([0] as const) : ([0, 1] as const);
+  for (const quarterTurns of orientations) {
+    const w = quarterTurns === 0 ? width : height;
+    const h = quarterTurns === 0 ? height : width;
+    const tried = new Set<string>();
+    for (const existing of layout.faces) {
+      const rect = rectOf(existing);
+      if (!rect) continue;
+      const origins = [
+        { x: rect.left - w, y: rect.top },
+        { x: rect.right, y: rect.top },
+        { x: rect.left, y: rect.top - h },
+        { x: rect.left, y: rect.bottom },
+      ];
+      for (const origin of origins) {
+        const key = `${origin.x},${origin.y}`;
+        if (tried.has(key)) continue;
+        tried.add(key);
+        const face = { ...missingFace, origin, quarterTurns };
+        const candidate = { ...layout, faces: [...layout.faces, face] };
+        const grade = gradeNet(candidate, layout, "complete");
+        if (!grade.ok || !grade.closed) continue;
+        for (const { a, b } of attachedEdges(candidate, face.id)) {
+          const fixed = a.faceId === face.id ? b : a;
+          guides.add(`${fixed.faceId}:edge:${fixed.edgeIndex}`);
+        }
+      }
+    }
+  }
+  return guides;
+}
 
 export function completeWorkshopDrawing(
   layout: NetLayout,
@@ -83,40 +132,41 @@ export function completeWorkshopDrawing(
   const perimeter = corners.flatMap((from, i) =>
     units({ from, to: corners[(i + 1) % 4] }),
   );
-  if (
-    drawn.size !== perimeter.length ||
-    !perimeter.every((segment) => drawn.has(segment))
-  )
-    return { ok: false, message: BAD_OUTLINE };
-
   const face: NetFace = {
     ...missingFace,
     origin: { x: left, y: top },
     quarterTurns: sameOrientation ? 0 : 1,
   };
   const completed = { ...layout, faces: [...layout.faces, face] };
+  const hinges = new Set(
+    attachedEdges(completed, face.id).flatMap(({ segment: [from, to] }) =>
+      units({ from, to }),
+    ),
+  );
+  const outlineSegments = new Set(perimeter);
+  if (
+    [...drawn.keys()].some((segment) => !outlineSegments.has(segment)) ||
+    perimeter.some((segment) => !hinges.has(segment) && !drawn.has(segment))
+  ) {
+    return { ok: false, message: BAD_OUTLINE };
+  }
+
   const grade = gradeNet(completed, layout, "complete");
   if (!grade.ok || !grade.closed)
     return {
       ok: false,
+      layout: completed,
       message:
         "이 위치에서는 입체가 닫히지 않아요. 면을 붙일 다른 위치를 찾아보세요.",
     };
 
-  const hinges = new Set(
-    validateNetLayout(completed)
-      .sharedEdges.filter(
-        ({ a, b }) => a.faceId === face.id || b.faceId === face.id,
-      )
-      .flatMap(({ segment: [from, to] }) => units({ from, to })),
-  );
   if (
-    !perimeter.every(
-      (segment) =>
-        drawn.get(segment) === (hinges.has(segment) ? "dashed" : "solid"),
+    [...drawn].some(
+      ([segment, style]) =>
+        style !== (hinges.has(segment) ? "dashed" : "solid"),
     )
   )
-    return { ok: false, message: BAD_STYLE };
+    return { ok: false, layout: completed, message: BAD_STYLE };
 
   return { ok: true, layout: completed };
 }
