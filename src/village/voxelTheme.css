@@ -1,0 +1,234 @@
+@import "./village.css";
+@import "./workshopCelebrations.css";
+
+@font-face {
+  font-family: "Galmuri11";
+  src: url("/fonts/galmuri11.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Galmuri11";
+  src: url("/fonts/galmuri11-bold.woff2") format("woff2");
+  font-weight: 700 1000;
+  font-display: swap;
+}
+
+#root {
+  --voxel-font: "Galmuri11", "Malgun Gothic", sans-serif;
+  --voxel-ink: #27291f;
+  --voxel-frame: #292b23;
+  --voxel-stone: #ded8c4;
+  --voxel-light: #fff6dd;
+  --voxel-shade: #8e836d;
+  --voxel-green: #49693b;
+  font-family: var(--voxel-font);
+}
+
+#root .village-hero {
+  background: linear-gradient(90deg, #17261ced, #263727ae 36%, #31504300 72%);
+}
+
+#root .boxcraft-wordmark {
+  position: relative;
+  margin: 0 0 0.52em;
+  color: #f8e5b6;
+  font-size: clamp(2.2rem, 6.15vw, 6.5rem);
+  font-weight: 1000;
+  line-height: 1.12;
+  letter-spacing: -0.05em;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.065em #22251c;
+  text-shadow:
+    0 0.04em #98835b,
+    0 0.075em #83704c,
+    0 0.11em #50452f,
+    0 0.16em #22251c,
+    0 0.2em 0.15em #141d17b0;
+}
+
+@media (orientation: portrait) {
+  #root .village-hero {
+    background: linear-gradient(0deg, #17261cf2, #26372796 36%, #31504300 74%);
+  }
+
+  #root .boxcraft-wordmark {
+    font-size: clamp(2.2rem, 9.3vw, 5.4rem);
+  }
+}
+
+.boxcraft-wordmark span {
+  color: #b9e391;
+}
+
+.boxcraft-wordmark::before {
+  content: "";
+  position: absolute;
+  bottom: calc(100% + 0.26em);
+  left: 0.04em;
+  width: 0.13em;
+  height: 0.13em;
+  background: #c6ea9f;
+  box-shadow:
+    0.13em 0 #94bd72,
+    0.26em 0 #d4edab,
+    0 0.13em #776047,
+    0.13em 0.13em #af895a,
+    0.26em 0.13em #7d674d,
+    0.39em 0.13em #b0ce86,
+    0.26em 0.26em #695941;
+}
+
+#root
+  :is(
+    .classroom-card,
+    .workbench-panel,
+    .workbench-complete,
+    .village-welcome,
+    .teacher-progress-dialog,
+    .fountain-hall,
+    .fountain-hall__confirmation
+  ) {
+  color-scheme: light;
+  color: var(--voxel-ink);
+  background: var(--voxel-stone);
+  border: 3px solid var(--voxel-frame);
+  border-radius: 0;
+  box-shadow:
+    inset 0 3px var(--voxel-light),
+    inset 3px 0 #ede3c9,
+    inset 0 -4px var(--voxel-shade),
+    0 4px #171912,
+    0 12px 24px #161b1655;
+}
+
+#root
+  :is(.classroom-card, .workbench-panel, .teacher-progress-dialog)
+  :is(h2, h3) {
+  color: #33432b;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+#root .workbench-header p {
+  color: #555343;
+}
+
+#root
+  :is(
+    .classroom-card input,
+    .fountain-assembly__name input,
+    .teacher-progress-dialog li
+  ) {
+  background: #fffaf0;
+  color: var(--voxel-ink);
+  border: 2px solid #6f6958;
+  border-radius: 0;
+  box-shadow: inset 0 2px #d8cdb3;
+}
+
+#root
+  :is(
+    .village button:not([aria-label="면 색칠"]),
+    .classroom-card button,
+    .teacher-progress-dialog button,
+    .teacher-progress-trigger
+  ) {
+  --button-top: #e7dfc8;
+  --button-base: #b8ad93;
+  --button-low: #817660;
+  border: 2px solid var(--voxel-frame);
+  border-radius: 0;
+  background: var(--button-base);
+  color: var(--voxel-ink);
+  font-family: var(--voxel-font);
+  box-shadow:
+    inset 0 2px var(--button-top),
+    inset 2px 0 var(--button-top),
+    inset 0 -3px var(--button-low),
+    0 2px #201e18;
+}
+
+#root
+  :is(
+    .village-title button,
+    .village-action button,
+    .village .workbench-primary,
+    .classroom-card .classroom-submit,
+    .teacher-progress-trigger,
+    .fountain-assembly__register,
+    .village button[aria-pressed="true"]:not([aria-label="면 색칠"]),
+    .classroom-card button[aria-pressed="true"]
+  ) {
+  --button-top: #a3be74;
+  --button-base: var(--voxel-green);
+  --button-low: #304a2a;
+  color: var(--voxel-light);
+}
+
+#root .village-title button {
+  min-width: clamp(10.5rem, 20vw, 15rem);
+  padding-inline: 1.05em;
+  text-shadow: 0 2px #293c21;
+}
+
+#root
+  :is(.village, .classroom-card, .teacher-progress-dialog)
+  button:hover:not(:disabled, [aria-label="면 색칠"]) {
+  background: var(--button-base);
+  filter: brightness(1.13);
+}
+
+#root
+  :is(.village, .classroom-card, .teacher-progress-dialog)
+  button:active:not(:disabled) {
+  translate: 0 2px;
+}
+
+#root
+  :is(.village, .classroom-card, .teacher-progress-dialog)
+  button:focus-visible {
+  outline: 3px solid #e7ad46;
+  outline-offset: 2px;
+}
+
+#root
+  .village
+  :is(.village-action span, .workbench-gesture, .village-controls p) {
+  background: #252c23ed;
+  border: 1px solid #958464;
+  border-radius: 0;
+  color: var(--voxel-light);
+}
+
+#root .lesson-result-dialog .feedback-panel {
+  background: var(--voxel-stone);
+  border: 3px solid var(--voxel-frame);
+  border-radius: 0;
+  box-shadow:
+    inset 0 3px var(--voxel-light),
+    inset 0 -4px var(--voxel-shade),
+    0 5px #26251c;
+}
+
+#root .lesson-result-dialog .feedback-panel--success {
+  background: #e2eccd;
+  outline-color: #b5d391;
+}
+
+#root .lesson-result-dialog .feedback-panel--success .feedback-outcome > span {
+  background: #a6ca75;
+  border: 2px solid #354c28;
+  border-radius: 0;
+  box-shadow:
+    inset 0 3px #e9fac3,
+    inset 0 -3px #72984d;
+}
+
+#root .lesson-result-dialog .feedback-panel--success button {
+  --button-top: #a3be74;
+  --button-base: var(--voxel-green);
+  --button-low: #304a2a;
+  color: var(--voxel-light);
+}

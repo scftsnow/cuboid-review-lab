@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
 import { TOPICS, type TopicId } from "../lesson/topics";
 import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
+import { BoxcraftWordmark } from "./BoxcraftWordmark";
 import { VillageFountain } from "./VillageFountain";
 import {
   FOUNTAIN_REWARD_COUNT,
@@ -16,8 +17,7 @@ import {
   type WorkshopApproach,
   type VillageWorld,
 } from "./villageScene";
-import "./village.css";
-import "./workshopCelebrations.css";
+import "./voxelTheme.css";
 type Stage =
   | "loading"
   | "overview"
@@ -225,7 +225,7 @@ export function VillageScreen({
       {title ? (
         <div className="village-hero">
           <div className="village-title">
-            <h1>박스크래프트</h1>
+            <BoxcraftWordmark />
             {stage === "error" ? (
               <p role="alert">
                 마을을 열지 못했어요. 페이지를 다시 열어 주세요.
