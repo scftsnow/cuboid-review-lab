@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { buildLessons, progressStore } from "../lesson/lessonRuntime";
 import {
   TopicPlayer,
@@ -143,11 +143,6 @@ export function WorkshopTopicActivity({
     ? getExhibit(netTopicId === "NET-C" ? "cube" : "cuboid")
     : null;
 
-  useEffect(() => {
-    if (!netTopicId || !visualTarget) return;
-    return model.anchorOverlay(visualTarget);
-  }, [model, netTopicId, visualTarget]);
-
   if (view === "complete") {
     return (
       <WorkshopRewardNotice
@@ -168,8 +163,10 @@ export function WorkshopTopicActivity({
   const workbenchVisual = (blocked: boolean) => (
     <div className="workshop-activity-side" inert={blocked}>
       {netTopicId ? <div data-net-anchor-plane="">{netVisual}</div> : netVisual}
-      <div className="workbench-tools" ref={setToolTarget} />
     </div>
+  );
+  const panelTools = (
+    <div className="workshop-panel-tools" ref={setToolTarget} />
   );
   return (
     <div className="workshop-topic">
@@ -209,6 +206,7 @@ export function WorkshopTopicActivity({
                   toolTarget={toolTarget}
                   onBack={() => setView("learning")}
                 />
+                {panelTools}
               </WorkshopWorkbench>
             );
           }
@@ -222,6 +220,7 @@ export function WorkshopTopicActivity({
             >
               <h2>{heading}</h2>
               {content}
+              {panelTools}
               <WorkshopNavigation
                 onPrevious={previous}
                 onNext={netTopicId ? undefined : next}
@@ -243,5 +242,3 @@ export function WorkshopTopicActivity({
     </div>
   );
 }
-
-export default WorkshopTopicActivity;

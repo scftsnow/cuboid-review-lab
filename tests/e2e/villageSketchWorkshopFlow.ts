@@ -60,7 +60,6 @@ export async function verifySketchWorkshopFlow(
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const edge = (key: string) => board.locator(`[data-edge-key="${key}"]`);
-  const check = () => activity.getByTestId("sketch-submit").tap();
   const result = activity.getByRole("status", { name: "결과 확인" });
   const popup = activity.getByRole("dialog", { name: "문제 결과" });
   const advance = async (index: number) => {
@@ -93,24 +92,40 @@ export async function verifySketchWorkshopFlow(
   );
   await button("다음 활동").tap();
   await expect(activity).toHaveAttribute("data-step", "sketch-fix");
+  await expect(page.getByRole("button", { name: "정답 확인" })).toHaveCount(0);
   for (const [index, [view, ...keys]] of find.entries()) {
     await expectUpperView(board, view);
     await expect(activity.getByText(`문제 ${index + 1} / 3`)).toBeVisible();
     if (index === 1) {
+      const wrong = await board
+        .locator("[data-edge-key]")
+        .evaluateAll(
+          (nodes, expected) =>
+            nodes
+              .map((node) => node.getAttribute("data-edge-key"))
+              .find((id) => id && !expected.includes(id)),
+          keys,
+        );
+      if (!wrong) throw new Error("Missing a distractor edge");
+      await tapEdge(page, edge(wrong).locator("line").first());
       await tapEdge(page, edge(keys[0]).locator("line").first());
-      await check();
       await expect(popup).toContainText("모두 골라 보세요");
       await popup.getByRole("button", { name: "확인" }).tap();
+      await tapEdge(page, edge(wrong).locator("line").first());
       await tapEdge(page, edge(keys[0]).locator("line").first());
     }
     for (const key of keys) {
       await tapEdge(page, edge(key).locator("line").first());
       await expect(edge(key)).toHaveAttribute("aria-pressed", "true");
     }
-    await check();
     await advance(index);
   }
   await expect(activity).toHaveAttribute("data-step", "sketch-full");
+  await expect(
+    page
+      .locator("aside.workbench-panel")
+      .getByRole("group", { name: "선 종류" }),
+  ).toBeVisible();
   await expect(activity.getByTestId("sketch-submit")).toHaveCount(0);
   await expectUnawarded();
 

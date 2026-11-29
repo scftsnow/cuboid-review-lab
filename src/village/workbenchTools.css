@@ -21,6 +21,27 @@
   display: none;
 }
 
+.workshop-panel-tools:not(:empty) {
+  margin-block: 0.55rem;
+}
+
+.workshop-panel-tools [data-net-workbench-controls] {
+  display: grid;
+  gap: 0.55rem;
+  justify-items: start;
+}
+
+.workshop-panel-tools [data-net-workbench-controls] label {
+  display: grid;
+  width: 100%;
+  gap: 0.35rem;
+}
+
+.workshop-panel-tools [data-net-workbench-controls] input[type="range"] {
+  width: 100%;
+  min-height: 44px;
+}
+
 .workbench-tools button {
   min-width: 44px;
   min-height: 44px;
@@ -54,7 +75,7 @@
   position: absolute;
   inset: 1rem calc(var(--workbench-panel-width) + 2rem) 1rem 0.75rem;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   pointer-events: none;
 }
 
@@ -62,12 +83,6 @@
   position: relative;
   inset: auto;
   grid-row: 1;
-}
-
-.workshop-activity-side .workbench-tools {
-  position: static;
-  grid-row: 2;
-  z-index: 1;
 }
 
 .workbench-tools .net-lesson__fold {

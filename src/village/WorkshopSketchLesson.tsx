@@ -100,6 +100,7 @@ function SketchProblem({
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setMarked(next);
+    if (next.size === find.expected.length) checkSelection(next);
   }
 
   function connect(from: string, to: string) {
@@ -118,10 +119,8 @@ function SketchProblem({
     else setResult({ correct: true });
   }
 
-  function checkSelection() {
-    const matches =
-      marked.size === find.expected.length &&
-      find.expected.every((id) => marked.has(id));
+  function checkSelection(selection: ReadonlySet<string>) {
+    const matches = find.expected.every((id) => selection.has(id));
     if (matches) showCorrect();
     else
       setResult({
@@ -181,8 +180,8 @@ function SketchProblem({
         />,
         visualTarget,
       )}
-      {renderLessonVisual(
-        !finding ? (
+      {!finding &&
+        renderLessonVisual(
           <div
             className="sketch-style-controls"
             role="group"
@@ -213,20 +212,9 @@ function SketchProblem({
             >
               다시 그리기
             </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="workbench-primary"
-            data-testid="sketch-submit"
-            disabled={marked.size === 0}
-            onClick={checkSelection}
-          >
-            정답 확인
-          </button>
-        ),
-        toolTarget,
-      )}
+          </div>,
+          toolTarget,
+        )}
       {result ? (
         <PracticeResultDialog
           correct={result.correct}

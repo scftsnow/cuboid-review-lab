@@ -61,7 +61,6 @@ export function FacesWorkshopLesson({ stepId, quizId, onSubmit, toolTarget, stud
   const [practice, setPractice] = useState<BasePairPractice>(createBasePairPractice);
   const [sideRound, setSideRound] = useState(0);
   const [sideSelection, setSideSelection] = useState<readonly SolidFaceId[]>([]);
-  const [sideConfirmation, setSideConfirmation] = useState<string | null>(null);
   const [baseConfirmed, setBaseConfirmed] = useState(false);
   const sideSubmitted = useRef(false);
   const solidKind = practice.solid;
@@ -84,9 +83,6 @@ export function FacesWorkshopLesson({ stepId, quizId, onSubmit, toolTarget, stud
     [scene],
   );
   const copy = STAGE_COPY[stage];
-  // prettier-ignore
-  const progress = stage === "base-select" ? `${practice.found}/3` : stage === "side-select" ? `${sideSelection.length}/4` : null;
-  const roundLabel = stage === "side-select" ? `${sideRound + 1}/3` : null;
   const sideComplete = sideIds.length > 0 && sideIds.every((id) => sideSelection.includes(id));
   // prettier-ignore
   function oppositeOf(id: SolidFaceId): string { return relationTopology?.faces.find((face) => face.id === id)?.oppositeId ?? ""; }
@@ -117,7 +113,6 @@ export function FacesWorkshopLesson({ stepId, quizId, onSubmit, toolTarget, stud
     if (!quiz || sideSubmitted.current) return;
     sideSubmitted.current = true;
     const reason = sideConfirmationText(sidePair, sideIds);
-    setSideConfirmation(reason);
     onSubmit({ quizId: quiz.id, correct: true, reason, reasonCode: "CORRECT", hint: "", solidKind, stepId, stage, selected: [...next], expected: [...sideIds] });
   }
   // prettier-ignore
@@ -128,7 +123,6 @@ export function FacesWorkshopLesson({ stepId, quizId, onSubmit, toolTarget, stud
     sideSubmitted.current = false;
     setSideRound(0);
     setSideSelection([]);
-    setSideConfirmation(null);
   }, [stage, solidKind]);
   useEffect(() => {
     if (!studyDisplay) return;
@@ -146,9 +140,10 @@ export function FacesWorkshopLesson({ stepId, quizId, onSubmit, toolTarget, stud
   // prettier-ignore
   const confirmBase = stage === "base-select" && practice.found === 3 && solidKind === "cube";
   // prettier-ignore
-  const panel = <div className="workbench-row" role="group" aria-label="면 성질 진행">{roundLabel ? <span data-testid="faces-side-round">{roundLabel}</span> : null}{progress ? <span data-testid="faces-selection-count">{progress}</span> : null}{nextSolid ? <button type="button" data-testid="faces-next-solid" onClick={() => setPractice(advanceBasePairPractice(practice))}>다음 문제</button> : null}{confirmBase && !baseConfirmed ? <button type="button" data-testid="faces-check-answer" onClick={confirmBasePairs}>정답 확인</button> : null}{baseConfirmed ? <span data-testid="faces-base-confirmed">정답 확인 완료</span> : null}{sideComplete && sideRound < SIDE_ROUNDS.length - 1 ? <button type="button" data-testid="faces-side-next" onClick={() => { setSideRound(sideRound + 1); setSideSelection([]); }}>다음 차례</button> : null}{sideConfirmation ? <span data-testid="faces-side-confirmed">{sideConfirmation}</span> : null}</div>;
+  const panel = <div className="workbench-row" role="group" aria-label="면 성질 진행">{nextSolid ? <button type="button" data-testid="faces-next-solid" onClick={() => setPractice(advanceBasePairPractice(practice))}>다음 문제</button> : null}{confirmBase && !baseConfirmed ? <button type="button" data-testid="faces-check-answer" onClick={confirmBasePairs}>정답 확인</button> : null}{sideComplete && sideRound < SIDE_ROUNDS.length - 1 ? <button type="button" data-testid="faces-side-next" onClick={() => { setSideRound(sideRound + 1); setSideSelection([]); }}>다음 차례</button> : null}</div>;
   return (
-    <section data-testid="faces-lesson" aria-label="면의 성질 공방" data-stage={stage} data-solid-kind={solidKind}>
+    <section data-testid="faces-lesson" aria-label="면의 성질 공방" data-stage={stage} data-solid-kind={solidKind}
+      data-pair-count={practice.found} data-side-count={sideSelection.length} data-side-round={sideRound + 1}>
       <p data-testid="faces-explain">{copy.instruction}</p>
       {quizId && !quiz ? <p role="alert" data-testid="faces-quiz-catalog-error">주제 문제 정보를 찾을 수 없습니다.</p> : null}
       {renderLessonVisual(panel, toolTarget)}
