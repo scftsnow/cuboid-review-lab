@@ -225,7 +225,7 @@ test("공방 방 나가기는 기존 버튼 하나로 나온 문으로 돌아간
   await student.reopenWorkshop("NET-C");
   await expect(region(page, "NET-C")).toHaveAttribute(
     "data-step",
-    "net-c-observe",
+    "net-c-intro",
   );
 });
 // prettier-ignore

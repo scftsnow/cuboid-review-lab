@@ -1,6 +1,7 @@
 import type { TopicSpec } from "../lesson/TopicPlayer";
 import {
   FACES_WORKSHOP_STEP_LABELS,
+  NET_WORKSHOP_STEPS,
   TOPICS,
   type TopicId,
 } from "../lesson/topics";
@@ -14,12 +15,11 @@ export const sketchDrawStep = "sketch-full";
 const sketchFindQuiz = TOPICS.SKETCH.quizzes[0].id;
 export const sketchDrawQuiz = TOPICS.SKETCH.quizzes[1].id;
 
-const netHeadings = [
-  "전개도 접고 펼치기",
-  "전개도 구분하기",
-  "접었을 때 만나는 부분 찾기",
-  "전개도 완성하기",
-] as const;
+const netSteps = (prefix: "net-c" | "net-r") =>
+  NET_WORKSHOP_STEPS.map(([step, label]) => ({
+    id: `${prefix}-${step}`,
+    label,
+  }));
 const workshopSteps: Record<
   WorkshopTopicId,
   readonly { id: string; label: string }[]
@@ -34,18 +34,8 @@ const workshopSteps: Record<
     { id: "faces-find", label: FACES_WORKSHOP_STEP_LABELS["faces-find"] },
     { id: "faces-select", label: FACES_WORKSHOP_STEP_LABELS["faces-select"] },
   ],
-  "NET-C": [
-    { id: "net-c-observe", label: netHeadings[0] },
-    { id: "net-c-predict", label: netHeadings[1] },
-    { id: "net-c-correspond", label: netHeadings[2] },
-    { id: "net-c-build", label: netHeadings[3] },
-  ],
-  "NET-R": [
-    { id: "net-r-observe", label: netHeadings[0] },
-    { id: "net-r-predict", label: netHeadings[1] },
-    { id: "net-r-correspond", label: netHeadings[2] },
-    { id: "net-r-build", label: netHeadings[3] },
-  ],
+  "NET-C": netSteps("net-c"),
+  "NET-R": netSteps("net-r"),
 };
 const legacyWorkshopSteps: Readonly<Record<string, string>> = {
   "faces-relations": "faces-select",

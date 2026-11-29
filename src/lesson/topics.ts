@@ -1,5 +1,13 @@
 export type TopicId = "SOLID" | "SKETCH" | "FACES" | "NET-C" | "NET-R";
 
+export const NET_WORKSHOP_STEPS = [
+  ["intro", "전개도란?"],
+  ["observe", "전개도 접고 펼치기"],
+  ["predict", "전개도 구분하기"],
+  ["correspond", "접었을 때 겹치는 점과 선분 찾기"],
+  ["build", "전개도 완성하기"],
+] as const;
+
 export type TopicQuiz = {
   id: string;
   stepId: string;
@@ -116,6 +124,7 @@ const TOPIC_DEFINITIONS: Record<TopicId, TopicDefinition> = {
     titleKo: "정육면체 전개도",
     exhibitKind: "cube",
     stepIds: [
+      "net-c-intro",
       "net-c-observe",
       "net-c-predict",
       "net-c-correspond",
@@ -123,7 +132,7 @@ const TOPIC_DEFINITIONS: Record<TopicId, TopicDefinition> = {
       "net-c-complete",
       "net-c-build",
     ],
-    firstStepId: "net-c-observe",
+    firstStepId: "net-c-intro",
     quizzes: [
       {
         id: "net-c-partial-check",
@@ -147,6 +156,7 @@ const TOPIC_DEFINITIONS: Record<TopicId, TopicDefinition> = {
     titleKo: "직육면체 전개도",
     exhibitKind: "cuboid",
     stepIds: [
+      "net-r-intro",
       "net-r-observe",
       "net-r-predict",
       "net-r-correspond",
@@ -154,7 +164,7 @@ const TOPIC_DEFINITIONS: Record<TopicId, TopicDefinition> = {
       "net-r-complete",
       "net-r-build",
     ],
-    firstStepId: "net-r-observe",
+    firstStepId: "net-r-intro",
     quizzes: [
       {
         id: "net-r-partial-check",

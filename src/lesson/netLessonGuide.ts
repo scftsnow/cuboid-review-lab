@@ -1,4 +1,6 @@
 const stepPrompts: Readonly<Record<string, string>> = {
+  intro:
+    "전개도는 입체도형의 면을 평면에 펼쳐 놓은 그림이에요. 점선은 접는 선이고 실선은 바깥쪽 둘레예요.",
   observe:
     "전개도는 상자를 펼쳐 놓은 모양이에요. 아래 막대를 천천히 움직여 펼친 면들이 상자가 되는 모습을 봐요.",
   predict:
@@ -22,7 +24,7 @@ export function netStepPrompt(
     step === "build" && automatic
       ? "면 여섯 장을 골라 모눈에 붙여 보세요. 여섯 장을 놓으면 상자로 접히는지 바로 확인해요."
       : (stepPrompts[step] ?? "");
-  if (step !== "observe" && step !== "build") return prompt;
+  if (step !== "intro" && step !== "observe" && step !== "build") return prompt;
   const faces =
     kind === "cube"
       ? "정육면체는 크기가 같은 정사각형 여섯 장으로 만들어요."

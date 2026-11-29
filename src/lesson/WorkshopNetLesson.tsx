@@ -8,19 +8,17 @@ import { renderLessonVisual } from "./lessonVisual";
 import { NetBoard } from "./NetBoard";
 import { useNetFoldMotion } from "./useNetFoldMotion";
 import { workshopNetCases, type WorkshopNetKind } from "./workshopNetCases";
-import { buildNetMatchChallenges } from "./workshopNetMatch";
-import WorkshopNetDraw from "./WorkshopNetDraw";
+import { buildNetMatchChallenges, type NetMatchKind } from "./workshopNetMatch";
+import { WorkshopNetDraw } from "./WorkshopNetDraw";
 import { PracticeResultDialog } from "./LessonResultDialog";
 
 type Phase = "observe" | "classify" | "match" | "build";
 type Prediction = boolean | null;
-// prettier-ignore
-type Classification={prediction:Prediction;viewed:boolean;correct:boolean};
+type Classification = "answering" | "folding" | "correct" | "wrong";
 // prettier-ignore
 const REASON_TEXT:Readonly<Record<string,string>>={DISCONNECTED_FACE:"떨어진 면이 있습니다.",FACE_OVERLAP_3D:"접힌 면이 겹칩니다.",EDGE_LENGTH_MISMATCH:"맞닿는 변의 길이가 다릅니다.",OVERLAP_2D:"평면에서 면이 겹칩니다.",UNMATCHED_EDGE:"모서리가 닫히지 않았습니다.",UNMATCHED_VERTEX:"꼭짓점이 닫히지 않았습니다."};
 // prettier-ignore
-const MATCH_PROMPT:Readonly<Record<string,string>>={edge:"강조된 모서리와 접었을 때 만나는 모서리를 고르세요.",vertex:"강조된 꼭짓점과 접었을 때 만나는 꼭짓점을 고르세요.",face:"강조된 면과 접었을 때 만나는 면을 고르세요."};
-const CLASSIFY_QUESTION = "이 전개도는 접힐까요?";
+const MATCH_PROMPT:Readonly<Record<NetMatchKind,string>>={edge:"접었을 때 표시된 선분과 겹치는 선분 한 개를 고르세요.",vertex:"접었을 때 표시된 점과 겹치는 점 두 개를 고르세요."};
 
 // prettier-ignore
 function phaseOf(stepId:string):Phase {if(stepId.includes("observe"))return "observe";if(stepId.includes("predict")||stepId.includes("complete"))return "classify";if(stepId.includes("correspond")||stepId.includes("fix"))return "match";return "build";}
@@ -32,14 +30,16 @@ function quizIdOf(kind: WorkshopNetKind, mode: "partial" | "full"): string {
 // prettier-ignore
 function firstReason(fold:FoldResult):string {return [...new Set(fold.reasons.map((item)=>REASON_TEXT[item.code]??"면의 위치를 확인해 보세요."))][0]??"면의 위치를 확인해 보세요.";}
 
-function classifyExplanation(fold: FoldResult): string {
+function classifyExplanation(fold: FoldResult, solid: string): string {
   return fold.ok
-    ? "이 전개도는 접혀요."
-    : `이 전개도는 접히지 않아요. ${firstReason(fold)}`;
+    ? `이 전개도를 접으면 ${solid}가 돼요.`
+    : `이 전개도를 접어도 ${solid}가 되지 않아요. ${firstReason(fold)}`;
 }
 
 export function WorkshopNetLesson(props: LessonProps): ReactElement {
   const kind: WorkshopNetKind = props.topicId === "NET-R" ? "cuboid" : "cube";
+  const solid = kind === "cube" ? "정육면체" : "직육면체";
+  const classifyQuestion = `이 전개도를 접으면 ${solid}가 될까요?`;
   const [phase] = useState<Phase>(() => phaseOf(props.stepId));
   const cases = useMemo(() => workshopNetCases(kind), [kind]);
   // prettier-ignore
@@ -53,13 +53,13 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   const [observeIndex, setObserveIndex] = useState(0);
   const [reached, setReached] = useState<readonly number[]>([]);
   const [classifyIndex, setClassifyIndex] = useState(0);
-  // prettier-ignore
-  const [classification,setClassification]=useState<Classification>(()=>({prediction:null,viewed:false,correct:false}));
+  const [classification, setClassification] =
+    useState<Classification>("answering");
   const pendingPrediction = useRef<Prediction>(null);
   const [practiceFeedback, setPracticeFeedback] = useState<string | null>(null);
   const [challengeIndex, setChallengeIndex] = useState(0);
-  const [answer, setAnswer] = useState<string | null>(null);
-  const [wrongAnswer, setWrongAnswer] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<readonly string[]>([]);
+  const [wrongAnswer, setWrongAnswer] = useState(false);
   const [drawing, setDrawing] = useState<NetLayout | null>(null);
 
   const motion = useNetFoldMotion((endpoint) => {
@@ -75,25 +75,19 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
       pendingPrediction.current = null;
       const fold = classifyFolds[classifyIndex];
       const correct = prediction === fold.ok;
-      setClassification({
-        prediction,
-        viewed: true,
-        correct,
-      });
+      setClassification(correct ? "correct" : "wrong");
       if (correct) {
         if (classifyIndex + 1 === cases.classify.length) submitClassify();
-        else setPracticeFeedback(classifyExplanation(fold));
+        else setPracticeFeedback(classifyExplanation(fold, solid));
       }
     }
     if (phase === "match") {
       const challenge = challenges[challengeIndex];
-      if (
-        challenge &&
-        answer !== null &&
-        challenge.answerIds.includes(answer)
-      ) {
+      if (challenge && answers.length === challenge.answerIds.length) {
         setPracticeFeedback(
-          "전개도를 접으면 고른 부분과 표시된 부분이 만나요.",
+          challenge.kind === "edge"
+            ? "전개도를 접으면 두 선분이 한 모서리에서 겹쳐요."
+            : "전개도를 접으면 세 점이 한 꼭짓점에서 겹쳐요.",
         );
       }
     }
@@ -115,13 +109,10 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   }
 
   function choosePrediction(prediction: boolean): void {
-    if (
-      pendingPrediction.current !== null ||
-      classification.prediction !== null
-    )
+    if (classification !== "answering" || pendingPrediction.current !== null)
       return;
     pendingPrediction.current = prediction;
-    setClassification({ prediction, viewed: false, correct: false });
+    setClassification("folding");
     motion.reset();
     motion.fold();
   }
@@ -129,27 +120,36 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   function retryClassify(): void {
     pendingPrediction.current = null;
     motion.reset();
-    setClassification({ prediction: null, viewed: false, correct: false });
+    setClassification("answering");
   }
 
   function nextClassify(): void {
-    if (!classification.correct || classifyIndex + 1 >= cases.classify.length)
+    if (
+      classification !== "correct" ||
+      classifyIndex + 1 >= cases.classify.length
+    )
       return;
     pendingPrediction.current = null;
     motion.reset();
-    setClassification({ prediction: null, viewed: false, correct: false });
+    setClassification("answering");
     setClassifyIndex(classifyIndex + 1);
   }
 
   function chooseMatchAnswer(partId: string): void {
-    if (!challenge || answer !== null) return;
+    if (
+      !challenge ||
+      answers.length === challenge.answerIds.length ||
+      answers.includes(partId)
+    )
+      return;
     if (!challenge.answerIds.includes(partId)) {
-      setWrongAnswer(partId);
+      setWrongAnswer(true);
       return;
     }
-    setAnswer(partId);
-    setWrongAnswer(null);
-    motion.fold();
+    const next = [...answers, partId];
+    setAnswers(next);
+    setWrongAnswer(false);
+    if (next.length === challenge.answerIds.length) motion.fold();
   }
 
   function nextChallenge(): void {
@@ -159,8 +159,8 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
     }
     motion.reset();
     setChallengeIndex((value) => value + 1);
-    setAnswer(null);
-    setWrongAnswer(null);
+    setAnswers([]);
+    setWrongAnswer(false);
   }
 
   function confirmPractice(): void {
@@ -173,7 +173,7 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
     props.onSubmit({
       quizId: quizIdOf(kind, "partial"),
       correct: true,
-      reason: `${classifyExplanation(classifyFolds[classifyIndex])} 전개도 ${cases.classify.length}개를 모두 맞혔어요.`,
+      reason: `${classifyExplanation(classifyFolds[classifyIndex], solid)} 문제 ${cases.classify.length}개를 모두 맞혔어요.`,
     });
   }
 
@@ -192,16 +192,18 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
     phase === "observe"
       ? "슬라이더를 움직여 전개도가 접히는 모습을 살펴보세요."
       : phase === "classify"
-        ? CLASSIFY_QUESTION
+        ? classifyQuestion
         : phase === "match"
           ? challenge
             ? MATCH_PROMPT[challenge.kind]
-            : "강조된 부분과 접었을 때 만나는 평면 부분을 고르세요."
-          : "빠진 면을 그리세요. 맞닿는 변은 점선, 바깥쪽 변은 실선으로 그려요.";
+            : "접었을 때 겹치는 점과 선분을 찾아보세요."
+          : "여섯째 면을 붙일 자리를 찾아 그리세요. 새 면이 기존 면과 맞닿는 변은 점선, 바깥쪽 변은 실선으로 그려요.";
   const matchFlat = phase === "match" && motion.progress === 0;
+  const matchedParts =
+    phase === "match" && challenge ? [challenge.clueId, ...answers] : undefined;
   // prettier-ignore
   const foldVisual=<FoldView layout={currentLayout} foldResult={currentFold} foldProgress={motion.progress}
-    selectedPartId={phase==="match"&&challenge?challenge.clueId:null} readOnly studyDisplay={props.studyDisplay}
+    highlightedPartIds={matchedParts} readOnly studyDisplay={props.studyDisplay}
     studyScale={1.8} visible={phase!=="build"&&!matchFlat}/>;
   // prettier-ignore
   const controls=<div className="net-workbench-actions" data-net-workbench-controls="" data-phase={phase}>
@@ -213,22 +215,22 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
         : <button type="button" data-net-observe-continue="" disabled={!reached.includes(observeIndex)} onClick={()=>props.onPracticeComplete?.()}>다음 활동</button>}
     </>:null}
     {phase==="classify"?<>
-      <p data-net-current-action="" data-net-classify-question=""><span data-net-classify-progress="">문제 {classifyIndex+1}/{cases.classify.length}</span> {CLASSIFY_QUESTION}</p>
-      {classification.viewed?null:<div role="group" aria-label="접힘 예측">
-        <button type="button" data-net-classify-predict="true" onClick={()=>choosePrediction(true)}>접혀요</button>
-        <button type="button" data-net-classify-predict="false" onClick={()=>choosePrediction(false)}>접히지 않아요</button>
-      </div>}
-      {classification.viewed?<>
-        {!classification.correct?<p role="status" data-net-classify-feedback="">다시 생각해 보세요. {classifyExplanation(classifyFolds[classifyIndex])}</p>:null}
-        {!classification.correct?<button type="button" data-net-classify-retry="" onClick={retryClassify}>다시 고르기</button>:null}
+      <p data-net-current-action="" data-net-classify-question=""><span data-net-classify-progress="">문제 {classifyIndex+1}/{cases.classify.length}</span> {classifyQuestion}</p>
+      {classification==="answering"?<div role="group" aria-label="접힘 예측">
+        <button type="button" data-net-classify-predict="true" onClick={()=>choosePrediction(true)}>돼요</button>
+        <button type="button" data-net-classify-predict="false" onClick={()=>choosePrediction(false)}>되지 않아요</button>
+      </div>:null}
+      {classification==="wrong"?<>
+        <p role="status" data-net-classify-feedback="">다시 생각해 보세요. {classifyExplanation(classifyFolds[classifyIndex],solid)}</p>
+        <button type="button" data-net-classify-retry="" onClick={retryClassify}>다시 고르기</button>
       </>:null}
     </>:null}
-    {phase==="match"&&wrongAnswer?<p role="status" data-net-match-feedback="">다시 골라 보세요.</p>:null}
+    {phase==="match"&&challenge&&matchFlat&&answers.length<challenge.answerIds.length&&(wrongAnswer||answers.length>0)?<p role="status" data-net-match-feedback="">{wrongAnswer?"다시 골라 보세요.":`${challenge.answerIds.length-answers.length}개 더 찾아보세요.`}</p>:null}
     {phase==="build"&&drawing?<p role="status" data-net-build-status="">완성한 전개도를 저장했습니다.</p>:null}
   </div>;
   // prettier-ignore
   const visual=phase==="build"?<WorkshopNetDraw layout={cases.draw.layout} missingFace={cases.draw.missingFace} visualTarget={props.visualTarget} toolTarget={props.toolTarget} onComplete={completeDrawing}/>:<>
-    {matchFlat&&challenge ? <NetBoard kind={kind} mode="predict" sideLengths={cases.match.sideLengths} layout={cases.match} editable={false} pickKind={challenge.kind} highlightedPartIds={answer?[challenge.clueId,answer]:[challenge.clueId]} selectedPartId={answer} onSelect={chooseMatchAnswer}/> : null}
+    {matchFlat&&challenge ? <NetBoard kind={kind} mode="predict" sideLengths={cases.match.sideLengths} layout={cases.match} editable={false} workshopParts pickKind={challenge.kind} highlightedPartIds={matchedParts} onSelect={chooseMatchAnswer}/> : null}
     {foldVisual}
   </>;
 

@@ -2,6 +2,7 @@ import { useRef, useState, type PointerEvent } from "react";
 import type { NetFace, NetLayout } from "../geometry/netLayout";
 import { rectOf, type Point2 } from "../geometry/netLayoutGeometry";
 import { renderLessonVisual } from "./lessonVisual";
+import { NetLinework } from "./NetLinework";
 import {
   completeWorkshopDrawing,
   drawingBounds,
@@ -92,6 +93,7 @@ export function WorkshopNetDraw({
     <svg
       className="net-grid"
       data-net-draw-grid=""
+      data-workshop-net-parts=""
       aria-label="전개도 그리기 격자"
       viewBox={[
         bounds.left - 0.2,
@@ -144,6 +146,15 @@ export function WorkshopNetDraw({
           )
         );
       })}
+      <NetLinework
+        layout={layout}
+        hideUnder={{
+          bounds,
+          segments: [...strokes, ...(preview ? [preview] : [])].filter(
+            (stroke) => stroke.style === "dashed",
+          ),
+        }}
+      />
       {strokes.map((stroke, index) => (
         <StrokeLine key={index} stroke={stroke} />
       ))}
@@ -237,5 +248,3 @@ function StrokeLine({
     />
   );
 }
-
-export default WorkshopNetDraw;

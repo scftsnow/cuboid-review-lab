@@ -46,6 +46,40 @@
   font-size: 0.22px;
 }
 
+[data-workshop-net-parts] .net-face-shape {
+  stroke: none;
+}
+
+[data-workshop-net-parts] :is(.net-edge-hit, .net-vertex-hit) {
+  opacity: 0;
+}
+
+.net-linework line {
+  stroke: #163b57;
+  stroke-width: 2px;
+}
+
+.net-linework [data-net-line="fold"] {
+  stroke-dasharray: 6 4;
+}
+
+.net-linework [data-highlighted-2d] {
+  stroke: #c75719;
+  stroke-width: 3px;
+}
+
+.net-workshop-vertex {
+  fill: #ffc857;
+  stroke: #163b57;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+[data-highlighted-2d] > .net-workshop-vertex {
+  fill: #ff7a3d;
+  stroke: #8a2b06;
+}
+
 .workshop-topic
   .workshop-topic-visual
   :is(.net-edge-hit, .net-vertex-hit):not([data-highlighted-2d]) {
@@ -97,17 +131,14 @@
 }
 
 .workshop-topic
-  .workshop-topic-visual[data-net-workbench]:has(
-    [data-net-draw-grid],
-    [data-pick-kind]
-  ) {
+  .workshop-topic-visual[data-net-workbench]:has([data-workshop-net-parts]) {
   width: min(100%, 38rem);
   height: min(78dvh, 38rem);
 }
 
 .workshop-topic
   .workshop-topic-visual[data-net-workbench]
-  :is([data-net-draw-grid], [data-pick-kind] .net-grid) {
+  [data-workshop-net-parts] {
   max-height: 100%;
 }
 
@@ -117,10 +148,7 @@
     height: min(46dvh, 26rem);
   }
   .workshop-topic
-    .workshop-topic-visual[data-net-workbench]:has(
-      [data-net-draw-grid],
-      [data-pick-kind]
-    ) {
+    .workshop-topic-visual[data-net-workbench]:has([data-workshop-net-parts]) {
     height: min(48dvh, 32rem);
   }
 }

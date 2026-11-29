@@ -2,6 +2,7 @@ import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, ReactElement } from "react";
 import type { NetFace, NetLayout } from "../geometry/netLayout";
 import { renderLessonVisual } from "./lessonVisual";
+import { NetLinework } from "./NetLinework";
 // prettier-ignore
 import { expectedFaceInventory, rotateNetFace, translateNetFace } from "../geometry/netLayout";
 import "./netBoard.css";
@@ -14,7 +15,7 @@ type Point = [number, number];
 // prettier-ignore
 type Props={kind:'cube'|'cuboid';mode?:Mode|null;sideLengths:readonly [number,number,number];editable?:boolean;
   layout?:NetLayout|null;selectedPartId?:string|null;highlightedPartIds?:readonly string[]|null;
-  fixedFaceIds?:readonly string[];controlTarget?:HTMLElement|null;pickKind?:"edge"|"vertex"|"face";onChange?:(layout:NetLayout)=>void;
+  fixedFaceIds?:readonly string[];controlTarget?:HTMLElement|null;pickKind?:"edge"|"vertex"|"face";workshopParts?:boolean;onChange?:(layout:NetLayout)=>void;
   onSelect?:(partId:string)=>void;onNotice?:(code:Notice)=>void};
 // prettier-ignore
 const MODES:readonly Mode[]=['predict','repair','partial','blank'],EDGES=[0,1,2,3] as const;
@@ -52,7 +53,7 @@ function knownPartIdsOf(faces:readonly NetFace[]):ReadonlySet<string> {
 }
 // prettier-ignore
 export function NetBoard(props:Props):ReactElement|null {
-  const {kind,mode,sideLengths,layout,selectedPartId,highlightedPartIds,fixedFaceIds,controlTarget,pickKind,onChange,onSelect,onNotice,editable=true}=props;
+  const {kind,mode,sideLengths,layout,selectedPartId,highlightedPartIds,fixedFaceIds,controlTarget,pickKind,workshopParts,onChange,onSelect,onNotice,editable=true}=props;
   const validKind=kind==='cube'||kind==='cuboid';
   const validSides=Array.isArray(sideLengths)&&sideLengths.length===3&&
     sideLengths.every(v=>Number.isFinite(v)&&v>0)&&
@@ -98,7 +99,7 @@ export function NetBoard(props:Props):ReactElement|null {
   if(!validKind||!validSides)return null;
   const rects=faces.map(rectOf),bounds=boundsOf(rects),notify=(code:Notice)=>onNotice?.(code);
   // prettier-ignore
-  const viewBox = pickKind && rects.length ? (() => { const left=Math.min(...rects.map(r=>r.x)), top=Math.min(...rects.map(r=>r.y)), right=Math.max(...rects.map(r=>r.x+r.w)), bottom=Math.max(...rects.map(r=>r.y+r.h)); return [left-0.5,top-0.5,right-left+1,bottom-top+1].join(" "); })() : `${bounds.minX-0.5} ${bounds.minY-0.5} ${bounds.maxX-bounds.minX+2} ${bounds.maxY-bounds.minY+2}`;
+  const viewBox = (pickKind || workshopParts) && rects.length ? (() => { const left=Math.min(...rects.map(r=>r.x)), top=Math.min(...rects.map(r=>r.y)), right=Math.max(...rects.map(r=>r.x+r.w)), bottom=Math.max(...rects.map(r=>r.y+r.h)); return [left-0.5,top-0.5,right-left+1,bottom-top+1].join(" "); })() : `${bounds.minX-0.5} ${bounds.minY-0.5} ${bounds.maxX-bounds.minX+2} ${bounds.maxY-bounds.minY+2}`;
   const highlight=(partId:string)=>highlights.has(partId)?{'data-highlighted-2d':''}:{};
   const choose=(partId:string,event:MouseEvent)=>{event.stopPropagation();onSelect?.(partId)};
   const place=(x:number,y:number,event:MouseEvent)=>{
@@ -147,8 +148,8 @@ export function NetBoard(props:Props):ReactElement|null {
           },item.width+'×'+item.height);
         })}
       </div>, controlTarget)}
-      <svg className="net-grid" aria-label={pickKind ? "짝을 고르는 전개도" : "전개도 격자"} viewBox={viewBox}>
-        {!pickKind && Array.from({length:bounds.maxY-bounds.minY+1},(_row,row)=>
+      <svg className="net-grid" data-workshop-net-parts={workshopParts?"":undefined} aria-label={pickKind ? "짝을 고르는 전개도" : "전개도 격자"} viewBox={viewBox}>
+        {!pickKind && !workshopParts && Array.from({length:bounds.maxY-bounds.minY+1},(_row,row)=>
           Array.from({length:bounds.maxX-bounds.minX+1},(_cell,column)=>{
             const x=bounds.minX+column,y=bounds.minY+row;
             if(rects.some(r=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h))return null;
@@ -166,13 +167,17 @@ export function NetBoard(props:Props):ReactElement|null {
               return <rect key={partId} className="net-edge-hit" data-part-id={partId} {...highlight(partId)}
                 x={band.x} y={band.y} width={band.w} height={band.h} pointerEvents={!pickKind||pickKind==="edge"?"auto":"none"} onClick={event=>choose(partId,event)} />;
             })}
-            {vertices(rect).map((point,index)=>{
+            {(!workshopParts || pickKind==="vertex") && vertices(rect).map((point,index)=>{
               const partId=face.id+':vertex:'+index;
-              return <circle key={partId} className="net-vertex-hit" data-part-id={partId} {...highlight(partId)}
-                cx={point[0]} cy={point[1]} r={0.18} pointerEvents={!pickKind||pickKind==="vertex"?"auto":"none"} onClick={event=>choose(partId,event)} />;
+              return <g key={partId} {...highlight(partId)}>
+                {workshopParts?<circle className="net-workshop-vertex" cx={point[0]} cy={point[1]} r={0.07} pointerEvents="none"/>:null}
+                <circle className="net-vertex-hit" data-part-id={partId} {...highlight(partId)}
+                  cx={point[0]} cy={point[1]} r={0.18} pointerEvents={!pickKind||pickKind==="vertex"?"auto":"none"} onClick={event=>choose(partId,event)} />
+              </g>;
             })}
           </g>;
         })}
+        {workshopParts?<NetLinework layout={boardLayout} highlighted={highlights}/>:null}
       </svg>
       {!pickKind && (editable || selected || highlights.size > 0) && renderLessonVisual(<div className="net-board-actions" role="group" aria-label="전개도 조작">
         {editable && <button type="button" data-board-action="rotate" disabled={!active} onClick={rotate}>면 돌리기</button>}

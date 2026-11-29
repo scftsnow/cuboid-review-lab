@@ -7,6 +7,7 @@ import {
 } from "../lesson/TopicPlayer";
 import { TOPICS } from "../lesson/topics";
 import { WorkshopNetLesson } from "../lesson/WorkshopNetLesson";
+import { WorkshopNetIntroduction } from "../lesson/WorkshopNetIntroduction";
 import { getExhibit, getState } from "../progress/store";
 import { applyWorkshopQuizReward } from "../progress/workshopRewardInventory";
 import { WorkshopNetEditor } from "./WorkshopNetEditor";
@@ -36,6 +37,8 @@ const explainFaces = (quizId: string) =>
     : "두 밑면과 수직으로 만나는 나머지 네 면이 옆면이에요.";
 
 const netLessonRegistry: LessonRegistry = {
+  "NET-C:net-c-intro": WorkshopNetIntroduction,
+  "NET-R:net-r-intro": WorkshopNetIntroduction,
   "NET-C": WorkshopNetLesson,
   "NET-R": WorkshopNetLesson,
 };
