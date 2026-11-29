@@ -2,8 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 // prettier-ignore
 import type { LessonProps } from "./TopicPlayer";
-// prettier-ignore
-import { renderLessonVisual } from "./lessonVisual";
+import { PracticeResultDialog } from "./LessonResultDialog";
 // prettier-ignore
 import { FACES_WORKSHOP_STEP_LABELS, findTopic } from "./topics";
 // prettier-ignore
@@ -54,14 +53,14 @@ function isFaceId(id: string | null): id is SolidFaceId { return id !== null && 
 function sideConfirmationText(pair: readonly [SolidFaceId, SolidFaceId], sides: readonly SolidFaceId[]): string { const names = sides.map((id) => FACE_LABELS[id]).join(", "); return FACE_LABELS[pair[0]] + "과 " + FACE_LABELS[pair[1]] + "을 밑면쌍으로 두고 두 밑면과 수직으로 만나는 옆면 네 개(" + names + ")를 모두 찾았습니다."; }
 
 // prettier-ignore
-export function FacesWorkshopLesson({ stepId, quizId, onSubmit, toolTarget, studyDisplay }: LessonProps) {
+export function FacesWorkshopLesson({ stepId, quizId, onSubmit, studyDisplay }: LessonProps) {
   const quizKind = quizId ? FACES_QUIZZES.find((quiz) => quiz.id === quizId)?.kind : undefined;
   const stage = stageOf(stepId, quizKind);
   const quiz = resolveQuiz(quizId, stepId, stage);
   const [practice, setPractice] = useState<BasePairPractice>(createBasePairPractice);
   const [sideRound, setSideRound] = useState(0);
   const [sideSelection, setSideSelection] = useState<readonly SolidFaceId[]>([]);
-  const [baseConfirmed, setBaseConfirmed] = useState(false);
+  const [practiceFeedback, setPracticeFeedback] = useState<string | null>(null);
   const sideSubmitted = useRef(false);
   const solidKind = practice.solid;
   // prettier-ignore
@@ -83,7 +82,6 @@ export function FacesWorkshopLesson({ stepId, quizId, onSubmit, toolTarget, stud
     [scene],
   );
   const copy = STAGE_COPY[stage];
-  const sideComplete = sideIds.length > 0 && sideIds.every((id) => sideSelection.includes(id));
   // prettier-ignore
   function oppositeOf(id: SolidFaceId): string { return relationTopology?.faces.find((face) => face.id === id)?.oppositeId ?? ""; }
   // prettier-ignore
@@ -99,26 +97,43 @@ export function FacesWorkshopLesson({ stepId, quizId, onSubmit, toolTarget, stud
       return;
     }
     setPractice(next);
-  }
-  function confirmBasePairs(): void {
-    if (baseConfirmed || practice.found !== 3 || practice.solid !== "cube") return;
-    submitBase(true, practice.pairs.flat(), practice.pairs.flat(), "마주 보는 평행한 세 쌍을 모두 찾았습니다.", "CORRECT", "");
-    setBaseConfirmed(true);
+    if (next.found === practice.found || !isFaceId(oppositeId)) return;
+    const pairExplanation = `${FACE_LABELS[oppositeId]}과 ${FACE_LABELS[id]}은 마주 보는 평행한 면이에요.`;
+    const explanation = next.found === 3 ? `${pairExplanation} 밑면쌍 세 개를 모두 찾았어요.` : pairExplanation;
+    if (next.found === 3 && next.solid === "cube" && quiz) {
+      const selected = next.pairs.flat();
+      submitBase(true, selected, selected, explanation, "CORRECT", "");
+    } else setPracticeFeedback(explanation);
   }
   function handleSidePick(id: string | null): void {
     if (!isFaceId(id) || sidePair.includes(id) || sideSelection.includes(id) || !sideIds.includes(id)) return;
     const next = [...sideSelection, id];
     setSideSelection(next);
-    if (!sideIds.every((faceId) => next.includes(faceId)) || sideRound < SIDE_ROUNDS.length - 1) return;
-    if (!quiz || sideSubmitted.current) return;
-    sideSubmitted.current = true;
+    if (!sideIds.every((faceId) => next.includes(faceId))) return;
     const reason = sideConfirmationText(sidePair, sideIds);
+    if (!quiz || sideRound < SIDE_ROUNDS.length - 1) {
+      setPracticeFeedback(reason);
+      return;
+    }
+    if (sideSubmitted.current) return;
+    sideSubmitted.current = true;
     onSubmit({ quizId: quiz.id, correct: true, reason, reasonCode: "CORRECT", hint: "", solidKind, stepId, stage, selected: [...next], expected: [...sideIds] });
   }
+
+  function confirmPractice(): void {
+    setPracticeFeedback(null);
+    if (stage === "base-select" && practice.found === 3 && solidKind === "cuboid") {
+      setPractice(advanceBasePairPractice(practice));
+    }
+    if (stage === "side-select" && sideRound < SIDE_ROUNDS.length - 1) {
+      setSideRound(sideRound + 1);
+      setSideSelection([]);
+    }
+  }
   // prettier-ignore
-  function handlePick(id: string | null): void { if (stage === "base-select") handleBasePick(id); if (stage === "side-select") handleSidePick(id); }
+  function handlePick(id: string | null): void { if (practiceFeedback) return; if (stage === "base-select") handleBasePick(id); if (stage === "side-select") handleSidePick(id); }
   // prettier-ignore
-  useStudyDisplay(studyDisplay, scene?.scene ?? null, facePickables, { scale: 1.05, onPick: handlePick });
+  useStudyDisplay(studyDisplay, scene?.scene ?? null, facePickables, { scale: solidKind === "cube" ? 0.94 : 1.05, onPick: handlePick });
   useEffect(() => {
     sideSubmitted.current = false;
     setSideRound(0);
@@ -135,18 +150,12 @@ export function FacesWorkshopLesson({ stepId, quizId, onSubmit, toolTarget, stud
     studyDisplay.highlight(facePickables, Object.keys(colors), colors);
   }, [facePickables, practice, sidePair, sideSelection, stage, studyDisplay]);
   if (!studyDisplay) return null;
-  // prettier-ignore
-  const nextSolid = stage === "base-select" && practice.found === 3 && solidKind === "cuboid";
-  // prettier-ignore
-  const confirmBase = stage === "base-select" && practice.found === 3 && solidKind === "cube";
-  // prettier-ignore
-  const panel = <div className="workbench-row" role="group" aria-label="면 성질 진행">{nextSolid ? <button type="button" data-testid="faces-next-solid" onClick={() => setPractice(advanceBasePairPractice(practice))}>다음 문제</button> : null}{confirmBase && !baseConfirmed ? <button type="button" data-testid="faces-check-answer" onClick={confirmBasePairs}>정답 확인</button> : null}{sideComplete && sideRound < SIDE_ROUNDS.length - 1 ? <button type="button" data-testid="faces-side-next" onClick={() => { setSideRound(sideRound + 1); setSideSelection([]); }}>다음 차례</button> : null}</div>;
   return (
     <section data-testid="faces-lesson" aria-label="면의 성질 공방" data-stage={stage} data-solid-kind={solidKind}
       data-pair-count={practice.found} data-side-count={sideSelection.length} data-side-round={sideRound + 1}>
       <p data-testid="faces-explain">{copy.instruction}</p>
       {quizId && !quiz ? <p role="alert" data-testid="faces-quiz-catalog-error">주제 문제 정보를 찾을 수 없습니다.</p> : null}
-      {renderLessonVisual(panel, toolTarget)}
+      {practiceFeedback ? <PracticeResultDialog correct explanation={practiceFeedback} onConfirm={confirmPractice} /> : null}
     </section>
   );
 }

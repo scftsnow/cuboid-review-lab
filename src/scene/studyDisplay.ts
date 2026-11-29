@@ -16,6 +16,7 @@ export type StudyModel = {
 
 export type StudyDisplay = {
   show(model: StudyModel): () => void;
+  refreshBounds?: () => void;
   highlight(
     pickables: readonly Object3D[],
     selected: readonly string[],

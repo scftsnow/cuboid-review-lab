@@ -12,10 +12,15 @@ import {
 import { attachScenePointer } from "../scene/pointer";
 import type { StudyModel } from "../scene/studyDisplay";
 import { benchSurface } from "./workshopRoom";
-
 export type { StudyModel };
 
 export const WORKSHOP_DISPLAY_LIFT = 0.91;
+
+export function workshopModelHeight(display: Group, restingY: number): number {
+  const bottom = new Box3().setFromObject(display, true).min.y;
+  const lift = benchSurface.y + 0.04 - bottom;
+  return Math.max(restingY, display.position.y + lift);
+}
 
 const NARROW_VIEW_NDC_X = -0.48;
 const NARROW_VIEW_TARGET_X = -0.2;
@@ -99,6 +104,17 @@ export function createWorkshopModel(
   let detach: (() => void) | undefined;
   let currentSource: Scene | undefined;
 
+  function refreshBounds() {
+    if (!benchMounted || !currentSource) return;
+    display.position.y = workshopModelHeight(display, home.y);
+  }
+
+  function rotate(deltaX: number, deltaY: number) {
+    display.rotation.y += deltaX * 0.008;
+    display.rotation.x += deltaY * 0.008;
+    refreshBounds();
+  }
+
   function show({
     source,
     pickables,
@@ -128,6 +144,7 @@ export function createWorkshopModel(
       canvas.style.transform = fit;
     }
     for (const part of [...source.children]) display.add(part);
+    refreshBounds();
     for (const part of pickables) {
       if (part instanceof Mesh && part.material instanceof MeshBasicMaterial) {
         original.set(part.material, {
@@ -140,10 +157,7 @@ export function createWorkshopModel(
       detach = attachPointer({
         element: canvas,
         camera,
-        rotate(deltaX, deltaY) {
-          display.rotation.y += deltaX * 0.008;
-          display.rotation.x += deltaY * 0.008;
-        },
+        rotate,
       });
     } else {
       detach = attachScenePointer({
@@ -153,10 +167,7 @@ export function createWorkshopModel(
         canPick: canPick && ((part) => canPick(part.userData.pickId)),
         onGesture(gesture) {
           if (gesture.kind === "tap") onPick(gesture.pickId);
-          if (gesture.kind === "rotate") {
-            display.rotation.y += gesture.deltaX * 0.008;
-            display.rotation.x += gesture.deltaY * 0.008;
-          }
+          if (gesture.kind === "rotate") rotate(gesture.deltaX, gesture.deltaY);
         },
       });
     }
@@ -204,7 +215,6 @@ export function createWorkshopModel(
     currentSource = undefined;
     original.clear();
   }
-
   function anchorOverlay(element: HTMLElement) {
     const anchor = benchSurface.clone();
     anchor.y += 0.52;
@@ -236,5 +246,5 @@ export function createWorkshopModel(
     };
   }
 
-  return { show, highlight, clear, anchorOverlay };
+  return { show, highlight, clear, anchorOverlay, refreshBounds };
 }

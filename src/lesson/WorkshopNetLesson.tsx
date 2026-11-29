@@ -10,6 +10,7 @@ import { useNetFoldMotion } from "./useNetFoldMotion";
 import { workshopNetCases, type WorkshopNetKind } from "./workshopNetCases";
 import { buildNetMatchChallenges } from "./workshopNetMatch";
 import WorkshopNetDraw from "./WorkshopNetDraw";
+import { PracticeResultDialog } from "./LessonResultDialog";
 
 type Phase = "observe" | "classify" | "match" | "build";
 type Prediction = boolean | null;
@@ -31,6 +32,12 @@ function quizIdOf(kind: WorkshopNetKind, mode: "partial" | "full"): string {
 // prettier-ignore
 function firstReason(fold:FoldResult):string {return [...new Set(fold.reasons.map((item)=>REASON_TEXT[item.code]??"면의 위치를 확인해 보세요."))][0]??"면의 위치를 확인해 보세요.";}
 
+function classifyExplanation(fold: FoldResult): string {
+  return fold.ok
+    ? "이 전개도는 접혀요."
+    : `이 전개도는 접히지 않아요. ${firstReason(fold)}`;
+}
+
 export function WorkshopNetLesson(props: LessonProps): ReactElement {
   const kind: WorkshopNetKind = props.topicId === "NET-R" ? "cuboid" : "cube";
   const [phase] = useState<Phase>(() => phaseOf(props.stepId));
@@ -49,12 +56,10 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   // prettier-ignore
   const [classification,setClassification]=useState<Classification>(()=>({prediction:null,viewed:false,correct:false}));
   const pendingPrediction = useRef<Prediction>(null);
-  const [classifySubmitted, setClassifySubmitted] = useState(false);
+  const [practiceFeedback, setPracticeFeedback] = useState<string | null>(null);
   const [challengeIndex, setChallengeIndex] = useState(0);
   const [answer, setAnswer] = useState<string | null>(null);
   const [wrongAnswer, setWrongAnswer] = useState<string | null>(null);
-  // prettier-ignore
-  const [confirmed,setConfirmed]=useState<readonly boolean[]>(()=>challenges.map(()=>false));
   const [drawing, setDrawing] = useState<NetLayout | null>(null);
 
   const motion = useNetFoldMotion((endpoint) => {
@@ -68,11 +73,17 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
       const prediction = pendingPrediction.current;
       if (prediction === null) return;
       pendingPrediction.current = null;
+      const fold = classifyFolds[classifyIndex];
+      const correct = prediction === fold.ok;
       setClassification({
         prediction,
         viewed: true,
-        correct: prediction === classifyFolds[classifyIndex].ok,
+        correct,
       });
+      if (correct) {
+        if (classifyIndex + 1 === cases.classify.length) submitClassify();
+        else setPracticeFeedback(classifyExplanation(fold));
+      }
     }
     if (phase === "match") {
       const challenge = challenges[challengeIndex];
@@ -81,10 +92,8 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
         answer !== null &&
         challenge.answerIds.includes(answer)
       ) {
-        setConfirmed((current) =>
-          current.map((value, index) =>
-            index === challengeIndex ? true : value,
-          ),
+        setPracticeFeedback(
+          "전개도를 접으면 고른 부분과 표시된 부분이 만나요.",
         );
       }
     }
@@ -95,8 +104,6 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   // prettier-ignore
   const currentFold=phase==="observe"?observeFolds[observeIndex]:phase==="classify"?classifyFolds[classifyIndex]:phase==="match"?matchFold:drawFold;
   const challenge = challenges[challengeIndex] ?? null;
-  // prettier-ignore
-  const matchReady=challenges.length>0&&confirmed.length===challenges.length&&confirmed.every(Boolean);
 
   useEffect(() => {
     if (!props.stepId.includes("build")) motion.reset();
@@ -135,37 +142,38 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   }
 
   function chooseMatchAnswer(partId: string): void {
-    if (!challenge || confirmed[challengeIndex]) return;
+    if (!challenge || answer !== null) return;
     if (!challenge.answerIds.includes(partId)) {
-      setAnswer(null);
       setWrongAnswer(partId);
       return;
     }
     setAnswer(partId);
     setWrongAnswer(null);
+    motion.fold();
   }
 
   function nextChallenge(): void {
-    if (!confirmed[challengeIndex] || challengeIndex + 1 >= challenges.length)
+    if (challengeIndex + 1 >= challenges.length) {
+      props.onPracticeComplete?.();
       return;
+    }
     motion.reset();
     setChallengeIndex((value) => value + 1);
     setAnswer(null);
     setWrongAnswer(null);
   }
 
+  function confirmPractice(): void {
+    setPracticeFeedback(null);
+    if (phase === "classify") nextClassify();
+    if (phase === "match") nextChallenge();
+  }
+
   function submitClassify(): void {
-    if (
-      !classification.correct ||
-      classifyIndex + 1 !== cases.classify.length ||
-      classifySubmitted
-    )
-      return;
-    setClassifySubmitted(true);
     props.onSubmit({
       quizId: quizIdOf(kind, "partial"),
       correct: true,
-      reason: "전개도 " + cases.classify.length + "개를 접어 확인했습니다.",
+      reason: `${classifyExplanation(classifyFolds[classifyIndex])} 전개도 ${cases.classify.length}개를 모두 맞혔어요.`,
     });
   }
 
@@ -211,15 +219,11 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
         <button type="button" data-net-classify-predict="false" onClick={()=>choosePrediction(false)}>접히지 않아요</button>
       </div>}
       {classification.viewed?<>
-        <p role="status" data-net-classify-feedback="" style={{margin:0}}>{classification.correct?"맞았어요. ":"다시 생각해 보세요. "}{classifyFolds[classifyIndex].ok?"이 전개도는 접혀요.":"이 전개도는 접히지 않아요."}{classifyFolds[classifyIndex].ok?"":" "+firstReason(classifyFolds[classifyIndex])}</p>
-        {classification.correct?(classifyIndex+1===cases.classify.length?<button type="button" data-net-classify-submit="" disabled={classifySubmitted} onClick={submitClassify}>{classifySubmitted?"제출 완료":"다음 활동"}</button>:<button type="button" data-net-classify-next="" onClick={nextClassify}>다음 문제</button>):<button type="button" data-net-classify-retry="" onClick={retryClassify}>다시 고르기</button>}
+        {!classification.correct?<p role="status" data-net-classify-feedback="">다시 생각해 보세요. {classifyExplanation(classifyFolds[classifyIndex])}</p>:null}
+        {!classification.correct?<button type="button" data-net-classify-retry="" onClick={retryClassify}>다시 고르기</button>:null}
       </>:null}
     </>:null}
-    {phase==="match"&&challenge?<>
-      <p role="status" data-net-match-feedback="">{wrongAnswer?"다시 골라 보세요.":confirmed[challengeIndex]?"접어서 확인했습니다.":answer?"접어서 확인해 보세요.":null}</p>
-      <button type="button" data-net-match-fold="" disabled={!answer||confirmed[challengeIndex]} onClick={()=>motion.fold()}>접어 확인</button>
-      {challengeIndex+1<challenges.length?<button type="button" data-net-match-next="" disabled={!confirmed[challengeIndex]} onClick={nextChallenge}>다음 문제</button>:<button type="button" data-net-match-continue="" disabled={!matchReady} onClick={()=>props.onPracticeComplete?.()}>다음 활동</button>}
-    </>:null}
+    {phase==="match"&&wrongAnswer?<p role="status" data-net-match-feedback="">다시 골라 보세요.</p>:null}
     {phase==="build"&&drawing?<p role="status" data-net-build-status="">완성한 전개도를 저장했습니다.</p>:null}
   </div>;
   // prettier-ignore
@@ -232,6 +236,7 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   return <section className="workshop-net-lesson" data-net-workbench="" data-topic={props.topicId} data-phase={phase}>
     {renderLessonVisual(controls,props.toolTarget)}
     {renderLessonVisual(visual,props.visualTarget)}
+    {practiceFeedback?<PracticeResultDialog correct explanation={practiceFeedback} onConfirm={confirmPractice}/>:null}
   </section>;
 }
 

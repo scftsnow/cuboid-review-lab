@@ -1,6 +1,10 @@
 import type { CDPSession, Page } from "@playwright/test";
 import { Group, Mesh, Raycaster, Vector2, Vector3, type Object3D } from "three";
 import { benchSurface } from "../../src/village/workshopRoom";
+import {
+  workshopModelHeight,
+  WORKSHOP_DISPLAY_LIFT,
+} from "../../src/village/workshopModel";
 import { createVillageCamera } from "../../src/village/villageCamera";
 
 type Point = { x: number; y: number };
@@ -81,10 +85,11 @@ function projectPick(
   cameraModel.camera.updateMatrixWorld(true);
   const display = new Group();
   display.position.copy(benchSurface);
-  display.position.y += 0.91;
+  display.position.y += WORKSHOP_DISPLAY_LIFT;
   display.rotation.set(rotation.x, rotation.y, 0);
   display.scale.setScalar(scale);
   display.add(...pickables);
+  display.position.y = workshopModelHeight(display, display.position.y);
   display.updateMatrixWorld(true);
   const part = pickables.find((node) => node.userData.pickId === id);
   if (!(part instanceof Mesh)) return undefined;

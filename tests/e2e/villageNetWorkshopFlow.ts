@@ -14,8 +14,10 @@ import {
   slideTo,
   type Topic,
 } from "./netBrowserActions";
-import { expectCenteredCorrect } from "./workshopResult";
+import { expectCenteredCorrect, workshopResult } from "./workshopResult";
 import { workshopNetCases } from "../../src/lesson/workshopNetCases";
+import { buildNetMatchChallenges } from "../../src/lesson/workshopNetMatch";
+import { foldNetLayout } from "../../src/geometry/netFold";
 import { rectOf } from "../../src/geometry/netLayoutGeometry";
 type Exhibits = Record<string, unknown>;
 type ClassroomEntry = {
@@ -92,9 +94,12 @@ async function answerClassification(
     truth ? "closed" : "unclosed",
     { timeout: 6000 },
   );
-  const feedback = page.locator("[data-net-classify-feedback]");
+  const correct = prediction === truth;
+  const feedback = correct
+    ? await expectCenteredCorrect(page)
+    : page.locator("[data-net-classify-feedback]");
   await expect(feedback).toContainText(
-    prediction === truth ? "맞았어요." : "다시 생각해 보세요.",
+    correct ? "정답입니다" : "다시 생각해 보세요.",
   );
   await expect(feedback).toContainText(
     truth ? "이 전개도는 접혀요." : "이 전개도는 접히지 않아요.",
@@ -120,20 +125,8 @@ async function classifyCandidates(page: Page, prefix: string): Promise<void> {
       await expectGuidedClassifier(page);
     }
     await answerClassification(page, index, truth[index], truth[index]);
-    const action =
-      index === truth.length - 1
-        ? page.locator("[data-net-classify-submit]")
-        : page.locator("[data-net-classify-next]");
-    await expect(action).toHaveCount(1);
-    await expectInViewport(action);
-    if (index === truth.length - 1) {
-      await expect(action).toHaveText("다음 활동");
-      await action.tap();
-      await expectCenteredCorrect(page);
-      await acknowledge(page);
-    } else {
-      await expect(action).toHaveText("다음 문제");
-      await action.tap();
+    await workshopResult(page).getByRole("button", { name: "확인" }).tap();
+    if (index < truth.length - 1) {
       await expect(page.locator("[data-net-classify-question]")).toContainText(
         "문제 " + (index + 2) + "/3",
       );
@@ -142,32 +135,23 @@ async function classifyCandidates(page: Page, prefix: string): Promise<void> {
   }
 }
 
-async function matchParts(page: Page): Promise<void> {
+async function matchParts(page: Page, topic: Topic): Promise<void> {
   const panel = page.locator("aside.workbench-panel");
   const board = page.locator(".workshop-topic-visual [data-pick-kind]");
-  const feedback = panel.locator("[data-net-match-feedback]");
-  const targets = ["rect.net-edge-hit", "circle.net-vertex-hit", "g.net-board"];
-  for (let index = 0; index < MATCH_LABELS.length; index += 1) {
+  const { match } = workshopNetCases(topic === "NET-C" ? "cube" : "cuboid");
+  const challenges = buildNetMatchChallenges(match, foldNetLayout(match));
+  expect(challenges).toHaveLength(MATCH_LABELS.length);
+  for (const [index, challenge] of challenges.entries()) {
     await expect(panel.locator("[data-net-match-clue]")).toContainText(
       MATCH_LABELS[index],
     );
     await expect(board).toBeVisible();
     await expect(panel.locator(".net-grid")).toHaveCount(0);
-    const candidates = await board.locator(targets[index]).all();
-    for (const candidate of candidates) {
-      await candidate.dispatchEvent("click");
-      if ((await feedback.textContent())?.includes("접어서 확인해 보세요."))
-        break;
-    }
-    const fold = panel.locator("[data-net-match-fold]");
-    await expect(fold).toBeEnabled();
-    await fold.tap();
-    await expect(feedback).toContainText("접어서 확인했습니다.");
+    await board.locator(`[data-part-id="${challenge.answerIds[0]}"]`).tap();
+    const result = await expectCenteredCorrect(page);
+    await expect(result).toContainText("고른 부분과 표시된 부분이 만나요.");
     await expect(board).toHaveCount(0);
-    const next = panel.locator(
-      "[data-net-match-next], [data-net-match-continue]",
-    );
-    await next.tap();
+    await result.getByRole("button", { name: "확인" }).tap();
   }
 }
 
@@ -247,4 +231,4 @@ async function drawMissingFace(page: Page, topic: Topic): Promise<void> {
 }
 
 // prettier-ignore
-export async function verifyNetWorkshopFlow(page:Page,topic:Topic,memberId?:string):Promise<void> { await page.setViewportSize({width:1024,height:768}); const prefix=topic.toLowerCase(),activity=page.locator('section[aria-label="주제 학습"][data-topic="'+topic+'"]'),accepted=await activeMemberId(page); if(memberId!==undefined&&memberId!==accepted)throw new Error(NET_MEMBER_ID_INVALID); const exhibits=await readExhibits(page,accepted); await expect(activity).toHaveAttribute("data-step",prefix+"-observe"); await observeExamples(page); await classifyCandidates(page,prefix); await matchParts(page); await expect(activity).toHaveAttribute("data-step",prefix+"-build"); await drawMissingFace(page,topic); await expectCenteredCorrect(page); await acknowledge(page); await expect(page.getByRole("heading",{name:"박스 2개 획득"})).toBeVisible(); const saved=await readExhibits(page,accepted),other=topic==="NET-C"?"NET-R":"NET-C"; expect(saved[topic]).toBeTruthy(); expect(saved[other]).toEqual(exhibits[other]); }
+export async function verifyNetWorkshopFlow(page:Page,topic:Topic,memberId?:string):Promise<void> { await page.setViewportSize({width:1024,height:768}); const prefix=topic.toLowerCase(),activity=page.locator('section[aria-label="주제 학습"][data-topic="'+topic+'"]'),accepted=await activeMemberId(page); if(memberId!==undefined&&memberId!==accepted)throw new Error(NET_MEMBER_ID_INVALID); const exhibits=await readExhibits(page,accepted); await expect(activity).toHaveAttribute("data-step",prefix+"-observe"); await observeExamples(page); await classifyCandidates(page,prefix); await matchParts(page,topic); await expect(activity).toHaveAttribute("data-step",prefix+"-build"); await drawMissingFace(page,topic); await expectCenteredCorrect(page); await acknowledge(page); await expect(page.getByRole("heading",{name:"박스 2개 획득"})).toBeVisible(); const saved=await readExhibits(page,accepted),other=topic==="NET-C"?"NET-R":"NET-C"; expect(saved[topic]).toBeTruthy(); expect(saved[other]).toEqual(exhibits[other]); }
