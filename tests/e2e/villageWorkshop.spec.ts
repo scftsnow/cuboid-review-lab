@@ -2,7 +2,6 @@ import {
   type APIResponse,
   expect,
   test,
-  type CDPSession,
   type Page,
   type Response,
 } from "@playwright/test";
@@ -12,13 +11,7 @@ import {
 } from "../../src/progress/progressStorageKey";
 import { readWorkshopRewardLedger } from "../../src/progress/workshopRewardInventory";
 import { findRewardRuleByTopic } from "../../src/progress/workshopRewardRules";
-import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
-import {
-  observeVillagePose,
-  waitForVillagePresence,
-  workshopWaypoints,
-  type VillagePose,
-} from "./villageFountainWalk";
+import { createVillageTouchStudent } from "./villageTouchStudent";
 import { verifyWorkshopPartTouches } from "./workshopPartTouch";
 import { expectWorkshopRewardBoxes } from "./workshopRewardBoxes";
 import { expectCenteredCorrect } from "./workshopResult";
@@ -39,8 +32,6 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 // prettier-ignore
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
 // prettier-ignore
-const alert = (page: Page, text: string) => expect(page.getByRole("alert")).toContainText(text);
-// prettier-ignore
 async function checkExplanation(page: Page, act: () => Promise<unknown>, text: string, marker?: string) {
   const explanation = page.locator(".feedback-explanation");
   const checks: Promise<void>[] = [expect(explanation).toHaveText(text), expect(explanation).toHaveCSS("text-align", "center")];
@@ -48,108 +39,26 @@ async function checkExplanation(page: Page, act: () => Promise<unknown>, text: s
   await act(); await Promise.all(checks); await expectCenteredCorrect(page);
 }
 // prettier-ignore
-async function expectWelcomeNotice(page: Page, title: string, body: string) {
-  const dialog = page.getByRole("dialog", { name: title, exact: true });
-  await expect(dialog).toBeVisible(); await expect(heading(page, title)).toBeVisible(); await expect(dialog.locator("p")).toHaveText(body);
-  await expect(page.getByRole("group", { name: "이동 조이스틱", exact: true })).toHaveCount(0);
-}
-// prettier-ignore
-async function walkTo(page: Page, cdp: CDPSession, action: string) {
-  const stick = page.getByRole("group", { name: "이동 조이스틱" });
-  await expect(stick).toBeVisible();
-  const rect = (await stick.boundingBox())!;
-  const x = rect.x + rect.width / 2; const y = rect.y + rect.height / 2;
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", points: { x: number; y: number }[]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
-  await touch("touchStart", [{ x, y }]);
-  try { await touch("touchMove", [{ x, y: y - 42 }]); await button(page, action).waitFor({ timeout: 55_000 }); }
-  finally { await touch("touchEnd", []); }
-  await button(page, action).tap();
-}
-// prettier-ignore
-async function walkToSolidDoor(page: Page, cdp: CDPSession, pose: VillagePose) {
-  if (!pose.current) await waitForVillagePresence(page);
-  const here = pose.current;
-  if (!here) throw new Error("SOLID_DOOR_POSE_MISSING");
-  const rect = (await page.getByRole("group", { name: "이동 조이스틱" }).boundingBox())!;
-  const center = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-  const push = async (dx: number, dy: number, wait: number) => {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [center] });
-    try { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: center.x + dx, y: center.y + dy }] }); await page.waitForTimeout(wait); }
-    finally { await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
-    await waitForVillagePresence(page);
-  };
-  const waypoints = workshopWaypoints(here, { x: 0, z: -11.85 });
-  for (const [index, [x, z]] of waypoints.entries()) {
-    const near = index === waypoints.length - 1 ? 1.35 : 2.1;
-    let reached = false;
-    for (let i = 0; i < 80 && !reached; i += 1) {
-      const at = pose.current;
-      if (!at) { await waitForVillagePresence(page); continue; }
-      const [dx, dz] = [x - at.x, z - at.z];
-      const distance = Math.hypot(dx, dz);
-      if (distance < near) { reached = true; break; }
-      const heading = Math.atan2(dx, dz);
-      const error = Math.atan2(Math.sin(heading - at.yaw), Math.cos(heading - at.yaw));
-      if (Math.abs(error) > 0.15) {
-        const strength = Math.abs(error) < 0.35 ? 16 : 37;
-        await push(error > 0 ? -strength : strength, 0, Math.min(630, Math.max(100, (Math.abs(error) / 2.7) * 1000 + 65)));
-      } else await push(0, -42, Math.min(1050, Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45)));
-    }
-    if (!reached) throw new Error(`SOLID_DOOR_ROUTE_FAILED ${x},${z} ${JSON.stringify(pose.current)}`);
-  }
-  await expect(page.locator(".village-action")).toContainText("1번 · 직육면체와 정육면체");
-  await button(page, "들어가기").tap();
-}
-// prettier-ignore
-async function readMemberId(response: APIResponse | Response): Promise<string> {
+async function readAcceptedClassroom(response: APIResponse | Response) {
   expect(response.ok()).toBe(true); const body: unknown = await response.json();
-  const id = (body as { id?: unknown }).id; if (!isValidProgressMemberId(id)) throw new Error("SOLID_MEMBER_ID_INVALID");
-  return id;
+  const id = (body as { id?: unknown }).id; const className = (body as { className?: unknown }).className;
+  if (!isValidProgressMemberId(id) || typeof className !== "string" || !className) throw new Error("SOLID_MEMBER_ID_INVALID");
+  return { memberId: id, className };
 }
 // prettier-ignore
 async function openStudentWorkshop(page: Page) {
-  const className = `공${Date.now().toString(36).slice(-7)}`;
-  const classroom = await page.request.post("/api/classroom/create", {
-    data: { className, name: "모래", avatarId: "robot" },
-  });
-  await expect(classroom).toBeOK();
-  await page.goto("/student/");
-  await button(page, "시작하기").tap({ timeout: 35_000 });
-  const classroomInput = page.getByLabel("학급 이름", { exact: true });
-  await classroomInput.fill("가나다라마바사아자");
-  await button(page, "다음").tap();
-  await alert(page, "8자까지");
-  await classroomInput.fill(className);
-  await button(page, "다음").tap();
-  const nameInput = page.getByLabel("이름", { exact: true });
-  await nameInput.fill("가나다라마바사아자");
-  await button(page, "선택").tap();
-  await alert(page, "8자까지");
-  await nameInput.fill("모래");
-  await button(page, "선택").tap();
-  await alert(page, "같은 이름");
   const firstPoses = observeFirstAreaPoses(page);
   const joined = page.waitForResponse((response) =>
     response.url().includes("/api/classroom/join") && response.request().method() === "POST");
-  await nameInput.fill("별빛");
-  await button(page, "선택").tap();
-  const selectedId = await readMemberId(await joined);
-  const cdp = await page.context().newCDPSession(page);
-  const pose = observeVillagePose(page);
-  await expectWelcomeNotice(page, "마을 소개", "이 마을에는 크기와 모양이 다른 상자 블록으로 작품을 만드는 공방들이 있어요.");
-  await button(page, "다음").tap();
-  await expectWelcomeNotice(page, "작품 만들기", "공방에서 문제를 해결하며 직육면체 박스를 얻어 보세요. 마음에 드는 색과 그림으로 박스를 꾸며 나만의 작품을 만들고, 마을 중앙의 명예의 전당에 등록해 봐요!");
-  await expect(button(page, "마을 둘러보기")).toHaveCount(0);
-  await button(page, "다음").tap();
-  await expectWelcomeNotice(page, "첫 공방 안내", "마을에는 공방이 다섯 곳 있어요. 먼저, 분수대 뒤쪽의 1번 ‘직육면체와 정육면체’ 공방으로 가볼까요? 화이팅!");
-  await expect(page.locator(".village-welcome strong")).toHaveText("1번 ‘직육면체와 정육면체’ 공방");
-  await expect(button(page, "다음")).toHaveCount(0);
-  await button(page, "마을 둘러보기").tap();
+  const student = await createVillageTouchStudent(page);
+  const { memberId, className } = await readAcceptedClassroom(await joined);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try { await student.openWorkshop("SOLID"); break; }
+    catch (error) { if (attempt === 2) throw error; }
+  }
   await expect.poll(() => firstPoses.village).toEqual({ x: 0, z: 20 });
-  await walkToSolidDoor(page, cdp, pose);
   await expect.poll(() => firstPoses.workshop).toEqual({ x: 0, z: 4.45 });
-  await walkTo(page, cdp, "작업대 열기");
-  return { memberId: selectedId, cdp, className };
+  return { memberId, className, student };
 }
 // prettier-ignore
 type StoredQuiz = { lastResult: { correct: boolean } | null; everAcknowledged: boolean };
@@ -184,7 +93,7 @@ async function expectRequiredQuizzes(page: Page, member: string) {
 // prettier-ignore
 test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", async ({ page }, info) => {
   test.setTimeout(600_000);
-  const { memberId, cdp, className } = await openStudentWorkshop(page);
+  const { memberId, className, student } = await openStudentWorkshop(page);
   const soloSeed = await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("boxcraft.workshop.found-parts")));
   expect(soloSeed).toBe(false);
   await expectSolidReward(page, memberId, 0);
@@ -234,16 +143,14 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   await page.screenshot({ path: info.outputPath("reward-solid-landscape.png") });
   await expectRequiredQuizzes(page, memberId);
   await expectSolidReward(page, memberId, 2);
-  await button(page, "작업대 닫기").tap();
-  await button(page, "방 나가기").tap();
-  await walkTo(page, cdp, "들어가기");
-  await walkTo(page, cdp, "작업대 열기");
+  await student.returnToDoor("SOLID");
+  await student.reopenWorkshop("SOLID");
   await expectWorkshopRewardBoxes(page, "SOLID");
   await expectSolidReward(page, memberId, 2);
   const other = await page.request.post("/api/classroom/join", {
     data: { className, name: "무지개", avatarId: "robot" },
   });
-  const otherId = await readMemberId(other);
+  const { memberId: otherId } = await readAcceptedClassroom(other);
   expect(otherId === memberId).toBe(false);
   await expectSolidReward(page, otherId, 0);
   expect(Object.keys(await storedQuizzes(page, otherId))).toHaveLength(0);
