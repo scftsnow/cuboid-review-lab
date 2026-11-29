@@ -27,6 +27,9 @@ async function solidKind(page: Page): Promise<SolidKind> {
   return (await page.getByTestId("solid-kind-cube").getAttribute("aria-pressed")) === "true" ? "cube" : "cuboid";
 }
 
+// prettier-ignore
+async function expectSolidKind(page: Page, kind: SolidKind): Promise<void> { return expect(page.locator('[data-testid="faces-lesson"][data-solid-kind]')).toHaveAttribute("data-solid-kind", kind); }
+
 async function touchFaces(page: Page, kind: SolidKind) {
   // prettier-ignore
   const topology = getSolidTopology(kind === "cube" ? "solid-cube" : "solid-cuboid");
@@ -109,16 +112,13 @@ async function expectPairCount(activity: ReturnType<Page["locator"]>, found: num
 // prettier-ignore
 async function retryIfVisible(page: Page): Promise<void> { const retry=page.getByRole("button", { name: "다시 하기" }); if (await retry.isVisible().catch(() => false)) await retry.tap(); }
 
-async function solvePairs(
-  page: Page,
-  activity: ReturnType<Page["locator"]>,
-  kind: SolidKind,
-  pairs: readonly Pair[],
-): Promise<readonly ColorFamily[]> {
+// prettier-ignore
+async function solvePairs(page: Page, activity: ReturnType<Page["locator"]>, kind: SolidKind, pairs: readonly Pair[]): Promise<readonly ColorFamily[]> {
+  await expectSolidKind(page, kind);
+  await expectPairCount(activity, 0);
   const target = await touchFaces(page, kind);
   const colors: ColorFamily[] = [];
   try {
-    await expectPairCount(activity, 0);
     await target.pick("fTop");
     await target.pick("fFront");
     await expectPairCount(activity, 0);
@@ -208,13 +208,14 @@ export async function verifyFacesWorkshopFlow(
   await goToStep(page, "faces-find");
   const cuboidColors = await solvePairs(page, activity, "cuboid", CUBOID_PAIRS);
   expectDistinctColors(cuboidColors);
-  const nextProblem = page.getByRole("button", {
-    name: "다음 문제",
-    exact: true,
-  });
+  // prettier-ignore
+  const nextProblem = page.getByRole("button", { name: "다음 문제", exact: true });
   await expect(nextProblem).toBeVisible();
   await nextProblem.tap();
   await expect(activity).toContainText("정육면체");
+  await expectSolidKind(page, "cube");
+  await expectPairCount(activity, 0);
+  await expect(nextProblem).toHaveCount(0);
   const cubeColors = await solvePairs(page, activity, "cube", CUBE_PAIRS);
   expectDistinctColors(cubeColors);
   if (!(await feedback.isVisible())) {
