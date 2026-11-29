@@ -4,7 +4,7 @@ import {
   parseRegisterClassroomWorkRequest,
 } from "../../src/classroom/classroomWorkContract";
 
-it("rejects copying a box in a new work and keeps old exhibits readable", () => {
+it("accepts repeated placements of one box in new and existing exhibits", () => {
   const copied = {
     title: "작품",
     parts: [{ id: "box-a", dimensions: { width: 2, height: 2, depth: 2 } }],
@@ -13,7 +13,7 @@ it("rejects copying a box in a new work and keeps old exhibits readable", () => 
       { id: "b", partId: "box-a", position: { x: 3, y: 0, z: 0 }, rotation: 0 },
     ],
   };
-  expect(parseRegisterClassroomWorkRequest(copied)).toBeNull();
+  expect(parseRegisterClassroomWorkRequest(copied)).toEqual(copied);
   expect(
     parseClassroomWorkDetailResponse({
       ...copied,

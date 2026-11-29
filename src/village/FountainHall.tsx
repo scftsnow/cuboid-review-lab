@@ -26,6 +26,7 @@ export function nextFountainHallIndex(
 type HallStatus = "loading" | "ready" | "empty" | "error";
 type FountainHallProps = {
   session: ClassroomSession;
+  initialWork?: ClassroomWorkSummary | null;
   onClose: () => void;
   onEdit?: () => void;
   onAssemble?: () => void;
@@ -33,6 +34,7 @@ type FountainHallProps = {
 
 export function FountainHall({
   session,
+  initialWork,
   onClose,
   onEdit,
   onAssemble,
@@ -53,13 +55,16 @@ export function FountainHall({
     void listClassroomWorks(session.token, controller.signal)
       .then((response) => {
         if (!active) return;
-        setWorks(response.works);
-        setIndex((current) =>
-          response.works.length === 0
-            ? 0
-            : Math.min(current, response.works.length - 1),
+        const initialIndex = response.works.findIndex(
+          ({ workId }) => workId === initialWork?.workId,
         );
-        setStatus(response.works.length === 0 ? "empty" : "ready");
+        const next =
+          initialWork && initialIndex === -1
+            ? [initialWork, ...response.works]
+            : response.works;
+        setWorks(next);
+        setIndex(Math.max(0, initialIndex));
+        setStatus(next.length === 0 ? "empty" : "ready");
       })
       .catch(() => {
         if (!active) return;
@@ -72,7 +77,7 @@ export function FountainHall({
       active = false;
       controller.abort();
     };
-  }, [session.token, reloadToken]);
+  }, [session.token, reloadToken, initialWork]);
 
   useEffect(() => {
     if (status !== "ready") return;

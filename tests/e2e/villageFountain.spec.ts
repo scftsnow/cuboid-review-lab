@@ -184,9 +184,18 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
  await button(page,"작업대 닫기").tap();await button(page,"조립 시작").tap();
  const assembly=page.getByTestId("fountain-assembly");await expect(assembly).toBeInViewport({ratio:0.9});
  const partButton=(id:string)=>page.locator(`[data-testid="fountain-part"][data-part-id="${id}"]`);
+ await expect(page.getByTestId("fountain-part")).toHaveCount(10);
+ await expect(partButton(part.id).locator(".fountain-assembly__part-swatch")).toHaveCSS("background-color","rgb(209, 73, 91)");
  await expect(page.getByTestId("fountain-part").first()).toBeInViewport({ratio:0.7});await expect(page.getByTestId("fountain-confirm")).toHaveCount(0);
  await partButton(part.id).tap();const firstPoint=await previewGhost(page,1,4,"valid");await page.touchscreen.tap(firstPoint.x,firstPoint.y);
  await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(partButton(part.id)).toBeEnabled();
+ await page.setViewportSize({width:1024,height:768});await button(page,"박스 꾸미기").tap();
+ for(const label of ["돌리기","그리기","면 색칠"]){const control=button(page,label);await expect(control).toBeVisible();expect(await control.evaluate((element)=>element.scrollWidth<=element.clientWidth)).toBe(true);}
+ await button(page,"저장하고 조립으로").tap();await page.setViewportSize({width:820,height:1180});
+ await expect(assembly).toHaveAttribute("data-placement-count","1");
+ const title=page.getByTestId("fountain-title");await title.fill("임시 작품");
+ await button(page,"조립 닫기").tap();await button(page,"조립 시작").tap();
+ await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(title).toHaveValue("임시 작품");
  await partButton(part.id).tap();await page.getByTestId("fountain-rotate").tap();await expect(page.getByTestId("fountain-rotation")).toHaveText("90°");
  let overlapPoint:{x:number,y:number}|null=null;
  scan:for(let cellX=0;cellX<=7;cellX+=1)for(let cellZ=0;cellZ<=7;cellZ+=1){
@@ -204,14 +213,17 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
  await partButton(part.id).tap();await page.getByTestId("fountain-rotate").tap();const repeated=await previewGhost(page,2,3,"valid");await page.touchscreen.tap(repeated.x,repeated.y);await expect(assembly).toHaveAttribute("data-placement-count","2");
  let registerCount=0;let failRegister=true;const bodies:WorkBody[]=[];
  await page.route("**/api/classroom/work-register",async(route)=>{registerCount+=1;const body=route.request().postDataJSON() as WorkBody;bodies.push({title:body.title,placements:body.placements,parts:body.parts});if(failRegister){failRegister=false;await route.fulfill({status:500,contentType:"application/json",body:JSON.stringify({message:"WORK_STORAGE_FAILED"})});}else await route.continue();});
- const title=page.getByTestId("fountain-title");await title.fill("   ");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-error")).toContainText("작품 이름을 입력해 주세요.");expect(registerCount).toBe(0);
+ await title.fill("   ");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-error")).toContainText("작품 이름을 입력해 주세요.");expect(registerCount).toBe(0);
  await title.fill("분수대 첫 작품");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-error")).toContainText("WORK_STORAGE_FAILED");await expect(title).toHaveValue("분수대 첫 작품");await expect(assembly).toHaveAttribute("data-placement-count","2");
  await page.getByTestId("fountain-register").tap();await expect(assembly).toHaveCount(0);expect(registerCount).toBe(2);const registered=bodies.at(-1)!;const placements=registered.placements as {id:string,partId:string,position:{x:number,y:number,z:number},rotation:number}[];
  expect(placements).toHaveLength(2);expect(new Set(placements.map((item)=>item.id)).size).toBe(2);expect(new Set(placements.map((item)=>JSON.stringify(item.position))).size).toBe(2);expect(placements.map((item)=>item.rotation).sort((a,b)=>a-b)).toEqual([0,1]);expect(placements.map(({partId})=>partId)).toEqual([part.id,part.id]);
  const snapshots=registered.parts as {id:string,faces?:Record<string,{color?:string}>}[];expect(snapshots).toHaveLength(1);expect(snapshots[0].id).toBe(part.id);expect(colors(snapshots[0].faces)).toContain("#d1495b");
- await expect(page.getByTestId("fountain-hall")).toBeInViewport({ratio:0.9});await expect(page.getByTestId("fountain-work-title")).toHaveText("분수대 첫 작품");await expect(page.getByTestId("fountain-readonly-scene")).toHaveAttribute("data-mode","hall");await expect(page.getByTestId("fountain-readonly-scene")).toHaveAttribute("data-state","ready");await button(page,"닫기").tap();
+ await expect(page.getByRole("heading",{name:"작품을 등록했어요!"})).toBeVisible();await button(page,"내 작품 보기").tap();
+ await expect(page.getByTestId("fountain-hall")).toBeInViewport({ratio:0.9});await expect(page.getByTestId("fountain-work-title")).toHaveText("분수대 첫 작품");await expect(page.getByTestId("fountain-readonly-scene")).toHaveAttribute("data-mode","hall");await expect(page.getByTestId("fountain-readonly-scene")).toHaveAttribute("data-state","ready");
+ await button(page,"조립 시작").tap();await expect(assembly).toHaveAttribute("data-placement-count","0");await expect(title).toHaveValue("");await button(page,"조립 닫기").tap();await button(page,"닫기").tap();
  const second=await joinStudent(page,saved.className,"바람");expect((await ledger(page,second.member)).count).toBe(0);await copyLedger(page,member,second.member);await page.evaluate((entry)=>localStorage.setItem("boxcraft.classroom.student.v1",JSON.stringify(entry)),second.entry);
  poseRef.current=null;await enterSaved(page,poseRef);expect(await activeMemberId(page)).toBe(second.member);await walkFountain(page,cdp,poseRef,"조립 시작");await button(page,"조립 시작").tap();await placePart(page,part.id,4,4);await page.getByTestId("fountain-title").fill("분수대 둘째 작품");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-assembly")).toHaveCount(0);
+ await button(page,"내 작품 보기").tap();await expect(page.getByTestId("fountain-work-title")).toHaveText("분수대 둘째 작품");await button(page,"닫기").tap();
  const viewer=await joinStudent(page,saved.className,"구름");expect((await ledger(page,viewer.member)).count).toBe(0);await page.evaluate((entry)=>localStorage.setItem("boxcraft.classroom.student.v1",JSON.stringify(entry)),viewer.entry);
  poseRef.current=null;await enterSaved(page,poseRef);await walkFountain(page,cdp,poseRef,"명예의 전당 열기");await button(page,"명예의 전당 열기").tap();
  const hall=page.getByTestId("fountain-hall");const scene=page.getByTestId("fountain-readonly-scene");

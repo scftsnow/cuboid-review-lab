@@ -10,11 +10,9 @@ import {
   canPlacePlacement,
   removeLastPlacement,
   rotatedSize,
-  type GridBounds,
   type GridPoint,
   type PlacementFailureCode,
   type PlacementInput,
-  type PlacedPart,
   type QuarterTurn,
 } from "../geometry/assemblyPlacement";
 import type { WorkshopPart } from "../progress/workshopParts";
@@ -23,16 +21,16 @@ import type {
   FountainGhostStateWrapper,
 } from "./FountainAssemblyCanvas";
 import { FOUNTAIN_GRID } from "./fountainAssemblyScene";
+import {
+  readFountainDraft,
+  writeFountainDraft,
+  type FountainDraft,
+} from "./fountainDraftStorage";
 
 type UseFountainAssemblyInput = {
   parts: readonly WorkshopPart[];
   session: ClassroomSession;
   onRegistered?: (response: ClassroomWorkSummary) => void;
-};
-
-const BOUNDS: GridBounds = {
-  min: { ...FOUNTAIN_GRID.min },
-  max: { ...FOUNTAIN_GRID.max },
 };
 
 const PLACEMENT_MESSAGE: Record<PlacementFailureCode, string> = {
@@ -89,13 +87,14 @@ export function useFountainAssembly({
     null,
   );
   const [ghost, setGhost] = useState<FountainGhostStateWrapper | null>(null);
-  const [placements, setPlacements] = useState<readonly PlacedPart[]>([]);
-  const [title, setTitleValue] = useState("");
+  const [draft, setDraft] = useState(() => readFountainDraft(session.id));
+  const [draftSaved, setDraftSaved] = useState(true);
   const [registrationError, setRegistrationError] = useState<string | null>(
     null,
   );
   const [isRegistering, setIsRegistering] = useState(false);
 
+  const { title, placements } = draft;
   const selectedPart = parts.find((part) => part.id === selectedPartId) ?? null;
   const usedPartIds = new Set(placements.map(({ partId }) => partId));
   const registrationMessage =
@@ -109,63 +108,53 @@ export function useFountainAssembly({
       ? PLACEMENT_MESSAGE[ghost.result.code]
       : null;
 
+  function saveDraft(next: FountainDraft): void {
+    setDraft(next);
+    setDraftSaved(writeFountainDraft(session.id, next));
+  }
+
+  function evaluate(
+    intent: FountainCellIntent,
+    rotation: QuarterTurn,
+  ): FountainGhostStateWrapper | null {
+    if (!selectedPart) return null;
+    const placementId = ghost?.placement.placementId ?? crypto.randomUUID();
+    const placement = candidateFor(intent, selectedPart, rotation, placementId);
+    return placement === null
+      ? null
+      : {
+          placement,
+          result: canPlacePlacement(placement, placements, FOUNTAIN_GRID),
+        };
+  }
+
   function previewAt(intent: FountainCellIntent): void {
     if (!selectedPart || isRegistering) return;
     setPendingIntent(intent);
-    const placementId =
-      ghost !== null && ghost.placement.partId === selectedPart.id
-        ? ghost.placement.placementId
-        : crypto.randomUUID();
-    const placement = candidateFor(intent, selectedPart, rotation, placementId);
-    if (placement === null) {
+    setGhost(evaluate(intent, rotation));
+  }
+
+  function placeAt(intent: FountainCellIntent): void {
+    if (!selectedPart || isRegistering) return;
+    const candidate = evaluate(intent, rotation);
+    if (candidate?.result.ok) {
+      saveDraft({
+        title,
+        placements: [...placements, candidate.result.placement],
+      });
       setGhost(null);
-      return;
+      setPendingIntent(null);
+    } else {
+      setGhost(candidate);
+      setPendingIntent(intent);
     }
-    setGhost({
-      placement,
-      result: canPlacePlacement(placement, placements, BOUNDS),
-    });
   }
 
   function rotate(): void {
     if (!selectedPart || isRegistering) return;
     const next = ((rotation + 1) % 4) as QuarterTurn;
     setRotation(next);
-    if (pendingIntent === null) {
-      setGhost(null);
-      return;
-    }
-    const placementId =
-      ghost !== null && ghost.placement.partId === selectedPart.id
-        ? ghost.placement.placementId
-        : crypto.randomUUID();
-    const placement = candidateFor(
-      pendingIntent,
-      selectedPart,
-      next,
-      placementId,
-    );
-    if (placement === null) {
-      setGhost(null);
-      return;
-    }
-    setGhost({
-      placement,
-      result: canPlacePlacement(placement, placements, BOUNDS),
-    });
-  }
-
-  function confirmPlacement(): void {
-    if (ghost === null || !ghost.result.ok || isRegistering) return;
-    const placement = ghost.result.placement;
-    setPlacements((current) => [...current, placement]);
-    setGhost(null);
-    setPendingIntent(null);
-  }
-
-  function cancelPreview(): void {
-    setGhost(null);
-    setPendingIntent(null);
+    setGhost(pendingIntent ? evaluate(pendingIntent, next) : null);
   }
 
   function selectPart(partId: string): void {
@@ -176,13 +165,13 @@ export function useFountainAssembly({
   }
 
   function undoPlacement(): void {
-    setPlacements((current) => removeLastPlacement(current));
+    saveDraft({ title, placements: removeLastPlacement(placements) });
     setGhost(null);
     setPendingIntent(null);
   }
 
   function setTitle(value: string): void {
-    setTitleValue(value);
+    saveDraft({ title: value, placements });
     setRegistrationError(null);
   }
 
@@ -211,6 +200,7 @@ export function useFountainAssembly({
     setIsRegistering(true);
     void registerClassroomWork(session.token, request)
       .then((response) => {
+        writeFountainDraft(session.id);
         onRegistered?.(response);
       })
       .catch((error: unknown) => {
@@ -231,19 +221,16 @@ export function useFountainAssembly({
     ghost,
     placements,
     title,
-    registrationError,
+    draftSaved,
     isRegistering,
     selectPart,
     previewAt,
     rotate,
-    confirmPlacement,
-    cancelPreview,
     undoPlacement,
     setTitle,
     register,
-    usedPartIds,
     placementError,
     registrationMessage,
-    placeAt: previewAt,
+    placeAt,
   };
 }

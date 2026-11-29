@@ -1,9 +1,16 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
+import type { ClassroomWorkSummary } from "../classroom/classroomWorkContract";
 import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
-import type { WorkshopPart } from "../progress/workshopParts";
+import {
+  kindOf,
+  WORKSHOP_FACES,
+  type WorkshopPart,
+} from "../progress/workshopParts";
 import { FountainAssemblyCanvas } from "./FountainAssemblyCanvas";
 import { FountainPartEditor } from "./FountainPartEditor";
+import { workshopPartKindName } from "./WorkshopPartControls";
+import { DEFAULT_WORKSHOP_FACE_COLOR } from "./workshopFacePainting";
 import { useFountainAssembly } from "./useFountainAssembly";
 import "./fountainAssembly.css";
 import "./fountainBuilder.css";
@@ -12,6 +19,7 @@ export type FountainAssemblyProps = {
   parts: readonly WorkshopPart[];
   session: ClassroomSession;
   onClose: () => void;
+  onRegistered: (work: ClassroomWorkSummary) => void;
 };
 
 function partSize(part: WorkshopPart): string {
@@ -23,21 +31,15 @@ export function FountainAssembly({
   parts,
   session,
   onClose,
+  onRegistered,
 }: FountainAssemblyProps): ReactElement {
   const [boxes, setBoxes] = useState(parts);
   const [editing, setEditing] = useState(false);
-  const commitOnNextGhost = useRef(false);
   const assembly = useFountainAssembly({
     parts: boxes,
     session,
-    onRegistered: onClose,
+    onRegistered,
   });
-
-  useEffect(() => {
-    if (!commitOnNextGhost.current || assembly.ghost === null) return;
-    commitOnNextGhost.current = false;
-    if (assembly.ghost.result.ok) assembly.confirmPlacement();
-  }, [assembly.confirmPlacement, assembly.ghost]);
 
   const selected = boxes.find(({ id }) => id === assembly.selectedPartId);
   const feedback = assembly.placementError ?? assembly.registrationMessage;
@@ -47,8 +49,22 @@ export function FountainAssembly({
     setEditing(false);
   }
 
+  function closeAssembly() {
+    if (
+      assembly.draftSaved ||
+      window.confirm("작업을 임시 저장하지 못했어요. 그래도 나갈까요?")
+    )
+      onClose();
+  }
+
   if (editing && selected)
-    return <FountainPartEditor parts={[selected]} onClose={closeBoxEditor} />;
+    return (
+      <FountainPartEditor
+        parts={[selected]}
+        onClose={closeBoxEditor}
+        saveAndCloseLabel="저장하고 조립으로"
+      />
+    );
 
   return (
     <section
@@ -64,7 +80,7 @@ export function FountainAssembly({
           className="fountain-assembly__control"
           aria-label="조립 닫기"
           disabled={assembly.isRegistering}
-          onClick={onClose}
+          onClick={closeAssembly}
         >
           닫기
         </button>
@@ -76,15 +92,8 @@ export function FountainAssembly({
             parts={boxes}
             placements={assembly.placements}
             ghost={assembly.ghost}
-            onHoverCellIntent={(intent) => {
-              commitOnNextGhost.current = false;
-              assembly.previewAt(intent);
-            }}
-            onCellIntent={(intent) => {
-              if (!assembly.selectedPartId || assembly.isRegistering) return;
-              commitOnNextGhost.current = true;
-              assembly.previewAt(intent);
-            }}
+            onHoverCellIntent={assembly.previewAt}
+            onCellIntent={assembly.placeAt}
           />
         </div>
         <div className="fountain-assembly__tools">
@@ -92,7 +101,7 @@ export function FountainAssembly({
             {boxes.length === 0
               ? "가진 박스가 없어요."
               : selected
-                ? "바닥이나 박스 면을 한 번 누르면 바로 놓여요. 회전으로 방향을 바꿀 수 있어요."
+                ? "바닥이나 박스 면을 누르면 바로 놓여요."
                 : "먼저 놓을 박스를 고르세요."}
           </p>
           <div
@@ -101,6 +110,13 @@ export function FountainAssembly({
             aria-label="놓을 박스 선택"
           >
             {boxes.map((part, index) => {
+              const kind = kindOf(part.dimensions);
+              const paintedFace = WORKSHOP_FACES.find(
+                (face) => part.faces?.[face],
+              );
+              const color = paintedFace
+                ? part.faces?.[paintedFace]?.color
+                : DEFAULT_WORKSHOP_FACE_COLOR;
               return (
                 <button
                   key={part.id}
@@ -112,63 +128,58 @@ export function FountainAssembly({
                   disabled={assembly.isRegistering}
                   onClick={() => assembly.selectPart(part.id)}
                 >
-                  박스 {index + 1}
-                  <small>{partSize(part)}</small>
+                  <span className="fountain-assembly__part-label">
+                    <span
+                      className="fountain-assembly__part-swatch"
+                      data-kind={kind}
+                      style={{ backgroundColor: color }}
+                      aria-hidden="true"
+                    />
+                    박스 {index + 1}
+                  </span>
+                  <small>
+                    {workshopPartKindName[kind]} · {partSize(part)}
+                  </small>
                 </button>
               );
             })}
           </div>
           <div className="fountain-assembly__controls">
-            <button
-              type="button"
-              className="fountain-assembly__control"
-              data-testid="fountain-rotate"
-              disabled={!selected || assembly.isRegistering}
-              onClick={assembly.rotate}
-            >
-              회전{" "}
-              <span data-testid="fountain-rotation">
-                {assembly.rotation * 90}°
-              </span>
-            </button>
-            <button
-              type="button"
-              className="fountain-assembly__control"
-              disabled={!assembly.ghost?.result.ok || assembly.isRegistering}
-              onClick={assembly.confirmPlacement}
-            >
-              놓기
-            </button>
-            <button
-              type="button"
-              className="fountain-assembly__control"
-              disabled={assembly.ghost === null || assembly.isRegistering}
-              onClick={() => {
-                commitOnNextGhost.current = false;
-                assembly.cancelPreview();
-              }}
-            >
-              취소
-            </button>
-            <button
-              type="button"
-              className="fountain-assembly__control"
-              disabled={!selected || assembly.isRegistering}
-              onClick={() => setEditing(true)}
-            >
-              박스 꾸미기
-            </button>
-            <button
-              type="button"
-              className="fountain-assembly__control"
-              data-testid="fountain-undo"
-              disabled={
-                assembly.placements.length === 0 || assembly.isRegistering
-              }
-              onClick={assembly.undoPlacement}
-            >
-              되돌리기
-            </button>
+            {selected && (
+              <>
+                <button
+                  type="button"
+                  className="fountain-assembly__control"
+                  data-testid="fountain-rotate"
+                  disabled={assembly.isRegistering}
+                  onClick={assembly.rotate}
+                >
+                  회전{" "}
+                  <span data-testid="fountain-rotation">
+                    {assembly.rotation * 90}°
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="fountain-assembly__control"
+                  disabled={assembly.isRegistering}
+                  onClick={() => setEditing(true)}
+                >
+                  박스 꾸미기
+                </button>
+              </>
+            )}
+            {assembly.placements.length > 0 && (
+              <button
+                type="button"
+                className="fountain-assembly__control"
+                data-testid="fountain-undo"
+                disabled={assembly.isRegistering}
+                onClick={assembly.undoPlacement}
+              >
+                되돌리기
+              </button>
+            )}
           </div>
           <form
             className="fountain-assembly__register-row"
@@ -183,6 +194,7 @@ export function FountainAssembly({
                 className="fountain-assembly__name"
                 data-testid="fountain-title"
                 value={assembly.title}
+                disabled={assembly.isRegistering}
                 onChange={(event) => assembly.setTitle(event.target.value)}
               />
             </label>
@@ -194,9 +206,14 @@ export function FountainAssembly({
                 assembly.placements.length === 0 || assembly.isRegistering
               }
             >
-              학급에 등록
+              {assembly.isRegistering ? "등록 중…" : "학급에 등록"}
             </button>
           </form>
+          {!assembly.draftSaved && (
+            <p className="fountain-assembly__error" role="alert">
+              이 기기에 작업을 임시 저장하지 못했어요.
+            </p>
+          )}
           {feedback && (
             <p
               className="fountain-assembly__error"

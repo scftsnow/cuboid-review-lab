@@ -5,6 +5,29 @@
   gap: 0.5rem;
 }
 
+.fountain-hall.fountain-hall--registered {
+  place-items: center;
+}
+
+.fountain-hall__confirmation {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 26rem);
+  padding: 1.25rem;
+  border-radius: 0.6rem;
+  background: var(--fountain-panel);
+  color: var(--fountain-ink);
+  overflow-wrap: anywhere;
+}
+
+.fountain-hall__confirmation :is(h2, p) {
+  margin: 0;
+}
+
+.fountain-hall__confirmation .fountain-assembly__register {
+  background: #ffd381;
+}
+
 .fountain-edit {
   position: absolute;
   inset: 0.5rem;
@@ -24,6 +47,13 @@
 
 .fountain-edit-error {
   padding: 1rem;
+}
+
+.fountain-edit .workbench-panel button[aria-label="돌리기"],
+.fountain-edit .workbench-panel button[aria-label="그리기"],
+.fountain-edit .workbench-panel button[aria-label="면 색칠"] {
+  flex-basis: max-content;
+  min-height: 44px;
 }
 
 @media (orientation: portrait) {

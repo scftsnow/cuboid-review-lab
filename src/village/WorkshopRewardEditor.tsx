@@ -14,10 +14,12 @@ export function WorkshopRewardEditor({
   model,
   parts,
   onClose,
+  saveAndCloseLabel,
 }: {
   model: VillageWorld["model"];
   parts: readonly WorkshopPart[];
   onClose: () => void;
+  saveAndCloseLabel?: string;
 }) {
   const [selected, setSelected] = useState(0);
   const [stock, setStock] = useState(parts);
@@ -28,6 +30,7 @@ export function WorkshopRewardEditor({
       model={model}
       part={part}
       onClose={onClose}
+      saveAndCloseLabel={saveAndCloseLabel}
       onSaved={(saved) =>
         setStock((current) =>
           current.map((entry) => (entry.id === saved.id ? saved : entry)),
@@ -64,12 +67,14 @@ function RewardPartEditor({
   picker,
   onClose,
   onSaved,
+  saveAndCloseLabel,
 }: {
   model: VillageWorld["model"];
   part: WorkshopPart;
   picker: ReactNode;
   onClose: () => void;
   onSaved: (part: WorkshopPart) => void;
+  saveAndCloseLabel?: string;
 }) {
   const [lengths, setLengths] = useState(part.dimensions);
   const { faces, toolbar } = useWorkshopPartEditor(model, lengths, part.faces);
@@ -82,7 +87,13 @@ function RewardPartEditor({
       faces,
     };
     const result = updateWorkshopRewardPart(update);
-    if (result.ok) onSaved(update);
+    if (result.ok) {
+      if (saveAndCloseLabel) {
+        onClose();
+        return;
+      }
+      onSaved(update);
+    }
     setMessage(
       result.ok
         ? "박스를 저장했어요."
@@ -107,7 +118,7 @@ function RewardPartEditor({
       <WorkshopPartControls lengths={lengths} onChange={setLengths} />
       <WorkshopFaceEditor {...toolbar} />
       <button type="button" className="workbench-primary" onClick={save}>
-        저장
+        {saveAndCloseLabel ?? "저장"}
       </button>
       {message ? <p role="status">{message}</p> : null}
     </WorkshopWorkbench>
