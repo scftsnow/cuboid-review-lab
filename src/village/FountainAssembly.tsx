@@ -2,15 +2,10 @@ import { useState, type ReactElement } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
 import type { ClassroomWorkSummary } from "../classroom/classroomWorkContract";
 import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
-import {
-  kindOf,
-  WORKSHOP_FACES,
-  type WorkshopPart,
-} from "../progress/workshopParts";
+import type { WorkshopPart } from "../progress/workshopParts";
 import { FountainAssemblyCanvas } from "./FountainAssemblyCanvas";
+import { FountainBoxPicker } from "./FountainBoxPicker";
 import { FountainPartEditor } from "./FountainPartEditor";
-import { workshopPartKindName } from "./WorkshopPartControls";
-import { DEFAULT_WORKSHOP_FACE_COLOR } from "./workshopFacePainting";
 import { useFountainAssembly } from "./useFountainAssembly";
 import "./fountainAssembly.css";
 import "./fountainBuilder.css";
@@ -22,9 +17,20 @@ export type FountainAssemblyProps = {
   onRegistered: (work: ClassroomWorkSummary) => void;
 };
 
-function partSize(part: WorkshopPart): string {
-  const { width, height, depth } = part.dimensions;
-  return [width, height, depth].join("×");
+function placementInstruction(
+  assembly: ReturnType<typeof useFountainAssembly>,
+): string {
+  if (assembly.overCapacity)
+    return "등록하려면 가진 박스 수만큼 배치를 줄여 주세요.";
+  if (assembly.remaining === 0)
+    return "박스를 모두 사용했어요. 되돌리면 다시 쓸 수 있어요.";
+  if (assembly.isCopying)
+    return "복사본을 놓을 위치를 누르세요. 박스 1개를 사용해요.";
+  if (assembly.selectedPlaced)
+    return "같은 박스를 더 놓으려면 박스 복사를 누르세요.";
+  return assembly.selectedPartId
+    ? "바닥이나 박스 면을 누르면 바로 놓여요."
+    : "먼저 놓을 박스를 고르세요.";
 }
 
 export function FountainAssembly({
@@ -97,61 +103,42 @@ export function FountainAssembly({
           />
         </div>
         <div className="fountain-assembly__tools">
-          <p className="fountain-assembly__status" role="status">
-            {boxes.length === 0
-              ? "가진 박스가 없어요."
-              : selected
-                ? "바닥이나 박스 면을 누르면 바로 놓여요."
-                : "먼저 놓을 박스를 고르세요."}
-          </p>
-          <div
-            className="fountain-assembly__parts"
-            role="group"
-            aria-label="놓을 박스 선택"
-          >
-            {boxes.map((part, index) => {
-              const kind = kindOf(part.dimensions);
-              const paintedFace = WORKSHOP_FACES.find(
-                (face) => part.faces?.[face],
-              );
-              const color = paintedFace
-                ? part.faces?.[paintedFace]?.color
-                : DEFAULT_WORKSHOP_FACE_COLOR;
-              return (
-                <button
-                  key={part.id}
-                  type="button"
-                  className="fountain-assembly__part"
-                  data-testid="fountain-part"
-                  data-part-id={part.id}
-                  aria-pressed={assembly.selectedPartId === part.id}
-                  disabled={assembly.isRegistering}
-                  onClick={() => assembly.selectPart(part.id)}
-                >
-                  <span className="fountain-assembly__part-label">
-                    <span
-                      className="fountain-assembly__part-swatch"
-                      data-kind={kind}
-                      style={{ backgroundColor: color }}
-                      aria-hidden="true"
-                    />
-                    박스 {index + 1}
-                  </span>
-                  <small>
-                    {workshopPartKindName[kind]} · {partSize(part)}
-                  </small>
-                </button>
-              );
-            })}
+          <div className="fountain-assembly__status" role="status">
+            <strong data-testid="fountain-budget">
+              {assembly.placements.length}/{boxes.length}개 사용 ·{" "}
+              {assembly.remaining}개 남음
+            </strong>
+            <p>
+              {boxes.length === 0
+                ? "가진 박스가 없어요."
+                : placementInstruction(assembly)}
+            </p>
           </div>
+          <FountainBoxPicker
+            parts={boxes}
+            selectedId={assembly.selectedPartId}
+            placedPartIds={assembly.usedPartIds}
+            disabled={assembly.isRegistering}
+            onSelect={assembly.selectPart}
+          />
           <div className="fountain-assembly__controls">
             {selected && (
               <>
+                {assembly.selectedPlaced && (
+                  <button
+                    type="button"
+                    className="fountain-assembly__control"
+                    disabled={!assembly.canCopy}
+                    onClick={assembly.toggleCopy}
+                  >
+                    {assembly.isCopying ? "복사 취소" : "박스 복사"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="fountain-assembly__control"
                   data-testid="fountain-rotate"
-                  disabled={assembly.isRegistering}
+                  disabled={!assembly.canPlace}
                   onClick={assembly.rotate}
                 >
                   회전{" "}
@@ -203,7 +190,9 @@ export function FountainAssembly({
               className="fountain-assembly__register"
               data-testid="fountain-register"
               disabled={
-                assembly.placements.length === 0 || assembly.isRegistering
+                assembly.placements.length === 0 ||
+                assembly.overCapacity ||
+                assembly.isRegistering
               }
             >
               {assembly.isRegistering ? "등록 중…" : "학급에 등록"}

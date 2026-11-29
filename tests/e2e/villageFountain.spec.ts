@@ -136,7 +136,7 @@ async function placePart(page: Page, partId: string, cellX: number, cellZ: numbe
 }
 // prettier-ignore
 async function previewGhost(page: Page, cellX: number, cellZ: number, valid: "valid" | "invalid") {
- const point=await floorPoint(page,cellX,cellZ);await page.mouse.move(point.x,point.y);
+ const point=await floorPoint(page,cellX,cellZ);await page.mouse.move(0,0);await page.mouse.move(point.x,point.y);
  const ghost=page.getByTestId("fountain-ghost");await expect(ghost).toBeVisible();await expect(ghost).toHaveAttribute("data-valid",valid);return point;
 }
 // prettier-ignore
@@ -196,7 +196,10 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
  const title=page.getByTestId("fountain-title");await title.fill("임시 작품");
  await button(page,"조립 닫기").tap();await button(page,"조립 시작").tap();
  await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(title).toHaveValue("임시 작품");
- await partButton(part.id).tap();await page.getByTestId("fountain-rotate").tap();await expect(page.getByTestId("fountain-rotation")).toHaveText("90°");
+ const budget=page.getByTestId("fountain-budget");await expect(budget).toHaveText("1/10개 사용 · 9개 남음");
+ await expect(page.locator("[data-testid='fountain-canvas'][data-mode='assembly']")).toHaveAttribute("data-state","ready");await partButton(part.id).tap();const noCopy=await floorPoint(page,6,1);await page.touchscreen.tap(noCopy.x,noCopy.y);await expect(assembly).toHaveAttribute("data-placement-count","1");
+ await button(page,"박스 복사").tap();await button(page,"복사 취소").tap();await expect(budget).toHaveText("1/10개 사용 · 9개 남음");
+ await button(page,"박스 복사").tap();await page.getByTestId("fountain-rotate").tap();await expect(page.getByTestId("fountain-rotation")).toHaveText("90°");
  let overlapPoint:{x:number,y:number}|null=null;
  scan:for(let cellX=0;cellX<=7;cellX+=1)for(let cellZ=0;cellZ<=7;cellZ+=1){
   const neutral=await floorPoint(page,0,0);await page.mouse.move(neutral.x,neutral.y);await page.waitForTimeout(25);
@@ -207,10 +210,10 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
   const error=page.getByTestId("fountain-error");
   if(await error.count()>0&&(await error.innerText()).includes("겹쳐요")){overlapPoint=point;break scan;}
  }
- expect(overlapPoint).not.toBeNull();await expect(assembly).toHaveAttribute("data-placement-count","1");
- const secondPoint=await previewGhost(page,2,3,"valid");await page.touchscreen.tap(secondPoint.x,secondPoint.y);await expect(assembly).toHaveAttribute("data-placement-count","2");
- await page.getByTestId("fountain-undo").tap();await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(partButton(part.id)).toBeEnabled();
- await partButton(part.id).tap();await page.getByTestId("fountain-rotate").tap();const repeated=await previewGhost(page,2,3,"valid");await page.touchscreen.tap(repeated.x,repeated.y);await expect(assembly).toHaveAttribute("data-placement-count","2");
+ expect(overlapPoint).not.toBeNull();await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(budget).toHaveText("1/10개 사용 · 9개 남음");
+ const secondPoint=await previewGhost(page,6,1,"valid");await page.touchscreen.tap(secondPoint.x,secondPoint.y);await expect(assembly).toHaveAttribute("data-placement-count","2");await expect(budget).toHaveText("2/10개 사용 · 8개 남음");
+ await page.getByTestId("fountain-undo").tap();await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(partButton(part.id)).toBeEnabled();await expect(budget).toHaveText("1/10개 사용 · 9개 남음");
+ await partButton(part.id).tap();await button(page,"박스 복사").tap();await page.getByTestId("fountain-rotate").tap();const repeated=await previewGhost(page,6,1,"valid");await page.touchscreen.tap(repeated.x,repeated.y);await expect(assembly).toHaveAttribute("data-placement-count","2");
  let registerCount=0;let failRegister=true;const bodies:WorkBody[]=[];
  await page.route("**/api/classroom/work-register",async(route)=>{registerCount+=1;const body=route.request().postDataJSON() as WorkBody;bodies.push({title:body.title,placements:body.placements,parts:body.parts});if(failRegister){failRegister=false;await route.fulfill({status:500,contentType:"application/json",body:JSON.stringify({message:"WORK_STORAGE_FAILED"})});}else await route.continue();});
  await title.fill("   ");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-error")).toContainText("작품 이름을 입력해 주세요.");expect(registerCount).toBe(0);
@@ -240,4 +243,7 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
  expect(new Set(list.works.map((work)=>work.title))).toEqual(new Set(["분수대 첫 작품","분수대 둘째 작품"]));const firstWork=list.works.find((work)=>work.title==="분수대 첫 작품");if(!firstWork)throw new Error("FOUNTAIN_WORK_MISSING");
  const detailResponse=await page.request.post("/api/classroom/work-detail",{data:{token:viewer.token,workId:firstWork.workId}});expect(detailResponse.ok()).toBe(true);const detail=(await detailResponse.json()) as {placements?:{id:string,partId:string,rotation:number}[],parts?:{id:string,faces?:Record<string,{color?:string}>}[]};expect(detail.placements).toHaveLength(2);expect(new Set(detail.placements?.map(({id})=>id)).size).toBe(2);expect(detail.placements?.map(({partId})=>partId)).toEqual([part.id,part.id]);expect(detail.placements?.map(({rotation})=>rotation).sort((a,b)=>a-b)).toEqual([0,1]);expect(colors(detail.parts?.find(({id})=>id===part.id)?.faces)).toContain("#d1495b");
  const outsiderToken=(await (await page.request.post("/api/classroom/create",{data:{className:"다른학급",name:"구름",avatarId:"robot"}})).json()) as {token:string};const blocked=await page.request.post("/api/classroom/work-detail",{data:{token:outsiderToken.token,workId:firstWork.workId}});expect(blocked.status()).toBe(401);
+ const paidCopies=Array.from({length:11},(_,i)=>({...placements[0],id:"paid-"+i,position:{x:4*(i%2),y:2*Math.floor(i/6),z:3*(Math.floor(i/2)%3)}}));
+ const registerPaidCopies=(count:number)=>page.request.post("/api/classroom/work-register",{data:{token,title:"박스 한도",parts:snapshots,placements:paidCopies.slice(0,count)}});
+ expect((await registerPaidCopies(11)).status()).toBe(400);expect((await registerPaidCopies(10)).ok()).toBe(true);
 });

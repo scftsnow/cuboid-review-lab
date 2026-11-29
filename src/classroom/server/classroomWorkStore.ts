@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { ALL_REWARD_IDS } from "../../progress/workshopRewardRules";
 import {
   CLASSROOM_WORK_BODY_LIMIT,
   classroomWorkErrorStatus,
@@ -155,7 +156,10 @@ export function createClassroomWorkStore(
         "작품 이름을 확인해 주세요.",
       );
     const registration = parseRegisterClassroomWorkRequest(body);
-    if (registration === null)
+    if (
+      registration === null ||
+      registration.placements.length > ALL_REWARD_IDS.length
+    )
       throw new ClassroomWorkStoreError(
         "INVALID_PARTS",
         "작품에 사용한 박스와 배치를 확인해 주세요.",

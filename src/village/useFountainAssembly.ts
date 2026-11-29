@@ -7,25 +7,21 @@ import type {
   ClassroomWorkSummary,
 } from "../classroom/classroomWorkContract";
 import {
-  canPlacePlacement,
   removeLastPlacement,
-  rotatedSize,
-  type GridPoint,
   type PlacementFailureCode,
-  type PlacementInput,
   type QuarterTurn,
 } from "../geometry/assemblyPlacement";
 import type { WorkshopPart } from "../progress/workshopParts";
 import type {
   FountainCellIntent,
   FountainGhostStateWrapper,
-} from "./FountainAssemblyCanvas";
-import { FOUNTAIN_GRID } from "./fountainAssemblyScene";
+} from "./fountainAssemblyScene";
 import {
   readFountainDraft,
   writeFountainDraft,
   type FountainDraft,
 } from "./fountainDraftStorage";
+import { previewFountainPlacement } from "./fountainPlacement";
 
 type UseFountainAssemblyInput = {
   parts: readonly WorkshopPart[];
@@ -39,34 +35,6 @@ const PLACEMENT_MESSAGE: Record<PlacementFailureCode, string> = {
   OVERLAP: "이미 놓인 박스와 겹쳐요.",
   NO_CONTACT: "바닥이나 다른 박스의 면에 붙여 주세요.",
 };
-
-function originFromIntent(
-  intent: FountainCellIntent,
-  size: { width: number; height: number; depth: number },
-): GridPoint {
-  const origin = { x: intent.x, y: intent.y, z: intent.z };
-  if (intent.face === "west") origin.x -= size.width - 1;
-  if (intent.face === "south") origin.z -= size.depth - 1;
-  if (intent.face === "bottom") origin.y -= size.height - 1;
-  return origin;
-}
-
-function candidateFor(
-  intent: FountainCellIntent,
-  part: WorkshopPart,
-  rotation: QuarterTurn,
-  placementId: string,
-): PlacementInput | null {
-  const footprint = rotatedSize(part.dimensions, rotation);
-  if (footprint === null) return null;
-  return {
-    placementId,
-    partId: part.id,
-    size: { ...part.dimensions },
-    origin: originFromIntent(intent, footprint),
-    rotation,
-  };
-}
 
 function snapshotFrom(part: WorkshopPart): ClassroomWorkPartSnapshot {
   return {
@@ -82,6 +50,7 @@ export function useFountainAssembly({
   onRegistered,
 }: UseFountainAssemblyInput) {
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+  const [isCopying, setIsCopying] = useState(false);
   const [rotation, setRotation] = useState<QuarterTurn>(0);
   const [pendingIntent, setPendingIntent] = useState<FountainCellIntent | null>(
     null,
@@ -97,6 +66,14 @@ export function useFountainAssembly({
   const { title, placements } = draft;
   const selectedPart = parts.find((part) => part.id === selectedPartId) ?? null;
   const usedPartIds = new Set(placements.map(({ partId }) => partId));
+  const selectedPlaced =
+    selectedPart !== null && usedPartIds.has(selectedPart.id);
+  const remaining = Math.max(0, parts.length - placements.length);
+  const overCapacity = placements.length > parts.length;
+  const canAdd = remaining > 0 && !isRegistering;
+  const canCopy = selectedPlaced && canAdd;
+  const canPlace =
+    selectedPart !== null && canAdd && (!selectedPlaced || isCopying);
   const registrationMessage =
     registrationError === "FOUNTAIN_TITLE_REQUIRED"
       ? "작품 이름을 입력해 주세요."
@@ -113,37 +90,42 @@ export function useFountainAssembly({
     setDraftSaved(writeFountainDraft(session.id, next));
   }
 
+  function clearPreview(): void {
+    setGhost(null);
+    setPendingIntent(null);
+  }
+
   function evaluate(
     intent: FountainCellIntent,
     rotation: QuarterTurn,
   ): FountainGhostStateWrapper | null {
     if (!selectedPart) return null;
     const placementId = ghost?.placement.placementId ?? crypto.randomUUID();
-    const placement = candidateFor(intent, selectedPart, rotation, placementId);
-    return placement === null
-      ? null
-      : {
-          placement,
-          result: canPlacePlacement(placement, placements, FOUNTAIN_GRID),
-        };
+    return previewFountainPlacement(
+      intent,
+      selectedPart,
+      rotation,
+      placementId,
+      placements,
+    );
   }
 
   function previewAt(intent: FountainCellIntent): void {
-    if (!selectedPart || isRegistering) return;
+    if (!canPlace) return;
     setPendingIntent(intent);
     setGhost(evaluate(intent, rotation));
   }
 
   function placeAt(intent: FountainCellIntent): void {
-    if (!selectedPart || isRegistering) return;
+    if (!canPlace) return;
     const candidate = evaluate(intent, rotation);
     if (candidate?.result.ok) {
       saveDraft({
         title,
         placements: [...placements, candidate.result.placement],
       });
-      setGhost(null);
-      setPendingIntent(null);
+      setIsCopying(false);
+      clearPreview();
     } else {
       setGhost(candidate);
       setPendingIntent(intent);
@@ -151,7 +133,7 @@ export function useFountainAssembly({
   }
 
   function rotate(): void {
-    if (!selectedPart || isRegistering) return;
+    if (!canPlace) return;
     const next = ((rotation + 1) % 4) as QuarterTurn;
     setRotation(next);
     setGhost(pendingIntent ? evaluate(pendingIntent, next) : null);
@@ -159,15 +141,21 @@ export function useFountainAssembly({
 
   function selectPart(partId: string): void {
     setSelectedPartId(partId);
+    setIsCopying(false);
     setRotation(0);
-    setGhost(null);
-    setPendingIntent(null);
+    clearPreview();
+  }
+
+  function toggleCopy(): void {
+    if (!canCopy) return;
+    setIsCopying(!isCopying);
+    clearPreview();
   }
 
   function undoPlacement(): void {
     saveDraft({ title, placements: removeLastPlacement(placements) });
-    setGhost(null);
-    setPendingIntent(null);
+    setIsCopying(false);
+    clearPreview();
   }
 
   function setTitle(value: string): void {
@@ -176,7 +164,7 @@ export function useFountainAssembly({
   }
 
   function register(): void {
-    if (isRegistering) return;
+    if (isRegistering || overCapacity) return;
     const cleanTitle = title.trim();
     if (cleanTitle.length === 0) {
       setRegistrationError("FOUNTAIN_TITLE_REQUIRED");
@@ -217,6 +205,13 @@ export function useFountainAssembly({
 
   return {
     selectedPartId,
+    selectedPlaced,
+    usedPartIds,
+    remaining,
+    overCapacity,
+    isCopying,
+    canCopy,
+    canPlace,
     rotation,
     ghost,
     placements,
@@ -224,6 +219,7 @@ export function useFountainAssembly({
     draftSaved,
     isRegistering,
     selectPart,
+    toggleCopy,
     previewAt,
     rotate,
     undoPlacement,
