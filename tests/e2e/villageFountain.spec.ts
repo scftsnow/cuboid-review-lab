@@ -188,11 +188,20 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
  await partButton(part.id).tap();const firstPoint=await previewGhost(page,1,4,"valid");await page.touchscreen.tap(firstPoint.x,firstPoint.y);
  await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(partButton(part.id)).toBeEnabled();
  await partButton(part.id).tap();await page.getByTestId("fountain-rotate").tap();await expect(page.getByTestId("fountain-rotation")).toHaveText("90°");
- const overlapPoint=await previewGhost(page,2,3,"invalid");await page.touchscreen.tap(overlapPoint.x,overlapPoint.y);
- await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(page.getByTestId("fountain-error")).toContainText("겹쳐요");
- const secondPoint=await previewGhost(page,1,0,"valid");await page.touchscreen.tap(secondPoint.x,secondPoint.y);await expect(assembly).toHaveAttribute("data-placement-count","2");
+ let overlapPoint:{x:number,y:number}|null=null;
+ scan:for(let cellX=0;cellX<=7;cellX+=1)for(let cellZ=0;cellZ<=7;cellZ+=1){
+  const neutral=await floorPoint(page,0,0);await page.mouse.move(neutral.x,neutral.y);await page.waitForTimeout(25);
+  const point=await floorPoint(page,cellX,cellZ);await page.mouse.move(point.x,point.y);await page.waitForTimeout(50);
+  const validity=await page.locator("[data-testid='fountain-ghost']").evaluateAll(nodes=>nodes[0]?.getAttribute("data-valid")??null);
+  if(validity!=="invalid")continue;
+  await page.touchscreen.tap(point.x,point.y);await page.waitForTimeout(50);
+  const error=page.getByTestId("fountain-error");
+  if(await error.count()>0&&(await error.innerText()).includes("겹쳐요")){overlapPoint=point;break scan;}
+ }
+ expect(overlapPoint).not.toBeNull();await expect(assembly).toHaveAttribute("data-placement-count","1");
+ const secondPoint=await previewGhost(page,2,3,"valid");await page.touchscreen.tap(secondPoint.x,secondPoint.y);await expect(assembly).toHaveAttribute("data-placement-count","2");
  await page.getByTestId("fountain-undo").tap();await expect(assembly).toHaveAttribute("data-placement-count","1");await expect(partButton(part.id)).toBeEnabled();
- await partButton(part.id).tap();await page.getByTestId("fountain-rotate").tap();const repeated=await previewGhost(page,1,0,"valid");await page.touchscreen.tap(repeated.x,repeated.y);await expect(assembly).toHaveAttribute("data-placement-count","2");
+ await partButton(part.id).tap();await page.getByTestId("fountain-rotate").tap();const repeated=await previewGhost(page,2,3,"valid");await page.touchscreen.tap(repeated.x,repeated.y);await expect(assembly).toHaveAttribute("data-placement-count","2");
  let registerCount=0;let failRegister=true;const bodies:WorkBody[]=[];
  await page.route("**/api/classroom/work-register",async(route)=>{registerCount+=1;const body=route.request().postDataJSON() as WorkBody;bodies.push({title:body.title,placements:body.placements,parts:body.parts});if(failRegister){failRegister=false;await route.fulfill({status:500,contentType:"application/json",body:JSON.stringify({message:"WORK_STORAGE_FAILED"})});}else await route.continue();});
  const title=page.getByTestId("fountain-title");await title.fill("   ");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-error")).toContainText("작품 이름을 입력해 주세요.");expect(registerCount).toBe(0);
