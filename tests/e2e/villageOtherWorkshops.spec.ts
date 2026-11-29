@@ -1,8 +1,16 @@
 import { verifyFacesWorkshopFlow } from "./villageFacesWorkshopFlow";
 import { expect, test, type Page } from "@playwright/test";
+import { Mesh, Vector3 } from "three";
 import { verifySketchWorkshopFlow } from "./villageSketchWorkshopFlow";
 import { progressStorageKey } from "../../src/progress/progressStorageKey";
 import { findRewardRuleByTopic } from "../../src/progress/workshopRewardRules";
+import { createVillageCamera } from "../../src/village/villageCamera";
+import {
+  canWalkInRoom,
+  createWorkshopRoom,
+  nearBench,
+  nearRoomExit,
+} from "../../src/village/workshopRoom";
 import {
   activeMemberId,
   verifyNetWorkshopFlow,
@@ -15,7 +23,7 @@ import {
 } from "./villageTouchStudent";
 test.use({
   reducedMotion: "reduce",
-  viewport: { width: 820, height: 1180 },
+  viewport: { width: 1024, height: 768 },
   deviceScaleFactor: 1,
   launchOptions: {
     args: [
@@ -133,10 +141,98 @@ for (const [topic, run] of Object.entries(flows))
   test(`${topic} 공방 활동과 복습`, ({ page }) =>
     scenario(page, topic as WorkshopTopic, run));
 // prettier-ignore
+async function createNodeWorkshopRoom() {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
+  if (!previous) Object.defineProperty(globalThis,"document",{configurable:true,value:{getElementById:()=>({dataset:{role:"student"}}),createElementNS:()=>{let load:(()=>void)|undefined;return{addEventListener:(type:string,cb:()=>void)=>{if(type==="load")load=cb;},removeEventListener(){},set src(_:string){queueMicrotask(()=>load?.());},width:1,height:1};}}});
+  try { return await createWorkshopRoom(); }
+  finally { if (previous) Object.defineProperty(globalThis,"document",previous); else Reflect.deleteProperty(globalThis,"document"); }
+}
+test("공방 방은 올라간 벽과 닫힌 천장을 유지한다", async () => {
+  const { scene, dispose } = await createNodeWorkshopRoom();
+  try {
+    scene.updateMatrixWorld(true);
+    const points: { x: number; y: number; z: number }[] = [];
+    scene.traverse((object) => {
+      if (!(object instanceof Mesh)) return;
+      const position = object.geometry.getAttribute("position");
+      for (let index = 0; index < position.count; index += 1) {
+        const point = object.localToWorld(
+          new Vector3(
+            position.getX(index),
+            position.getY(index),
+            position.getZ(index),
+          ),
+        );
+        points.push({ x: point.x, y: point.y, z: point.z });
+      }
+    });
+    expect(
+      points.some(
+        (p) =>
+          Math.abs(p.y - 6.4) < 0.01 &&
+          Math.abs(p.x) > 5.6 &&
+          Math.abs(p.z) > 5.6,
+      ),
+    ).toBe(true);
+    expect(
+      points.some(
+        (p) => p.y > 6.6 && Math.abs(p.x) > 5.6 && Math.abs(p.z) > 5.6,
+      ),
+    ).toBe(true);
+    expect(
+      points.some(
+        (p) => p.y > 6.3 && Math.abs(p.z + 5.5) < 0.3 && Math.abs(p.x) > 5.6,
+      ),
+    ).toBe(true);
+    expect(
+      points.some(
+        (p) =>
+          p.y > 6.3 &&
+          Math.abs(Math.abs(p.x) - 5.5) < 0.3 &&
+          Math.abs(p.z) > 5.4,
+      ),
+    ).toBe(true);
+    const camera = createVillageCamera();
+    camera.update(new Vector3(0, 0, 4), Math.PI, "room", 1);
+    expect(camera.camera.position.y).toBeLessThan(6.4);
+    expect([4.45, 3, 2, 1, 0, -0.5].every((z) => canWalkInRoom(0, z))).toBe(
+      true,
+    );
+    expect(nearBench(0, -0.5)).toBe(true);
+    expect(nearRoomExit(0, 4.45)).toBe(true);
+  } finally {
+    dispose();
+  }
+});
+test("공방 방 나가기는 기존 버튼 하나로 나온 문으로 돌아간다", async ({
+  page,
+}) => {
+  const student = await createVillageTouchStudent(page);
+  await openWorkshop(student, "NET-C");
+  await expect(page.locator("aside.workbench-panel")).toBeInViewport();
+  await expect(button(page, "방 나가기")).toHaveCount(0);
+  await button(page, "작업대 닫기").tap();
+  const exit = button(page, "방 나가기");
+  await expect(exit).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /나가기/ })).toHaveCount(1);
+  await expect(
+    page.locator(".village").getByText(/나가려면|나가기 위해|나가기 버튼/),
+  ).toHaveCount(0);
+  await exit.tap();
+  await expect(page.locator(".village-action span")).toHaveText(
+    DOORS["NET-C"].label,
+  );
+  await student.reopenWorkshop("NET-C");
+  await expect(region(page, "NET-C")).toHaveAttribute(
+    "data-step",
+    "net-c-observe",
+  );
+});
+// prettier-ignore
 test("WV: 다섯 문 접근과 공방 복귀", async ({ page }) => {
   const student = await createVillageTouchStudent(page);
   for (const topic of Object.keys(DOORS) as WorkshopTopic[]) {
-    await student.openWorkshop(topic);
+    await openWorkshop(student, topic);
     await expect(region(page, topic)).toContainText(DOORS[topic].title);
     await student.returnToDoor(topic);
     await expect(page.locator(".village-action span")).toHaveText(DOORS[topic].label);
