@@ -1,17 +1,15 @@
 import { expect, it } from "vitest";
 import { workshopNetCases } from "../../src/lesson/workshopNetCases";
 import {
-  attachmentGuides,
+  attachmentGuide,
   completeWorkshopDrawing,
   type DrawingStroke,
 } from "../../src/lesson/workshopNetDrawing";
 
 for (const kind of ["cube", "cuboid"] as const) {
-  it(`accepts four different ways to complete the ${kind} net`, () => {
+  it(`accepts only the marked placement when completing the ${kind} net`, () => {
     const { layout, missingFace } = workshopNetCases(kind).draw;
-    expect(attachmentGuides(layout, missingFace)).toEqual(
-      new Set(["F1:edge:1", "F2:edge:1", "F3:edge:1", "F5:edge:1"]),
-    );
+    expect(attachmentGuide(layout, missingFace)).toBe("F3:edge:1");
     const options =
       kind === "cube"
         ? [
@@ -39,10 +37,16 @@ for (const kind of ["cube", "cuboid"] as const) {
         style: index === 3 ? "dashed" : "solid",
       }));
       const result = completeWorkshopDrawing(layout, missingFace, strokes);
-      expect(result.ok).toBe(true);
-      if (result.ok)
-        expect(result.layout.faces.at(-1)?.origin).toEqual({ x, y });
       const outlineOnly = strokes.filter((stroke) => stroke.style === "solid");
+      if (y !== missingFace.origin.y) {
+        expect(result).toMatchObject({ ok: false });
+        expect(
+          completeWorkshopDrawing(layout, missingFace, outlineOnly),
+        ).toEqual(result);
+        continue;
+      }
+      expect(result.ok).toBe(true);
+      expect(result.layout?.faces.at(-1)).toEqual(missingFace);
       expect(completeWorkshopDrawing(layout, missingFace, outlineOnly)).toEqual(
         result,
       );

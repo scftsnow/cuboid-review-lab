@@ -191,7 +191,7 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
           ? challenge
             ? MATCH_PROMPT[challenge.kind]
             : "접었을 때 겹치는 점과 선분을 찾아보세요."
-          : "갈색 점선 중 하나를 골라 빠진 면의 바깥쪽 세 변을 실선으로 그리세요. 확인을 누르면 전개도를 접어 봐요.";
+          : "갈색 점선에 이어 빠진 면의 바깥쪽 세 변을 실선으로 그리세요. 확인을 누르면 전개도를 접어 봐요.";
   const matchFlat = phase === "match" && motion.progress === 0;
   const matchedParts =
     phase === "match" && challenge ? [challenge.clueId, ...answers] : undefined;

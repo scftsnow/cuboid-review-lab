@@ -216,8 +216,11 @@ async function drawMissingFace(page: Page, topic: Topic): Promise<void> {
   const folds = grid.locator('[data-net-line="fold"]');
   await expect(folds).toHaveCount(4);
   const guides = grid.locator('[data-net-line="attachment"]');
-  await expect(guides).toHaveCount(4);
-  await expect(guides.first()).not.toHaveCSS("stroke-dasharray", "none");
+  await expect(guides).toHaveCount(1);
+  await expect(guides).not.toHaveCSS("stroke-dasharray", "none");
+  await expect(guides).toHaveAttribute("x1", String(x));
+  await expect(guides).toHaveAttribute("y1", String(y));
+  await expect(guides).toHaveAttribute("y2", String(y + height));
   await expect(
     grid.locator("[data-missing-face], [data-net-draw-point]"),
   ).toHaveCount(0);

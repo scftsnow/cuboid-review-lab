@@ -1,4 +1,3 @@
-import { gradeNet } from "../geometry/netGrade";
 import {
   validateNetLayout,
   type NetFace,
@@ -56,7 +55,8 @@ type DrawingResult =
 
 export type { FoldableDrawing };
 
-const BAD_OUTLINE = "안내 점선에 이어 빠진 면의 바깥쪽을 실선으로 그려 주세요.";
+const BAD_OUTLINE =
+  "갈색 점선에 이어 빠진 면의 바깥쪽 세 변을 실선으로 그려 주세요.";
 const BAD_STYLE = "맞닿는 변은 점선, 바깥쪽 변은 실선으로 그려 주세요.";
 
 function attachedEdges(layout: NetLayout, faceId: string) {
@@ -65,42 +65,15 @@ function attachedEdges(layout: NetLayout, faceId: string) {
   );
 }
 
-export function attachmentGuides(
+export function attachmentGuide(
   layout: NetLayout,
   missingFace: NetFace,
-): ReadonlySet<string> {
-  const guides = new Set<string>();
-  const { width, height } = missingFace.size;
-  const orientations = width === height ? ([0] as const) : ([0, 1] as const);
-  for (const quarterTurns of orientations) {
-    const w = quarterTurns === 0 ? width : height;
-    const h = quarterTurns === 0 ? height : width;
-    const tried = new Set<string>();
-    for (const existing of layout.faces) {
-      const rect = rectOf(existing);
-      if (!rect) continue;
-      const origins = [
-        { x: rect.left - w, y: rect.top },
-        { x: rect.right, y: rect.top },
-        { x: rect.left, y: rect.top - h },
-        { x: rect.left, y: rect.bottom },
-      ];
-      for (const origin of origins) {
-        const key = `${origin.x},${origin.y}`;
-        if (tried.has(key)) continue;
-        tried.add(key);
-        const face = { ...missingFace, origin, quarterTurns };
-        const candidate = { ...layout, faces: [...layout.faces, face] };
-        const grade = gradeNet(candidate, layout, "complete");
-        if (!grade.ok || !grade.closed) continue;
-        for (const { a, b } of attachedEdges(candidate, face.id)) {
-          const fixed = a.faceId === face.id ? b : a;
-          guides.add(`${fixed.faceId}:edge:${fixed.edgeIndex}`);
-        }
-      }
-    }
-  }
-  return guides;
+): string | undefined {
+  const completed = { ...layout, faces: [...layout.faces, missingFace] };
+  const [edge] = attachedEdges(completed, missingFace.id);
+  if (!edge) return;
+  const fixed = edge.a.faceId === missingFace.id ? edge.b : edge.a;
+  return `${fixed.faceId}:edge:${fixed.edgeIndex}`;
 }
 
 export function completeWorkshopDrawing(
@@ -116,31 +89,16 @@ export function completeWorkshopDrawing(
     segments.forEach((segment) => drawn.set(segment, stroke.style));
   }
 
-  const points = strokes.flatMap(({ from, to }) => [from, to]);
-  const left = Math.min(...points.map(({ x }) => x));
-  const top = Math.min(...points.map(({ y }) => y));
-  const right = Math.max(...points.map(({ x }) => x));
-  const bottom = Math.max(...points.map(({ y }) => y));
-  const width = right - left;
-  const height = bottom - top;
-  const size = missingFace.size;
-  const sameOrientation = width === size.width && height === size.height;
-  if (!sameOrientation && (width !== size.height || height !== size.width))
-    return { ok: false, message: BAD_OUTLINE };
-
-  const corners = outline({ left, top, right, bottom, width, height });
+  const rect = rectOf(missingFace);
+  if (!rect) return { ok: false, message: BAD_OUTLINE };
+  const corners = outline(rect);
   const perimeter = corners.flatMap((from, i) =>
     units({ from, to: corners[(i + 1) % 4] }),
   );
-  const face: NetFace = {
-    ...missingFace,
-    origin: { x: left, y: top },
-    quarterTurns: sameOrientation ? 0 : 1,
-  };
-  const completed = { ...layout, faces: [...layout.faces, face] };
+  const completed = { ...layout, faces: [...layout.faces, missingFace] };
   const hinges = new Set(
-    attachedEdges(completed, face.id).flatMap(({ segment: [from, to] }) =>
-      units({ from, to }),
+    attachedEdges(completed, missingFace.id).flatMap(
+      ({ segment: [from, to] }) => units({ from, to }),
     ),
   );
   const outlineSegments = new Set(perimeter);
@@ -150,15 +108,6 @@ export function completeWorkshopDrawing(
   ) {
     return { ok: false, message: BAD_OUTLINE };
   }
-
-  const grade = gradeNet(completed, layout, "complete");
-  if (!grade.ok || !grade.closed)
-    return {
-      ok: false,
-      layout: completed,
-      message:
-        "이 위치에서는 입체가 닫히지 않아요. 면을 붙일 다른 위치를 찾아보세요.",
-    };
 
   if (
     [...drawn].some(

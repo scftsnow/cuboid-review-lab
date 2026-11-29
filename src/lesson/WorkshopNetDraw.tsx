@@ -4,7 +4,7 @@ import { rectOf, type Point2 } from "../geometry/netLayoutGeometry";
 import { renderLessonVisual } from "./lessonVisual";
 import { NetLinework } from "./NetLinework";
 import {
-  attachmentGuides,
+  attachmentGuide,
   completeWorkshopDrawing,
   drawingBounds,
   type DrawingStroke,
@@ -38,8 +38,8 @@ export function WorkshopNetDraw({
   const pointer = useRef<{ id: number; from: Point2 } | null>(null);
   const patternId = "workshop-drawing-grid-" + layout.kind;
   const bounds = drawingBounds(layout, missingFace.size);
-  const guides = useMemo(
-    () => attachmentGuides(layout, missingFace),
+  const guide = useMemo(
+    () => attachmentGuide(layout, missingFace),
     [layout, missingFace],
   );
 
@@ -157,7 +157,7 @@ export function WorkshopNetDraw({
       })}
       <NetLinework
         layout={layout}
-        attachmentGuides={guides}
+        attachmentGuide={guide}
         hideUnder={{
           bounds,
           segments: [...strokes, ...(preview ? [preview] : [])].filter(
