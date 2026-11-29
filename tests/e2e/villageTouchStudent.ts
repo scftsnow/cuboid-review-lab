@@ -1,9 +1,12 @@
-import type { CDPSession, Locator, Page } from "@playwright/test";
-import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
-import {
-  waitForVillagePresence,
-  workshopWaypoints,
-} from "./villageFountainWalk";
+import type { CDPSession, Locator, Page, Request } from "@playwright/test";
+// @ts-expect-error - Node ESM loads this helper directly.
+import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion.ts";
+// @ts-expect-error - Node ESM loads this helper directly.
+import * as map from "../../src/village/villageBuildings.ts";
+const villagePresence = (request: Request) =>
+  request.method() === "POST" &&
+  request.url().endsWith("/api/classroom/presence") &&
+  request.postDataJSON()?.area === "village";
 export type WorkshopTopic = "SOLID" | "SKETCH" | "FACES" | "NET-C" | "NET-R";
 export type VillageTouchStudent = {
   openWorkshop(topic: WorkshopTopic): Promise<void>;
@@ -12,7 +15,7 @@ export type VillageTouchStudent = {
 };
 type Pose = { x: number; z: number; yaw: number };
 type Door = { title: string; x: number; z: number };
-
+type Topic = WorkshopTopic | undefined;
 const SAMPLE_MS = 260;
 const ROUTE_ERROR = "VILLAGE_TOUCH_ROUTE_FAILED";
 const DOORS: Record<WorkshopTopic, Door> = {
@@ -22,7 +25,6 @@ const DOORS: Record<WorkshopTopic, Door> = {
   "NET-C": { title: "4번 · 정육면체 전개도", x: 13, z: 11.25 },
   "NET-R": { title: "5번 · 직육면체 전개도", x: 13, z: -5.65 },
 };
-
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const actionLabel = (page: Page) => page.locator(".village-action span");
@@ -30,36 +32,27 @@ const region = (page: Page, topic: WorkshopTopic) =>
   topic === "SOLID"
     ? page.locator("aside.workbench-panel")
     : page.locator(`section[aria-label="주제 학습"][data-topic="${topic}"]`);
-
-function fail(
-  stage: string,
-  topic: WorkshopTopic | undefined,
-  reason: string,
-): never {
+function fail(stage: string, topic: Topic, reason: string): never {
   const suffix = `${topic ? ` topic=${topic}` : ""}${reason ? `: ${reason}` : ""}`;
   throw Object.assign(new Error(`${ROUTE_ERROR} at ${stage}${suffix}`), {
     code: ROUTE_ERROR,
   });
 }
-
-function wrap(step: string, topic: WorkshopTopic | undefined, error: unknown) {
+function wrap(step: string, topic: Topic, error: unknown) {
   if (String(error).includes(ROUTE_ERROR)) throw error;
   fail(step, topic, error instanceof Error ? error.message : String(error));
 }
-
 function doorInfo(topic: WorkshopTopic): Door {
   const info = DOORS[topic];
   if (!info) fail("topic", topic, "unknown workshop topic");
   return info;
 }
-
 async function readDoor(page: Page): Promise<string | null> {
   return await actionLabel(page).evaluateAll(
     (nodes) =>
       nodes.map((node) => node.textContent?.trim()).find(Boolean) ?? null,
   );
 }
-
 export async function finishStudentWelcome(page: Page): Promise<void> {
   const welcome = page.locator(".village-welcome");
   const next = welcome.getByRole("button", { name: "다음", exact: true });
@@ -86,14 +79,9 @@ export async function createVillageTouchStudent(
   let pose: Pose | null = null;
   const className = `검${Date.now().toString(36).slice(-7)}`;
   page.on("request", (request) => {
-    if (
-      request.method() !== "POST" ||
-      !request.url().endsWith("/api/classroom/presence")
-    )
-      return;
+    if (!villagePresence(request)) return;
     try {
-      const body = request.postDataJSON() as (Pose & { area?: string }) | null;
-      if (body?.area !== "village") return;
+      const body = request.postDataJSON() as Pose & { area?: string };
       if ([body.x, body.z, body.yaw].every(Number.isFinite))
         pose = { x: body.x, z: body.z, yaw: body.yaw };
     } catch {
@@ -156,11 +144,12 @@ export async function createVillageTouchStudent(
         touchPoints: [],
       });
     }
-    if (stage === "walk") await waitForVillagePresence(page);
+    if (stage === "walk")
+      await page.waitForRequest(villagePresence, { timeout: 4_000 });
     else await page.waitForTimeout(SAMPLE_MS);
   }
   async function go(x: number, z: number, topic: WorkshopTopic) {
-    for (let i = 0; i < 38; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       if ((await readDoor(page)) === doorInfo(topic).title) return;
       const here = requirePose("walk", topic);
       const [dx, dz] = [x - here.x, z - here.z];
@@ -171,19 +160,18 @@ export async function createVillageTouchStudent(
         Math.sin(heading - here.yaw),
         Math.cos(heading - here.yaw),
       );
-      if (Math.abs(error) > 0.15) {
-        const strength = Math.abs(error) < 0.35 ? 16 : 37;
-        const wait = Math.min(
-          630,
-          Math.max(100, (Math.abs(error) / 2.7) * 1000 + 65),
-        );
+      const size = Math.abs(error);
+      if (size > 0.6) {
+        const strength = Math.min(37, Math.max(12, Math.round(size * 44)));
+        const wait = Math.min(260, Math.max(60, size * 180));
         await touch(error > 0 ? -strength : strength, 0, wait, "walk");
       } else {
+        const steer = -Math.max(-18, Math.min(18, error * 30));
         const wait = Math.min(
           1050,
           Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45),
         );
-        await touch(0, -42, wait, "walk");
+        await touch(steer, -42, wait, "walk");
       }
     }
     const at = JSON.stringify(pose);
@@ -211,7 +199,22 @@ export async function createVillageTouchStudent(
   async function walkToDoor(topic: WorkshopTopic): Promise<void> {
     const info = doorInfo(topic);
     const here = requirePose("walk", topic);
-    for (const [x, z] of workshopWaypoints(here, info)) await go(x, z, topic);
+    const fountainZ = map.FOUNTAIN_CENTER.z;
+    const crosses = (here.z - fountainZ) * (info.z - fountainZ) < 0;
+    const bypassX = (info.x < 0 ? -1 : 1) * (map.FOUNTAIN_COLLISION_HALF + 2.4);
+    const side = Math.sign(here.z - fountainZ);
+    const clearance = map.FOUNTAIN_COLLISION_HALF + 3;
+    const route: [number, number][] = crosses
+      ? [
+          [bypassX, fountainZ + side * clearance],
+          [bypassX, fountainZ - side * clearance],
+          [info.x, info.z],
+        ]
+      : [
+          [0, info.z],
+          [info.x, info.z],
+        ];
+    for (const [x, z] of route) await go(x, z, topic);
     await waitForDoor("door", topic);
   }
   async function openWorkshop(topic: WorkshopTopic): Promise<void> {
@@ -223,7 +226,6 @@ export async function createVillageTouchStudent(
       wrap("open", topic, error);
     }
   }
-
   async function returnToDoor(topic: WorkshopTopic): Promise<void> {
     try {
       const workbench = page.locator("aside.workbench-panel");
@@ -236,7 +238,6 @@ export async function createVillageTouchStudent(
       wrap("return", topic, error);
     }
   }
-
   async function reopenWorkshop(topic: WorkshopTopic): Promise<void> {
     try {
       await waitForDoor("reopen", topic);
@@ -245,6 +246,5 @@ export async function createVillageTouchStudent(
       wrap("reopen", topic, error);
     }
   }
-
   return { openWorkshop, returnToDoor, reopenWorkshop };
 }
