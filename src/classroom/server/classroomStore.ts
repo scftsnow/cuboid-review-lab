@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { ClassroomSession, Profile } from "../classroomContract";
 import { createClassroomProgressStore } from "./classroomProgressStore";
 
-export type ClassroomRoom = { key: string; name: string; expiresAt: number };
+export type ClassroomRoom = { key: string; name: string; generation: number };
 export type ClassroomMember = Omit<ClassroomSession, "profile" | "token"> &
   Profile & { roomKey: string };
 
@@ -24,7 +24,7 @@ export function openClassroomStore(path: string) {
     PRAGMA busy_timeout = 3000;
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS rooms (
-      key TEXT PRIMARY KEY, name TEXT NOT NULL, expires_at INTEGER NOT NULL
+      key TEXT PRIMARY KEY, name TEXT NOT NULL, generation INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS members (
       id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,
@@ -35,16 +35,21 @@ export function openClassroomStore(path: string) {
     );
   `);
 
+  const roomColumns = db.prepare("PRAGMA table_info(rooms)").all() as Array<{
+    name: string;
+  }>;
+  const hasGeneration = roomColumns.some(({ name }) => name === "generation");
+  const hasExpiresAt = roomColumns.some(({ name }) => name === "expires_at");
+  if (!hasGeneration && hasExpiresAt)
+    db.exec("ALTER TABLE rooms RENAME COLUMN expires_at TO generation");
+
   const findRoom = db.prepare(
-    "SELECT key, name, expires_at AS expiresAt FROM rooms WHERE key = ? AND expires_at > ?",
+    "SELECT key, name, generation FROM rooms WHERE key = ?",
   );
   const insertRoom = db.prepare(
-    "INSERT INTO rooms (key, name, expires_at) VALUES (?, ?, ?)",
+    "INSERT INTO rooms (key, name, generation) VALUES (?, ?, ?)",
   );
-  const expireRooms = db.prepare("DELETE FROM rooms WHERE expires_at <= ?");
-  const findToken = db.prepare(
-    `${memberFields} WHERE m.token_hash = ? AND r.expires_at > ?`,
-  );
+  const findToken = db.prepare(`${memberFields} WHERE m.token_hash = ?`);
   const findName = db.prepare(
     "SELECT id FROM members WHERE room_key = ? AND name_key = ?",
   );
@@ -75,13 +80,11 @@ export function openClassroomStore(path: string) {
     transact,
     progress,
     close: () => db.close(),
-    findRoom: (key: string, now: number) =>
-      findRoom.get(key, now) as ClassroomRoom | undefined,
-    createRoom: ({ key, name, expiresAt }: ClassroomRoom) =>
-      insertRoom.run(key, name, expiresAt),
-    expire: (now: number) => expireRooms.run(now),
-    findToken: (token: string, now: number) =>
-      findToken.get(tokenHash(token), now) as ClassroomMember | undefined,
+    findRoom: (key: string) => findRoom.get(key) as ClassroomRoom | undefined,
+    createRoom: ({ key, name, generation }: ClassroomRoom) =>
+      insertRoom.run(key, name, generation),
+    findToken: (token: string) =>
+      findToken.get(tokenHash(token)) as ClassroomMember | undefined,
     findName: (key: string, nameKey: string) =>
       findName.get(key, nameKey) as { id: string } | undefined,
     members: (key: string) => members.all(key) as ClassroomMember[],
