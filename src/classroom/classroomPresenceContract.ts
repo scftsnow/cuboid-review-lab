@@ -4,6 +4,7 @@ import type {
   PlayerPose,
   Profile,
 } from "./classroomContract";
+import { getAvatar } from "./avatarChoices";
 
 export const PRESENCE_WS_PATH = "/api/classroom/presence";
 
@@ -100,7 +101,7 @@ function isClassroomPeer(value: unknown): value is ClassroomPeer {
     isRecord(value) &&
     isNonEmptyString(value.id) &&
     isNonEmptyString(value.name) &&
-    typeof value.avatarId === "string" &&
+    getAvatar(value.avatarId) !== undefined &&
     isPlayerPose(value)
   );
 }
