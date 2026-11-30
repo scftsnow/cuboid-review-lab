@@ -164,7 +164,6 @@ function envelope(value: unknown): Envelope {
 // prettier-ignore
 function decoded(value: unknown): DecodedEnvelope {
   if (value instanceof Uint8Array) value = readJson(value);
-  if (value && typeof value === "object" && "payloadBytes" in value) return value as DecodedEnvelope;
   const parsed = envelope(value);
   return {
     ...parsed, payloadBytes: decodeBase64Url(parsed.payload, 1, MAX_BYTES),
