@@ -193,7 +193,7 @@ export function buildInviteQrUrl(studentUrl: string, value: Envelope): string {
 // prettier-ignore
 export function parseInviteQrUrl(value: string): { studentUrl: string; envelope: DecodedEnvelope } {
   const parsed = url(value);
-  if (parsed.origin + parsed.pathname !== STUDENT || !parsed.hash.startsWith("#invite=")) fail("CLASSROOM_UNTRUSTED_TARGET", "Invalid invite QR URL");
+  if (parsed.username || parsed.password || parsed.search || parsed.origin + parsed.pathname !== STUDENT || !parsed.hash.startsWith("#invite=")) fail("CLASSROOM_UNTRUSTED_TARGET", "Invalid invite QR URL");
   const bytes = decodeBase64Url(parsed.hash.slice(8), 1, MAX_BYTES);
   return { studentUrl: STUDENT, envelope: decoded(readJson(bytes)) };
 }
