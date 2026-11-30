@@ -84,11 +84,10 @@ export function createClassroomWorkStore(
       ON classroom_works(room_key, created_at);
   `);
 
-  const expire = db.prepare("DELETE FROM rooms WHERE expires_at <= ?");
   const findToken = db.prepare(`
     SELECT m.id, m.room_key AS roomKey, m.role, m.name AS authorName
       FROM members m JOIN rooms r ON r.key = m.room_key
-     WHERE m.token_hash = ? AND r.expires_at > ?
+     WHERE m.token_hash = ?
   `);
   const insertWork = db.prepare(`
     INSERT INTO classroom_works
@@ -112,9 +111,7 @@ export function createClassroomWorkStore(
         "CLASSROOM_FORBIDDEN",
         "학급에 다시 접속해 주세요.",
       );
-    const time = now();
-    expire.run(time);
-    const member = findToken.get(tokenHash(token), time) as Member | undefined;
+    const member = findToken.get(tokenHash(token)) as Member | undefined;
     if (member === undefined)
       throw new ClassroomWorkStoreError(
         "CLASSROOM_FORBIDDEN",
