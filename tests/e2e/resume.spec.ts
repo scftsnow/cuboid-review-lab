@@ -113,9 +113,7 @@ test("마지막 결과와 확인 여부가 복원되고 완료는 확인 후 표
   const restoredFeedback = page.getByRole("status", { name: "결과 확인" });
   await expect(restoredFeedback).toBeVisible();
   await expect(restoredFeedback).toContainText("다시 생각해 보세요");
-  await expect(
-    restoredFeedback.getByRole("list", { name: "수정 힌트" }),
-  ).toContainText("BASE_WRONG");
+  await expect(restoredFeedback).not.toContainText("BASE_WRONG");
   await expect(page.getByTestId("faces-submit")).toHaveCount(0);
 
   const beforeAck = await readSnapshot(page);
