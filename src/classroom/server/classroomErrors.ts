@@ -45,6 +45,32 @@ const messages: Record<ClassroomErrorCode, string> = {
 
 const fallbackMessage = "학급에 연결하지 못했어요.";
 
+const trustedLegacyMessages = new Set([
+  "그 이름의 학급을 찾을 수 없어요.",
+  "캐릭터를 골라 주세요.",
+  "캐릭터 위치를 확인할 수 없어요.",
+  "학급 인증을 확인할 수 없어요.",
+  "학급 역할을 확인할 수 없어요.",
+  "학급에 다시 접속해 주세요.",
+  "학생만 작품을 등록할 수 있어요.",
+  "교사만 이 기능을 사용할 수 있어요.",
+  "같은 이름의 학급이 이미 열려 있어요.",
+  "이 학급에 같은 이름을 쓰는 사람이 있어요.",
+  "보낸 내용을 읽을 수 없어요.",
+  "보낸 내용을 확인해 주세요.",
+  "작품 내용이 너무 커요.",
+  "입력 내용이 너무 길어요.",
+  "요청한 학급 기능을 찾을 수 없어요.",
+]);
+
+function isTrustedLegacyMessage(message: string): boolean {
+  return (
+    trustedLegacyMessages.has(message) ||
+    /^학급 이름은 1~\d+자로 입력해 주세요\.$/.test(message) ||
+    /^사용자 이름은 1~\d+자로 입력해 주세요\.$/.test(message)
+  );
+}
+
 export class ClassroomError extends Error {
   readonly status: number;
   readonly code?: ClassroomErrorCode;
@@ -81,23 +107,27 @@ function isErrorCode(value: unknown): value is ClassroomErrorCode {
   return typeof value === "string" && Object.hasOwn(statuses, value);
 }
 
-export function classroomErrorPayload(
-  value: unknown,
-  safeMessage = fallbackMessage,
-): ClassroomErrorPayload {
+export function classroomErrorPayload(value: unknown): ClassroomErrorPayload {
   if (value instanceof ClassroomError) {
-    return value.code === undefined
+    if (isErrorCode(value.code)) {
+      return {
+        status: statuses[value.code],
+        message: messages[value.code],
+        code: value.code,
+      };
+    }
+    return isTrustedLegacyMessage(value.message)
       ? { status: value.status, message: value.message }
-      : { status: value.status, message: value.message, code: value.code };
+      : { status: 500, message: fallbackMessage };
   }
   if (isRecord(value) && isErrorCode(value.code)) {
-    const status =
-      typeof value.status === "number" && Number.isInteger(value.status)
-        ? value.status
-        : statuses[value.code];
-    return { status, message: messages[value.code], code: value.code };
+    return {
+      status: statuses[value.code],
+      message: messages[value.code],
+      code: value.code,
+    };
   }
-  return { status: 500, message: safeMessage };
+  return { status: 500, message: fallbackMessage };
 }
 
 export const classroomErrorResponse = classroomErrorPayload;
