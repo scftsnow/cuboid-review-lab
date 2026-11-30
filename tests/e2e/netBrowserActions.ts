@@ -5,7 +5,7 @@ export type Placement = readonly [number, number, number, number?];
 
 async function highlightIds(page: Page): Promise<string[]> {
   return page
-    .locator(".net-board-root [data-highlighted-2d]")
+    .locator(".net-board-root [data-part-id][data-highlighted-2d]")
     .evaluateAll((nodes) =>
       nodes.map((node) => node.getAttribute("data-part-id") ?? ""),
     );

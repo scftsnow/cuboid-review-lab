@@ -19,7 +19,6 @@ const TOPIC_TITLES = [
   "정육면체 전개도",
   "직육면체 전개도",
 ];
-
 async function readDoor(page: Page): Promise<string | null> {
   return await page
     .locator(".village-action span")
@@ -114,7 +113,6 @@ async function enterSolidWorkshop(
 test.use({ screenshot: "only-on-failure", trace: "off", video: "off" });
 test.describe("교사 진행도 팝업", () => {
   test.skip(({ browserName }) => browserName !== "chromium");
-
   test("같은 학급 학생의 실제 공방 progress를 터치로 확인한다", async ({
     browser,
   }) => {
@@ -130,18 +128,20 @@ test.describe("교사 진행도 팝업", () => {
     teacherPage.setDefaultTimeout(45_000);
     studentPage.setDefaultTimeout(45_000);
     const className = "검" + Date.now().toString(36).slice(-6);
-    const teacherCreate = teacherPage.waitForResponse(
-      (response) =>
-        response.url().endsWith("/api/classroom/create") &&
-        response.request().method() === "POST",
-    );
     await teacherPage.goto("/teacher/");
     await teacherPage.getByRole("button", { name: "시작하기" }).tap();
     await teacherPage.getByLabel("학급 이름", { exact: true }).fill(className);
     await teacherPage.getByRole("button", { name: "다음", exact: true }).tap();
     await teacherPage.getByLabel("이름", { exact: true }).fill("선생");
-    await teacherPage.getByRole("button", { name: "선택", exact: true }).tap();
-    const teacherSession = (await (await teacherCreate).json()) as Session;
+    const [teacherCreate] = await Promise.all([
+      teacherPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/classroom/create") &&
+          response.request().method() === "POST",
+      ),
+      teacherPage.getByRole("button", { name: "선택", exact: true }).tap(),
+    ]);
+    const teacherSession = (await teacherCreate.json()) as Session;
     expect(teacherSession.className).toBe(className);
     const trigger = teacherPage.getByRole("button", { name: "학생 진행도" });
     await expect(trigger).toBeVisible();
@@ -174,18 +174,20 @@ test.describe("교사 진행도 팝업", () => {
         return;
       }
     });
-    const studentJoin = studentPage.waitForResponse(
-      (response) =>
-        response.url().endsWith("/api/classroom/join") &&
-        response.request().method() === "POST",
-    );
     await studentPage.goto("/student/");
     await studentPage.getByRole("button", { name: "시작하기" }).tap();
     await studentPage.getByLabel("학급 이름", { exact: true }).fill(className);
     await studentPage.getByRole("button", { name: "다음", exact: true }).tap();
     await studentPage.getByLabel("이름", { exact: true }).fill("나래");
-    await studentPage.getByRole("button", { name: "선택", exact: true }).tap();
-    const studentSession = (await (await studentJoin).json()) as Session;
+    const [studentJoin] = await Promise.all([
+      studentPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/classroom/join") &&
+          response.request().method() === "POST",
+      ),
+      studentPage.getByRole("button", { name: "선택", exact: true }).tap(),
+    ]);
+    const studentSession = (await studentJoin.json()) as Session;
     expect(studentSession.token).not.toBe(teacherSession.token);
     expect(
       studentPage.getByRole("button", { name: "학생 진행도" }),
