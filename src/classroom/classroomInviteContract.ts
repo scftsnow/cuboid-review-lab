@@ -58,7 +58,9 @@ export function decodeBase64Url(value: string, min = 1, max = MAX_BYTES): Uint8A
     if (chunk.length > 3) output.push(((chunk[2] & 3) << 6) | chunk[3]);
   }
   if (output.length < min || output.length > max) fail("CLASSROOM_UNTRUSTED_TARGET", "Invalid value length");
-  return Uint8Array.from(output);
+  const decoded = Uint8Array.from(output);
+  if (encodeBase64Url(decoded) !== value) fail("CLASSROOM_UNTRUSTED_TARGET", "Non-canonical base64url value");
+  return decoded;
 }
 
 function canonical(value: Obj, fields: readonly string[]): Uint8Array {
@@ -103,7 +105,7 @@ function url(value: string): URL {
 // prettier-ignore
 function https(value: string): string {
   const parsed = url(value);
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password || (value !== parsed.origin && value !== parsed.origin + "/")) fail("CLASSROOM_UNTRUSTED_TARGET", "Invalid HTTPS origin");
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || value !== parsed.origin) fail("CLASSROOM_UNTRUSTED_TARGET", "Invalid HTTPS origin");
   return value;
 }
 
