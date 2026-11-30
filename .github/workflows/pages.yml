@@ -47,6 +47,9 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
+      - name: Use the solo village as the Pages entry
+        run: cp dist/village.html dist/index.html
+
       - name: Verify build output
         run: |
           if [ ! -d dist ]; then
