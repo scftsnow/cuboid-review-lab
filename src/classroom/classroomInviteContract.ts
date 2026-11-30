@@ -10,6 +10,7 @@ export const INSTALLATION_ID_DIGEST = "SHA-256";
 const INVITE_FIELDS = ["version", "origin", "installationId", "publicKey", "runId", "classroomId", "inviteCode", "expiresAt"];
 const PROOF_FIELDS = ["version", "origin", "installationId", "runId", "nonce"];
 const KEY_FIELDS = ["kty", "crv", "x", "y"];
+const INSTALLATION_ID_FIELDS = ["crv", "kty", "x", "y"];
 
 type Obj = Record<string, unknown>;
 export type Key = { kty: "EC"; crv: "P-256"; x: string; y: string };
@@ -33,7 +34,7 @@ export class InviteContractError extends Error {
   }
 }
 // prettier-ignore
-const fail = (code: InviteContractError["code"], message: string): never => { throw new InviteContractError(code, message); };
+function fail(code: InviteContractError["code"], message: string): never { throw new InviteContractError(code, message); }
 
 // prettier-ignore
 export function encodeBase64Url(bytes: Uint8Array): string {
@@ -142,7 +143,7 @@ export function proofPayloadBytes(payload: Proof): Uint8Array { return canonical
 // prettier-ignore
 export function installationIdBytes(value: Key): Uint8Array {
   const parsed = key(value);
-  return canonical({ crv: parsed.crv, kty: parsed.kty, x: parsed.x, y: parsed.y }, KEY_FIELDS);
+  return canonical({ crv: parsed.crv, kty: parsed.kty, x: parsed.x, y: parsed.y }, INSTALLATION_ID_FIELDS);
 }
 // prettier-ignore
 export function createEnvelope(payload: Uint8Array, signature: Uint8Array): Envelope {
