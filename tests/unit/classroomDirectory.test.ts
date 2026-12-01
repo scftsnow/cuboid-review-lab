@@ -2,44 +2,31 @@ import { mkdtempSync, rmdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { CLASSROOM_LIFETIME_MS } from "../../src/classroom/classroomContract";
 import { createClassroomDirectory } from "../../src/classroom/server/classroomDirectory";
 
 const teacher = { className: "ClassA", name: "모래", avatarId: "robot" };
 const student = { className: "ClassA", name: "별빛", avatarId: "hero" };
 const pose = { area: "village", x: 1, z: 2, yaw: 0 };
 
-it("keeps a classroom and its members across reopening, and expires it exactly 14 days after creation", () => {
+it("keeps a classroom and its members after a restart beyond the former 14-day lifetime", () => {
   const folder = mkdtempSync(join(tmpdir(), "boxcraft-test-"));
   const path = join(folder, "classrooms.sqlite");
   const start = Date.UTC(2026, 10, 26);
-  expect(CLASSROOM_LIFETIME_MS).toBe(14 * 24 * 60 * 60 * 1000);
   let time = start;
   let directory = createClassroomDirectory(path, () => time);
   try {
     const owner = directory.create(teacher);
     const member = directory.join(student);
     directory.close();
-    time = start + CLASSROOM_LIFETIME_MS - 1;
+    time = start + 15 * 24 * 60 * 60 * 1000;
     directory = createClassroomDirectory(path, () => time);
     expect(directory.list("classa")).toEqual({ className: "ClassA" });
     expect(directory.create({ ...teacher, token: owner.token })).toEqual(owner);
     expect(directory.join({ ...student, token: member.token })).toEqual(member);
     expect(() => directory.join(student)).toThrow("같은 이름");
-    directory.present({ ...pose, token: member.token });
-    expect(directory.present({ ...pose, token: owner.token }).peers).toEqual([
-      { id: member.id, ...member.profile, ...pose },
-    ]);
-    directory.close();
-    time++;
-    directory = createClassroomDirectory(path, () => time);
-    expect(() => directory.list(teacher.className)).toThrow("찾을 수 없어요");
-    expect(() => directory.present({ ...pose, token: owner.token })).toThrow(
-      "다시 접속",
+    expect(directory.present({ ...pose, token: owner.token }).peers).toEqual(
+      [],
     );
-    const replacement = directory.create(teacher);
-    expect(replacement.id).not.toBe(owner.id);
-    expect(directory.join(student).id).not.toBe(member.id);
   } finally {
     directory.close();
     unlinkSync(path);
