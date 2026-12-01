@@ -150,5 +150,6 @@ export async function loadTeacherIdentity(
       return readIdentity(path);
     throw error;
   }
+  await protectPath(path, false);
   return identityFrom(privateKey);
 }
