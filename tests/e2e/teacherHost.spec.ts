@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import { createElement, type ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import WebSocket from "ws";
 import { TOPIC_ORDER } from "../../src/lesson/topics";
 import {
@@ -10,6 +12,7 @@ import {
 } from "../../src/classroom/classroomInviteContract";
 import { createClassroomAdmission } from "../../src/classroom/server/classroomAdmission";
 import { openClassroomStore } from "../../src/classroom/server/classroomStore";
+import { TeacherSharePanel } from "../../src/classroom/TeacherSharePanel";
 import { readTeacherHostConfig } from "../../src/teacherHost/teacherHostConfig.js";
 import { loadTeacherIdentity } from "../../src/teacherHost/teacherIdentity.js";
 import { startTeacherHostFixture } from "./teacherHostFixture";
@@ -102,6 +105,14 @@ async function connectPresence(port: number, token: string) {
 
 test.describe("교사 PC 설치 학급", () => {
   test.skip(({ browserName }) => browserName !== "chromium");
+
+  // prettier-ignore
+  test("초대 화면은 준비·사용 가능·연결 불가·만료를 구분한다", () => {
+    const render = (response: ComponentProps<typeof TeacherSharePanel>["response"]) => renderToStaticMarkup(createElement(TeacherSharePanel, { response }));
+    expect(render({ state: "starting" })).toContain("학생 초대를 준비하고 있어요."); expect(render({ state: "unavailable", code: "TUNNEL_NOT_READY" })).toContain("연결 상태를 확인해 주세요.");
+    const ready = render({ state: "ready", studentUrl: "https://example.test/student/#invite=valid", qrDataUrl: "data:image/png;base64,abc", expiresAt: Date.now() + 60_000 }); expect(ready).toContain("https://example.test/student/#invite=valid"); expect(ready).toContain("학생 입장 QR 코드");
+    const expired = render({ state: "ready", studentUrl: "https://example.test/stale", qrDataUrl: "data:image/png;base64,abc", expiresAt: Date.now() - 1 }); expect(expired).toContain("초대가 만료되었거나"); expect(expired).not.toContain("https://example.test/stale");
+  });
 
   // prettier-ignore
   test("두 설치 신원은 분리되고 프로필 재시작 뒤 유지되며 ACL은 실행 계정으로 제한된다", async () => {
