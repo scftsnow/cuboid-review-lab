@@ -218,6 +218,10 @@ test.describe("교사 PC 설치 학급", () => {
           resumePage.getByRole("button", { name: "이어하기" }).click(),
         ]);
         expect(resumeResponse.ok()).toBeTruthy(); expect((await resumeResponse.json() as typeof first).id).toBe(first.id);
+        const retainedProgress = await (await post(restarted.teacherUrl, "progress-read", { token: teachers[0].token })).json() as typeof progressA;
+        expect(retainedProgress.students.map(({ id }) => id)).toContain(first.id);
+        const retainedWorks = await (await post(restarted.teacherUrl, "work-list", { token: teachers[0].token })).json() as typeof listed;
+        expect(retainedWorks.works).toContainEqual(expect.objectContaining({ workId: work.workId }));
         await resumePage.close();
         const badResponse = await post(restarted.teacherUrl, "share", { token: teachers[0].token });
         expect(badResponse.ok).toBeTruthy(); const badInvite = await badResponse.json() as { studentUrl: string };
