@@ -22,9 +22,10 @@ function expiryTime(value: string | number): number {
 
 export function TeacherSharePanel({ response }: TeacherSharePanelProps) {
   const [now, setNow] = useState(() => Date.now());
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
-    "idle",
-  );
+  const [copyState, setCopyState] = useState<{
+    invitationKey: string;
+    status: "copied" | "failed";
+  } | null>(null);
 
   const expiresAt =
     response.state === "ready" ? expiryTime(response.expiresAt) : Number.NaN;
@@ -37,29 +38,54 @@ export function TeacherSharePanel({ response }: TeacherSharePanelProps) {
 
   const studentUrl = response.state === "ready" ? response.studentUrl : "";
   const qrDataUrl = response.state === "ready" ? response.qrDataUrl : "";
+  const invitationKey =
+    response.state === "ready"
+      ? JSON.stringify([
+          response.studentUrl,
+          response.qrDataUrl,
+          response.expiresAt,
+        ])
+      : "";
 
   useEffect(() => {
-    setCopyState("idle");
+    setCopyState(null);
     setNow(Date.now());
   }, [expiresAt, qrDataUrl, response.state, studentUrl]);
 
   useEffect(() => {
     if (!ready) return;
+    const refreshTime = () => setNow(Date.now());
     const delay = Math.max(0, expiresAt - Date.now());
     const timer = window.setTimeout(
-      () => setNow(Date.now()),
+      refreshTime,
       Math.min(delay, MAX_TIMEOUT_MS),
     );
-    return () => window.clearTimeout(timer);
-  }, [expiresAt, ready]);
+    window.addEventListener("focus", refreshTime);
+    document.addEventListener("visibilitychange", refreshTime);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refreshTime);
+      document.removeEventListener("visibilitychange", refreshTime);
+    };
+  }, [expiresAt, now, ready]);
 
   async function copyInvite(): Promise<void> {
-    if (!ready || response.state !== "ready") return;
+    if (response.state !== "ready") return;
+    const currentExpiry = expiryTime(response.expiresAt);
+    if (
+      !Number.isFinite(currentExpiry) ||
+      currentExpiry <= Date.now() ||
+      response.studentUrl.length === 0 ||
+      response.qrDataUrl.length === 0
+    ) {
+      setNow(Date.now());
+      return;
+    }
     try {
       await navigator.clipboard.writeText(response.studentUrl);
-      setCopyState("copied");
+      setCopyState({ invitationKey, status: "copied" });
     } catch {
-      setCopyState("failed");
+      setCopyState({ invitationKey, status: "failed" });
     }
   }
 
@@ -76,14 +102,16 @@ export function TeacherSharePanel({ response }: TeacherSharePanelProps) {
           <button type="button" onClick={copyInvite}>
             초대 링크 복사
           </button>
-          {copyState === "copied" && (
-            <p role="status">초대 링크를 복사했어요.</p>
-          )}
-          {copyState === "failed" && (
-            <p role="alert">
-              링크를 복사하지 못했어요. 링크를 직접 선택해 복사해 주세요.
-            </p>
-          )}
+          {copyState?.invitationKey === invitationKey &&
+            copyState.status === "copied" && (
+              <p role="status">초대 링크를 복사했어요.</p>
+            )}
+          {copyState?.invitationKey === invitationKey &&
+            copyState.status === "failed" && (
+              <p role="alert">
+                링크를 복사하지 못했어요. 링크를 직접 선택해 복사해 주세요.
+              </p>
+            )}
         </div>
       ) : response.state === "starting" ? (
         <p role="status">학생 초대를 준비하고 있어요.</p>
