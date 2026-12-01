@@ -135,7 +135,7 @@ it("keeps repeated part copies and rejects duplicate placement ids", () => {
     cleanup();
   }
 });
-it("blocks another classroom and preserves works past the former expiry", () => {
+it("rejects invalid tokens, blocks another classroom, and preserves works past expiry", () => {
   const { directory, advanceTo, cleanup } = setup();
   try {
     const owner = directory.create(teacherA);
@@ -146,6 +146,11 @@ it("blocks another classroom and preserves works past the former expiry", () => 
       token: author.token,
       ...makeWork("우리 반 작품"),
     });
+    expect(
+      statusOf(() =>
+        directory.listClassroomWorks({ token: "invalid-classroom-token" }),
+      ),
+    ).toBe(401);
     expect(
       statusOf(() =>
         directory.getClassroomWork({
