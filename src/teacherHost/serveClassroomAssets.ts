@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -99,6 +99,10 @@ function resolveAsset(staticRoot: string, requestPath: string): string | null {
   return candidate;
 }
 
+function isWithinRoot(root: string, candidate: string): boolean {
+  return candidate.startsWith(`${root}${sep}`);
+}
+
 export function createTeacherAssetHandler(staticRoot: string) {
   return async function handleTeacherAsset(
     request: IncomingMessage,
@@ -120,13 +124,19 @@ export function createTeacherAssetHandler(staticRoot: string) {
       return false;
     }
 
-    const assetPath = resolveAsset(staticRoot, decodedPath);
-    if (assetPath === null) {
+    const requestedAsset = resolveAsset(staticRoot, decodedPath);
+    if (requestedAsset === null) {
       return false;
     }
 
+    let assetPath: string;
     let info;
     try {
+      const root = await realpath(staticRoot);
+      assetPath = await realpath(requestedAsset);
+      if (!isWithinRoot(root, assetPath)) {
+        return false;
+      }
       info = await stat(assetPath);
     } catch (error) {
       if (errorCode(error) === "ENOENT" || errorCode(error) === "ENOTDIR") {
