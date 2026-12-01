@@ -5,37 +5,51 @@ import {
   workshopDoors,
 } from "../../src/village/villageBuildings";
 import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
+import { observeClassroomPresence } from "./classroomPresenceFrames";
 
 type Pose = { x: number; z: number; yaw: number };
-export type VillagePose = { current: Pose | null };
+type PresenceObservation = ReturnType<typeof observeClassroomPresence>;
+export type VillagePose = {
+  current: Pose | null;
+  waitForVillagePresence(after?: Pose | null): Promise<Pose>;
+  dispose(): void;
+};
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
-export function waitForVillagePresence(page: Page) {
-  return page.waitForRequest(
-    (request) =>
-      request.method() === "POST" &&
-      request.url().endsWith("/api/classroom/presence") &&
-      request.postDataJSON()?.area === "village",
-    { timeout: 4_000 },
-  );
-}
-
 export function observeVillagePose(page: Page): VillagePose {
-  const poseRef: VillagePose = { current: null };
-  page.on("request", (request) => {
-    if (
-      request.method() !== "POST" ||
-      !request.url().endsWith("/api/classroom/presence")
-    )
-      return;
-    const body = request.postDataJSON() as (Pose & { area?: string }) | null;
-    if (
-      body?.area === "village" &&
-      [body.x, body.z, body.yaw].every(Number.isFinite)
-    )
-      poseRef.current = { x: body.x, z: body.z, yaw: body.yaw };
-  });
+  let observation: PresenceObservation = observeClassroomPresence(page);
+  let disposed = false;
+  const poseRef = {
+    get current() {
+      const pose = observation.lastPose("village");
+      return pose ? { x: pose.x, z: pose.z, yaw: pose.yaw } : null;
+    },
+    set current(value: Pose | null) {
+      if (value !== null || disposed) return;
+      observation.dispose();
+      observation = observeClassroomPresence(page);
+    },
+    async waitForVillagePresence(after: Pose | null = null) {
+      const pose = await observation.waitForPose(
+        (candidate) =>
+          candidate.area === "village" &&
+          (!after ||
+            candidate.x !== after.x ||
+            candidate.z !== after.z ||
+            candidate.yaw !== after.yaw),
+        4_000,
+      );
+      return { x: pose.x, z: pose.z, yaw: pose.yaw };
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      observation.dispose();
+      page.off("close", poseRef.dispose);
+    },
+  };
+  page.once("close", poseRef.dispose);
   return poseRef;
 }
 
@@ -84,7 +98,7 @@ async function goTo(
 ) {
   for (let i = 0; i < 42; i += 1) {
     if (await button(page, action).isVisible()) return;
-    const here = poseRef.current;
+    const here = poseRef.current ?? (await poseRef.waitForVillagePresence());
     if (!here) {
       await page.waitForTimeout(260);
       continue;
@@ -113,7 +127,7 @@ async function goTo(
       );
       await dragJoystick(page, cdp, 0, -42, wait);
     }
-    if (preciseWaypoints) await waitForVillagePresence(page);
+    if (preciseWaypoints) await poseRef.waitForVillagePresence(here);
     else await page.waitForTimeout(260);
   }
   throw new Error(
@@ -144,8 +158,7 @@ export async function walkToFirstWorkshop(
   cdp: CDPSession,
   poseRef: VillagePose,
 ) {
-  if (!poseRef.current) await waitForVillagePresence(page);
-  const here = poseRef.current;
+  const here = poseRef.current ?? (await poseRef.waitForVillagePresence());
   const door = workshopDoors().find(({ topicId }) => topicId === "SOLID");
   if (!here || !door) throw new Error("FIRST_WORKSHOP_ROUTE_UNAVAILABLE");
   const waypoints = workshopWaypoints(here, {
@@ -169,7 +182,7 @@ export async function walkFountain(
   action: string,
 ) {
   if (await button(page, action).isVisible()) return;
-  const here = poseRef.current;
+  const here = poseRef.current ?? (await poseRef.waitForVillagePresence());
   if (!here) throw new Error("FOUNTAIN_POSE_MISSING");
   const { x, z } = FOUNTAIN_CENTER;
   const side = here.z >= z ? 1 : -1;
