@@ -163,7 +163,7 @@ export function createClassroomRoutes({
         const active = activeRoom(form);
         if (Object.hasOwn(form, "token"))
           throw classroomError("CLASSROOM_FORBIDDEN");
-        const student = { ...form };
+        const student: Form = { ...form, className: active.className };
         delete student.inviteCode;
         return directory.join({ ...student, roomKey: active.roomKey });
       },
