@@ -12,6 +12,7 @@ import {
 import { readWorkshopRewardLedger } from "../../src/progress/workshopRewardInventory";
 import { findRewardRuleByTopic } from "../../src/progress/workshopRewardRules";
 import { createVillageTouchStudent } from "./villageTouchStudent";
+import { observeClassroomPresence } from "./classroomPresenceFrames";
 import { verifyWorkshopPartTouches } from "./workshopPartTouch";
 import { expectWorkshopRewardBoxes } from "./workshopRewardBoxes";
 import { expectCenteredCorrect } from "./workshopResult";
@@ -21,8 +22,6 @@ const solidPart = solidRule.parts[0];
 if (solidPart === undefined || solidRule.parts.length !== 2)
   throw new Error("SOLID_REWARD_PART_INVALID");
 const solidRewardId = solidPart.id;
-// prettier-ignore
-const observeFirstAreaPoses = (page: Page) => { const first: Partial<Record<"village" | "workshop", { x: number; z: number }>> = {}; page.on("request", (request) => { if (request.method() !== "POST" || !request.url().endsWith("/api/classroom/presence")) return; const body = request.postDataJSON() as ({ x: number; z: number; area?: string } | null); const area = body?.area; if (body && (area === "village" || area === "workshop") && !first[area] && [body.x, body.z].every(Number.isFinite)) first[area] = { x: body.x, z: body.z }; }); return first; };
 // prettier-ignore
 test.use({ reducedMotion: "reduce", deviceScaleFactor: 1, launchOptions: { args: ["--enable-webgl", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } });
 // prettier-ignore
@@ -47,18 +46,24 @@ async function readAcceptedClassroom(response: APIResponse | Response) {
 }
 // prettier-ignore
 async function openStudentWorkshop(page: Page) {
-  const firstPoses = observeFirstAreaPoses(page);
-  const joined = page.waitForResponse((response) =>
-    response.url().includes("/api/classroom/join") && response.request().method() === "POST");
-  const student = await createVillageTouchStudent(page);
-  const { memberId, className } = await readAcceptedClassroom(await joined);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try { await student.openWorkshop("SOLID"); break; }
-    catch (error) { if (attempt === 2) throw error; }
+  const presence = observeClassroomPresence(page);
+  try {
+    const joined = page.waitForResponse((response) =>
+      response.url().includes("/api/classroom/join") && response.request().method() === "POST");
+    const student = await createVillageTouchStudent(page);
+    const { memberId, className } = await readAcceptedClassroom(await joined);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try { await student.openWorkshop("SOLID"); break; }
+      catch (error) { if (attempt === 2) throw error; }
+    }
+    const villagePose = await presence.waitForPose((pose) => pose.area === "village" && pose.x === 0 && pose.z === 20);
+    expect(villagePose).toMatchObject({ area: "village", x: 0, z: 20 });
+    const workshopPose = await presence.waitForPose((pose) => pose.area === "workshop" && pose.x === 0 && pose.z === 4.45);
+    expect(workshopPose).toMatchObject({ area: "workshop", x: 0, z: 4.45 });
+    return { memberId, className, student };
+  } finally {
+    presence.dispose();
   }
-  await expect.poll(() => firstPoses.village).toEqual({ x: 0, z: 20 });
-  await expect.poll(() => firstPoses.workshop).toEqual({ x: 0, z: 4.45 });
-  return { memberId, className, student };
 }
 // prettier-ignore
 type StoredQuiz = { lastResult: { correct: boolean } | null; everAcknowledged: boolean };

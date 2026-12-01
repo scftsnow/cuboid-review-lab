@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { CDPSession } from "@playwright/test";
 import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion";
 import { workshopWaypoints } from "./villageFountainWalk";
+import { observeClassroomPresence } from "./classroomPresenceFrames";
 import { finishStudentWelcome } from "./villageTouchStudent";
 type Pose = { x: number; z: number; yaw: number };
 type Session = { token: string; className: string };
@@ -61,6 +62,7 @@ async function touch(
 async function enterSolidWorkshop(
   page: Page,
   pose: { current: Pose | null },
+  observation: ReturnType<typeof observeClassroomPresence>,
 ): Promise<Locator> {
   const joystick = page.getByRole("group", { name: "이동 조이스틱" });
   const cdp = await page.context().newCDPSession(page);
@@ -91,12 +93,14 @@ async function enterSolidWorkshop(
           0,
           wait,
         );
+        pose.current = observation.lastPose("village");
       } else {
         const wait = Math.min(
           1050,
           Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45),
         );
         await touch(page, cdp, joystick, 0, -42, wait);
+        pose.current = observation.lastPose("village");
       }
     }
   }
@@ -154,26 +158,9 @@ test.describe("교사 진행도 팝업", () => {
     await expect(
       dialog.getByText("같은 학급에 학생이 아직 없어요."),
     ).toBeVisible();
+    const observation = observeClassroomPresence(studentPage);
+    studentPage.once("close", () => observation.dispose());
     const pose = { current: null as Pose | null };
-    studentPage.on("request", (request) => {
-      if (
-        request.method() !== "POST" ||
-        !request.url().endsWith("/api/classroom/presence")
-      )
-        return;
-      try {
-        const body = request.postDataJSON() as
-          (Pose & { area?: string }) | null;
-        if (
-          body?.area === "village" &&
-          [body.x, body.z, body.yaw].every(Number.isFinite)
-        ) {
-          pose.current = { x: body.x, z: body.z, yaw: body.yaw };
-        }
-      } catch {
-        return;
-      }
-    });
     await studentPage.goto("/student/");
     await studentPage.getByRole("button", { name: "시작하기" }).tap();
     await studentPage.getByLabel("학급 이름", { exact: true }).fill(className);
@@ -193,10 +180,13 @@ test.describe("교사 진행도 팝업", () => {
       studentPage.getByRole("button", { name: "학생 진행도" }),
     ).toHaveCount(0);
     await finishStudentWelcome(studentPage);
-    for (let i = 0; i < 28 && !pose.current; i += 1)
-      await studentPage.waitForTimeout(SAMPLE_MS);
+    const firstPose = await observation.waitForPose(
+      (frame) => frame.area === "village",
+    );
+    pose.current = { x: firstPose.x, z: firstPose.z, yaw: firstPose.yaw };
     expect(pose.current).not.toBeNull();
-    const panel = await enterSolidWorkshop(studentPage, pose);
+    const panel = await enterSolidWorkshop(studentPage, pose, observation);
+    await observation.waitForPose((frame) => frame.area === "workshop");
     const row = dialog.locator("li", { has: teacherPage.getByText("나래") });
     await expect(row).toBeVisible();
     await row.getByText("세부 단계 보기").tap();
@@ -246,5 +236,7 @@ test.describe("교사 진행도 팝업", () => {
     );
     await dialog.getByRole("button", { name: "닫기" }).tap();
     await expect(dialog).toBeHidden();
+    observation.dispose();
+    await context.close();
   });
 });
