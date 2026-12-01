@@ -2,8 +2,6 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import react from "@vitejs/plugin-react";
-import { build } from "vite";
 import WebSocket from "ws";
 import { TOPIC_ORDER } from "../../src/lesson/topics";
 import {
@@ -70,13 +68,6 @@ function seedTeacher(profile: string, className: string) {
     store.close();
   }
 }
-// prettier-ignore
-async function sharePanelBundle() {
-  const id = "\0share-panel-entry", entry = { name: "share-panel-entry", resolveId: (source: string) => source === "share-panel-entry" ? id : null, load: (source: string) => source === id ? `import React from "react"; import {createRoot} from "react-dom/client"; import {TeacherSharePanel} from ${JSON.stringify(resolve(process.cwd(), "src/classroom/TeacherSharePanel.tsx"))}; const root=createRoot(document.getElementById("root")); window.renderShare=(response)=>root.render(React.createElement(TeacherSharePanel,{response})); window.renderShare(window.initialShare);` : null };
-  const result = await build({ configFile: false, logLevel: "silent", plugins: [react(), entry], build: { write: false, minify: true, rollupOptions: { input: "share-panel-entry", output: { format: "iife" } } } });
-  const outputs = Array.isArray(result) ? result : [result], chunks = outputs.flatMap((item) => Reflect.get(item, "output") as { type: string; code?: string }[] ?? []), script = chunks.find((item) => item.type === "chunk");
-  if (!script?.code) throw new Error("Share panel bundle missing"); return script.code;
-}
 type PresenceFrame = {
   type: string;
   memberId?: string;
@@ -111,13 +102,17 @@ async function connectPresence(port: number, token: string) {
 test.describe("교사 PC 설치 학급", () => {
   test.skip(({ browserName }) => browserName !== "chromium");
   // prettier-ignore
-  test("초대 화면의 브라우저 상태와 링크 복사를 확인한다", async ({ page, context }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]); await page.goto("/"); await page.setContent('<main id="root"></main>'); await page.evaluate(() => Reflect.set(window, "initialShare", { state: "starting" })); await page.addScriptTag({ content: await sharePanelBundle() });
-    const render = (response: unknown) => page.evaluate((value) => (Reflect.get(window, "renderShare") as (item: unknown) => void)(value), response); await expect(page.getByRole("status")).toHaveText("학생 초대를 준비하고 있어요.");
-    const ready = { state: "ready", studentUrl: "https://example.test/student/#invite=valid", qrDataUrl: "data:image/png;base64,abc", expiresAt: Date.now() + 60_000 }; await render(ready); await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); await expect(page.getByRole("link", { name: ready.studentUrl })).toBeVisible(); await expect(page.getByText(/만료 시각:/)).toBeVisible();
-    await page.getByRole("button", { name: "초대 링크 복사" }).click(); await expect(page.getByRole("status")).toHaveText("초대 링크를 복사했어요."); expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(ready.studentUrl);
-    await render({ state: "unavailable", code: "TUNNEL_NOT_READY" }); await expect(page.getByRole("alert")).toHaveText("학생 초대를 사용할 수 없어요. 연결 상태를 확인해 주세요."); await expect(page.getByRole("link")).toHaveCount(0); await expect(page.getByRole("status")).toHaveCount(0);
-    await render({ ...ready, studentUrl: "https://example.test/stale", expiresAt: Date.now() - 1 }); await expect(page.getByRole("alert")).toHaveText("초대가 만료되었거나 응답을 확인할 수 없어요. 새 초대를 준비해 주세요."); await expect(page.getByRole("link")).toHaveCount(0); await expect(page.getByRole("img")).toHaveCount(0);
+  test("설치 교사 화면에서 초대 준비·실제 QR 복사·만료 후 링크 제거를 확인한다", async ({ page, context }) => {
+    const hosts = await startTeacherHostFixture(); let releaseShare!: () => void, signalShare!: () => void; const gate = new Promise<void>((resolve) => { releaseShare = resolve; }), captured = new Promise<void>((resolve) => { signalShare = resolve; }); let realShare: { state: string; studentUrl: string; qrDataUrl: string } | undefined;
+    try {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.route("**/api/classroom/share", async (route) => { const response = await route.fetch(), body = await response.json() as typeof realShare; realShare = body; signalShare(); await gate; await route.fulfill({ response, body: JSON.stringify({ ...body, expiresAt: Date.now() + 3_000 }) }); });
+      await page.goto(hosts.a.teacherUrl); await page.getByRole("button", { name: /시작|만들기/ }).click(); await page.getByLabel("학급 이름").fill("E2E 교실"); await page.getByRole("button", { name: "다음" }).click(); await page.getByLabel("이름").fill("담임"); await page.getByRole("button", { name: "선택" }).click(); await captured;
+      await expect(page.getByRole("status")).toContainText("학생 초대를 준비하고 있어요."); releaseShare();
+      await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); const link = page.getByRole("link"); await expect(link).toBeVisible(); const url = await link.getAttribute("href"); expect(realShare?.state).toBe("ready"); expect(url).toBe(realShare?.studentUrl); await expect(page.getByText(/만료 시각:/)).toBeVisible();
+      await page.getByRole("button", { name: "초대 링크 복사" }).click(); await expect(page.getByText("초대 링크를 복사했어요.")).toBeVisible(); expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+      await expect(page.getByRole("alert")).toHaveText("초대가 만료되었거나 응답을 확인할 수 없어요. 새 초대를 준비해 주세요."); await expect(page.getByRole("link")).toHaveCount(0); await expect(page.getByRole("img")).toHaveCount(0);
+    } finally { releaseShare?.(); await hosts.close(); }
   });
   // prettier-ignore
   test("두 설치 신원은 분리되고 프로필 재시작 뒤 유지되며 ACL은 실행 계정으로 제한된다", async () => {
