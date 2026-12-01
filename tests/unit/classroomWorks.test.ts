@@ -2,7 +2,6 @@ import { mkdtempSync, rmdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { CLASSROOM_LIFETIME_MS } from "../../src/classroom/classroomContract";
 import {
   CLASSROOM_WORK_BODY_LIMIT,
   type ClassroomWorkRegistration,
@@ -136,7 +135,7 @@ it("keeps repeated part copies and rejects duplicate placement ids", () => {
     cleanup();
   }
 });
-it("blocks another classroom, a teacher registration and an expired token", () => {
+it("blocks another classroom and preserves works past the former expiry", () => {
   const { directory, advanceTo, cleanup } = setup();
   try {
     const owner = directory.create(teacherA);
@@ -166,25 +165,15 @@ it("blocks another classroom, a teacher registration and an expired token", () =
         }),
       ),
     ).toBe(403);
-    advanceTo(start + CLASSROOM_LIFETIME_MS - 1);
-    expect(
-      directory.getClassroomWork({
-        token: author.token,
-        workId: registered.workId,
-      }).title,
-    ).toBe("우리 반 작품");
-    advanceTo(start + CLASSROOM_LIFETIME_MS);
-    expect(
-      statusOf(() => directory.listClassroomWorks({ token: author.token })),
-    ).toBe(401);
-    expect(
-      statusOf(() =>
-        directory.getClassroomWork({
-          token: author.token,
-          workId: registered.workId,
-        }),
-      ),
-    ).toBe(401);
+    advanceTo(start + 15 * 24 * 60 * 60 * 1000);
+    for (const token of [author.token, owner.token]) {
+      expect(directory.listClassroomWorks({ token })).toEqual({
+        works: [summary(registered.workId, "우리 반 작품")],
+      });
+      expect(
+        directory.getClassroomWork({ token, workId: registered.workId }),
+      ).toEqual(registered);
+    }
   } finally {
     cleanup();
   }
