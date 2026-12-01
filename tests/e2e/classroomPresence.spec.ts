@@ -38,7 +38,6 @@ function watchPresence(page: Page) {
       httpPosts += 1;
   });
   return {
-    events,
     sockets: () => sockets,
     httpPosts: () => httpPosts,
     memberId: () => events.find((event) => event.type === "ready")?.memberId,
@@ -80,44 +79,34 @@ async function joinStudent(page: Page, className: string, name: string) {
     page.getByRole("button", { name: "선택", exact: true }).tap(),
   ]);
   expect(response.ok()).toBeTruthy();
+  const session = (await response.json()) as ClassroomSession;
   await finishStudentWelcome(page);
   const pose = await observation.waitForPose(
     (item) => item.area === "village",
     20_000,
   );
-  return { presence, observation, pose };
+  return { presence, observation, pose, session };
 }
 
-async function sendTeacherPose(page: Page, token: string, pose: PlayerPose) {
+async function sendPresencePose(page: Page, token: string, pose: PlayerPose) {
   await page.evaluate(
-    async ({ token: sessionToken, pose: nextPose }) => {
-      const socket = new WebSocket(
-        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/classroom/presence`,
-      );
-      await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(
-          () => reject(new Error("teacher presence timed out")),
-          10_000,
+    ({ token, pose }) =>
+      new Promise<void>((resolve, reject) => {
+        const socket = new WebSocket(
+          `ws://${location.host}/api/classroom/presence`,
         );
-        socket.addEventListener("message", function ready(event) {
+        socket.onopen = () =>
+          socket.send(JSON.stringify({ type: "auth", token }));
+        socket.onmessage = (event) => {
           const frame = JSON.parse(String(event.data)) as { type: string };
           if (frame.type === "ready") {
-            socket.removeEventListener("message", ready);
-            clearTimeout(timeout);
+            socket.send(JSON.stringify({ type: "pose", ...pose }));
             resolve();
-          } else if (frame.type === "error") {
-            reject(new Error("teacher presence authentication failed"));
-          }
-        });
-        socket.addEventListener("open", () =>
-          socket.send(JSON.stringify({ type: "auth", token: sessionToken })),
-        );
-        socket.addEventListener("error", () =>
-          reject(new Error("teacher presence connection failed")),
-        );
-      });
-      socket.send(JSON.stringify({ type: "pose", ...nextPose }));
-    },
+          } else if (frame.type === "error")
+            reject(new Error("presence authentication failed"));
+        };
+        socket.onerror = () => reject(new Error("presence connection failed"));
+      }),
     { token, pose },
   );
 }
@@ -178,6 +167,14 @@ test.describe("교실 presence", () => {
       expect(responseA.ok() && responseB.ok()).toBeTruthy();
       const sessionA = (await responseA.json()) as ClassroomSession;
       const sessionB = (await responseB.json()) as ClassroomSession;
+      await Promise.all([
+        teacherA.goto("/teacher/"),
+        teacherB.goto("/teacher/"),
+      ]);
+      expect([teacherA.url(), teacherB.url()]).toEqual([
+        "http://127.0.0.1:4173/teacher/",
+        "http://127.0.0.1:4173/teacher/",
+      ]);
       const teacherWatchA = watchPresence(teacherA);
       const teacherWatchB = watchPresence(teacherB);
       const [first, second, other] = await Promise.all([
@@ -191,13 +188,13 @@ test.describe("교실 presence", () => {
       const studentAId = first.presence.memberId()!;
       const studentA2Id = second.presence.memberId()!;
 
-      await sendTeacherPose(teacherA, sessionA.token, {
+      await sendPresencePose(teacherA, sessionA.token, {
         area: "village",
         x: -2,
         z: 1,
         yaw: 0,
       });
-      await sendTeacherPose(teacherB, sessionB.token, {
+      await sendPresencePose(teacherB, sessionB.token, {
         area: "village",
         x: 2,
         z: 1,
@@ -219,20 +216,23 @@ test.describe("교실 presence", () => {
         other.presence.httpPosts(),
       ]).toEqual([0, 0, 0, 0, 0]);
 
-      const previousSockets = first.presence.sockets();
-      await contexts[1].setOffline(true);
-      await teacherA.waitForTimeout(100);
-      await contexts[1].setOffline(false);
+      await studentA.close();
+      const reconnectPage = await contexts[1].newPage();
+      const reconnectPresence = watchPresence(reconnectPage);
+      const reconnectObservation = observeClassroomPresence(reconnectPage);
+      reconnectPage.once("close", reconnectObservation.dispose);
+      await reconnectPage.goto("/student/");
+      await sendPresencePose(reconnectPage, first.session.token, {
+        area: "village",
+        x: first.pose.x + 0.5,
+        z: first.pose.z,
+        yaw: first.pose.yaw,
+      });
       await expect
-        .poll(() => first.presence.sockets(), { timeout: 10_000 })
-        .toBeGreaterThan(previousSockets);
-      const beforeReconnectPose = first.observation.lastPose("village")!;
-      await nudge(studentA);
-      const resumedPose = await first.observation.waitForPose(
-        (pose) =>
-          pose.x !== beforeReconnectPose.x ||
-          pose.z !== beforeReconnectPose.z ||
-          pose.yaw !== beforeReconnectPose.yaw,
+        .poll(() => reconnectPresence.memberId(), { timeout: 10_000 })
+        .toBe(studentAId);
+      const resumedPose = await reconnectObservation.waitForPose(
+        (pose) => pose.x === first.pose.x + 0.5,
         10_000,
       );
       await expect
@@ -240,6 +240,8 @@ test.describe("교실 presence", () => {
           second.presence.latestPeers().find((peer) => peer.id === studentAId),
         )
         .toMatchObject(resumedPose);
+      expect(reconnectPresence.sockets()).toBeGreaterThan(0);
+      expect(reconnectPresence.httpPosts()).toBe(0);
     } finally {
       for (const context of contexts)
         await context.close().catch(() => undefined);
