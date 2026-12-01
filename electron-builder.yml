@@ -1,0 +1,23 @@
+appId: org.scftsnow.boxcraft.teacher
+productName: Boxcraft Teacher
+asar: true
+files:
+  - package.json
+  - from: work/teacher-host-build/main
+    to: main
+    filter:
+      - desktopMain.mjs
+extraMetadata:
+  main: main/desktopMain.mjs
+extraResources:
+  - from: dist
+    to: web
+    filter:
+      - "**/*"
+  - from: work/teacher-host-build/resources/cloudflared-windows-amd64.exe
+    to: cloudflared-windows-amd64.exe
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
