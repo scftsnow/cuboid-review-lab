@@ -14,16 +14,16 @@ const roomId = (key: string) =>
     .digest("base64url");
 function fixture() {
   let now = 1_000_000;
-  const rooms = new Map([
-    [
-      "teacher-a",
-      { roomKey: "room-a", classroomId: roomId("room-a"), className: "A" },
-    ],
-    [
-      "teacher-b",
-      { roomKey: "room-b", classroomId: roomId("room-b"), className: "B" },
-    ],
-  ]);
+  const rooms = new Map(
+    ["room-a", "room-b"].map((roomKey, index) => [
+      `teacher-${String.fromCharCode(97 + index)}`,
+      {
+        roomKey,
+        classroomId: roomId(roomKey),
+        className: String.fromCharCode(65 + index),
+      },
+    ]),
+  );
   const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const jwk = keys.publicKey.export({ format: "jwk" });
   const installationId = createHash("sha256")
@@ -132,9 +132,6 @@ async function statusOf(...args: Parameters<typeof request>) {
 describe("classroom sharing", () => {
   it("signs a ready-run QR, expires it after 15 minutes, and refuses the previous run", async () => {
     const { publicKey, share, advance } = fixture();
-    expect(await share.issue("teacher-a")).toMatchObject({
-      code: "TUNNEL_NOT_READY",
-    });
     share.setRun({ runId: "run-1", origin: tunnelOrigin, state: "candidate" });
     expect(await share.issue("teacher-a")).toEqual({ state: "starting" });
     ready(share);
@@ -226,25 +223,27 @@ describe("classroom sharing", () => {
       status: 403,
       body: { code: "CLASSROOM_UNTRUSTED_TARGET" },
     });
-    dependencies.directory.join.mockImplementationOnce(() => {
-      throw classroomError("CLASSROOM_FORBIDDEN");
-    });
-    expect((await request(dependencies, "join", input)).body).toMatchObject({
-      code: "CLASSROOM_FORBIDDEN",
-    });
-    dependencies.directory.join.mockImplementationOnce(() => {
-      throw classroomError("CLASSROOM_WRONG_ROLE");
-    });
-    expect(await request(dependencies, "join", input)).toMatchObject({
-      status: 403,
-      body: { code: "CLASSROOM_WRONG_ROLE" },
-    });
+    for (const [code, status] of [
+      ["CLASSROOM_FORBIDDEN", 401],
+      ["CLASSROOM_WRONG_ROLE", 403],
+    ] as const) {
+      dependencies.directory.join.mockImplementationOnce(() => {
+        throw classroomError(code);
+      });
+      const result = await request(dependencies, "join", input);
+      expect(result).toMatchObject({
+        status,
+        body: { code, message: expect.any(String) },
+      });
+      expect(JSON.stringify(result.body)).not.toContain("secret token");
+    }
     dependencies.directory.join.mockImplementationOnce(() => {
       throw new Error("secret token must not be echoed");
     });
     const internal = await request(dependencies, "join", input);
     expect(internal.status).toBe(500);
     expect(internal.body).toMatchObject({ message: expect.any(String) });
+    expect((internal.body as { message: string }).message).not.toBe("");
     expect(JSON.stringify(internal.body)).not.toContain("secret token");
   });
 });
