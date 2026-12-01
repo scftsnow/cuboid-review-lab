@@ -2,7 +2,6 @@ import { mkdtempSync, rmdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { CLASSROOM_LIFETIME_MS } from "../../src/classroom/classroomContract";
 import type { WorkshopProgress } from "../../src/classroom/classroomProgressContract";
 import { createClassroomDirectory } from "../../src/classroom/server/classroomDirectory";
 import { TOPICS, TOPIC_ORDER, requiredQuizIds } from "../../src/lesson/topics";
@@ -48,6 +47,12 @@ it("projects current progress only to a teacher of the same classroom", () => {
     expect(directory.readProgress({ token: owner.token })).toEqual({
       students: [{ id: member.id, name: student.name, workshops }],
     });
+    expect(() =>
+      directory.updateProgress({
+        token: member.token,
+        workshops: [{ topicId: "unknown" }],
+      }),
+    ).toThrow("학습 진행도");
 
     const otherTeacher = directory.create({
       ...teacher,
@@ -96,31 +101,31 @@ it("removes projected progress with the replaced member", () => {
   }
 });
 
-it("does not project progress after its classroom expires", () => {
+it("keeps the same classroom progress after the former retention window", () => {
   const { folder, path } = temporaryDatabase();
-  let time = Date.UTC(2026, 10, 26);
+  const start = Date.UTC(2026, 10, 26);
+  let time = start;
   let directory = createClassroomDirectory(path, () => time);
   try {
     const owner = directory.create(teacher);
     const member = directory.join(student);
-    directory.updateProgress({
-      token: member.token,
-      workshops: changedProgress(),
-    });
-    expect(
-      directory.readProgress({ token: owner.token }).students,
-    ).toHaveLength(1);
+    const workshops = changedProgress();
+    directory.updateProgress({ token: member.token, workshops });
 
     directory.close();
-    time += CLASSROOM_LIFETIME_MS;
+    time = start + 30 * 24 * 60 * 60 * 1000;
     directory = createClassroomDirectory(path, () => time);
-    expect(() => directory.readProgress({ token: owner.token })).toThrow(
+    expect(directory.readProgress({ token: owner.token })).toEqual({
+      students: [{ id: member.id, name: student.name, workshops }],
+    });
+    expect(
+      directory.readProgress({
+        token: directory.create({ ...teacher, className: "ClassB" }).token,
+      }),
+    ).toEqual({ students: [] });
+    expect(() => directory.readProgress({ token: "invalid-token" })).toThrow(
       "다시 접속",
     );
-    const freshOwner = directory.create(teacher);
-    expect(directory.readProgress({ token: freshOwner.token })).toEqual({
-      students: [],
-    });
   } finally {
     directory.close();
     removeDatabase(path, folder);
