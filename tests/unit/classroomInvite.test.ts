@@ -54,7 +54,6 @@ async function signedInvite(
   const payload = invitePayloadBytes(invite);
   return createEnvelope(payload, await identity.sign(payload));
 }
-
 async function signedProof(
   identity: Awaited<ReturnType<typeof identity>>,
   proof: Proof,
@@ -62,14 +61,12 @@ async function signedProof(
   const payload = proofPayloadBytes(proof);
   return createEnvelope(payload, await identity.sign(payload));
 }
-
 async function qrFragment(
   invite: Invite,
   identity: Awaited<ReturnType<typeof identity>>,
 ) {
   return new URL(buildInviteQrUrl(STUDENT_PAGE, await signedInvite(identity, invite))).hash;
 }
-
 function useStudentPage() {
   vi.stubGlobal("location", new URL(STUDENT_PAGE));
 }
@@ -136,8 +133,10 @@ it.each([
 ])("rejects a QR with a changed %s before sending a request", async (_name, change) => {
   useStudentPage();
   const issuer = await identity("tamper-a");
-  const altered = change(inviteFor(issuer));
-  const fragment = await qrFragment(altered, issuer);
+  const invite = inviteFor(issuer);
+  const envelope = await signedInvite(issuer, invite);
+  envelope.payload = encodeBase64Url(new TextEncoder().encode(JSON.stringify(change(invite))));
+  const fragment = new URL(buildInviteQrUrl(STUDENT_PAGE, envelope)).hash;
   const fetcher = vi.fn();
   await expect(prepareStudentConnection(fragment, { fetch: fetcher })).rejects.toMatchObject({
     code: "CLASSROOM_UNTRUSTED_TARGET",
@@ -238,7 +237,7 @@ it("refuses a redirected proof endpoint", async () => {
   const issuer = await identity("redirect-a");
   const fragment = await qrFragment(inviteFor(issuer), issuer);
   const fetcher = vi.fn(async () =>
-    new Response("{}", { status: 302, headers: { Location: ORIGIN_B } }),
+    ({ ok: true, redirected: true, url: `${ORIGIN_B}/api/classroom/proof` }) as Response,
   );
   await expect(prepareStudentConnection(fragment, { fetch: fetcher })).rejects.toMatchObject({
     code: "CLASSROOM_UNTRUSTED_TARGET",
