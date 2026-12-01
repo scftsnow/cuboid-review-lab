@@ -1,7 +1,10 @@
 import { app, BrowserWindow, dialog } from "electron";
+import { readFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { startTeacherHost } from "./classroomHost.js";
 import {
   readTeacherHostConfig,
+  STUDENT_PAGE_URL,
   TeacherHostConfigError,
 } from "./teacherHostConfig.js";
 
@@ -12,6 +15,106 @@ const STAGE_LABELS: Record<StartupStage, string> = {
   host: "교사 호스트 시작",
   window: "교사 창 열기",
 };
+
+type TestLaunchConfig = {
+  userDataDir: string;
+  resourcesPath: string;
+  teacherPort: number;
+  studentPort: number;
+  studentPageUrl: string;
+  candidateOrigin: string;
+};
+
+type TestTransport = {
+  candidateOrigin: string;
+  closed: Promise<void>;
+  close(): Promise<void>;
+};
+
+function readTestLaunchConfig(): TestLaunchConfig | null {
+  const argument = process.argv.find((value) =>
+    value.startsWith("--boxcraft-test-config="),
+  );
+  if (process.env.BOXCRAFT_E2E_MODE !== "1" || !argument) return null;
+
+  const path = argument.slice("--boxcraft-test-config=".length);
+  if (!isAbsolute(path)) throw new Error("Invalid test launch path");
+  const value = JSON.parse(
+    readFileSync(path, "utf8"),
+  ) as Partial<TestLaunchConfig>;
+  if (
+    typeof value.userDataDir !== "string" ||
+    !isAbsolute(value.userDataDir) ||
+    typeof value.resourcesPath !== "string" ||
+    !isAbsolute(value.resourcesPath) ||
+    !Number.isInteger(value.teacherPort) ||
+    Number(value.teacherPort) < 1 ||
+    Number(value.teacherPort) > 65535 ||
+    !Number.isInteger(value.studentPort) ||
+    Number(value.studentPort) < 1 ||
+    Number(value.studentPort) > 65535 ||
+    value.teacherPort === value.studentPort ||
+    value.studentPageUrl !== STUDENT_PAGE_URL ||
+    typeof value.candidateOrigin !== "string"
+  ) {
+    throw new Error("Invalid test launch configuration");
+  }
+  const candidate = new URL(value.candidateOrigin);
+  if (
+    candidate.protocol !== "https:" ||
+    !candidate.hostname.endsWith(".invalid") ||
+    candidate.origin !== value.candidateOrigin
+  ) {
+    throw new Error("Invalid test candidate origin");
+  }
+  return value as TestLaunchConfig;
+}
+
+function createTestTransport(candidateOrigin: string): TestTransport {
+  let finish!: () => void;
+  const closed = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let isClosed = false;
+  return {
+    candidateOrigin,
+    closed,
+    async close() {
+      if (isClosed) return;
+      isClosed = true;
+      finish();
+    },
+  };
+}
+
+function createLocalProofFetch(studentOrigin: string): typeof fetch {
+  return async (input, init) => {
+    const requested = new URL(
+      input instanceof Request ? input.url : String(input),
+    );
+    const local = new URL(
+      `${requested.pathname}${requested.search}`,
+      studentOrigin,
+    );
+    const headers = new Headers(init?.headers);
+    headers.set("Origin", "https://scftsnow.github.io");
+    const response = await globalThis.fetch(local, { ...init, headers });
+    return new Response(await response.arrayBuffer(), {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  };
+}
+
+let testLaunch: TestLaunchConfig | null = null;
+let invalidTestLaunch = false;
+try {
+  testLaunch = readTestLaunchConfig();
+  if (testLaunch) app.setPath("userData", testLaunch.userDataDir);
+} catch {
+  invalidTestLaunch = true;
+}
 
 const ownsInstance = app.requestSingleInstanceLock();
 let teacherWindow: BrowserWindow | null = null;
@@ -45,12 +148,34 @@ function focusTeacherWindow() {
 async function openTeacherWindow() {
   let stage: StartupStage = "configuration";
   try {
-    const config = readTeacherHostConfig({
-      userDataDir: app.getPath("userData"),
-      resourcesPath: process.resourcesPath,
-    });
+    const config = testLaunch
+      ? readTeacherHostConfig({
+          userDataDir: testLaunch.userDataDir,
+          resourcesPath: testLaunch.resourcesPath,
+          overrides: {
+            teacherPort: testLaunch.teacherPort,
+            studentPort: testLaunch.studentPort,
+            studentPageUrl: testLaunch.studentPageUrl,
+          },
+        })
+      : readTeacherHostConfig({
+          userDataDir: app.getPath("userData"),
+          resourcesPath: process.resourcesPath,
+        });
     stage = "host";
-    host = await startTeacherHost(config);
+    if (testLaunch) {
+      let studentOrigin = "";
+      host = await startTeacherHost(config, {
+        startTunnel: async ({ studentOrigin: localOrigin }) => {
+          studentOrigin = localOrigin;
+          return createTestTransport(testLaunch!.candidateOrigin);
+        },
+        fetch: async (input, init) =>
+          createLocalProofFetch(studentOrigin)(input, init),
+      });
+    } else {
+      host = await startTeacherHost(config);
+    }
 
     stage = "window";
     teacherWindow = new BrowserWindow({
@@ -102,6 +227,11 @@ if (!ownsInstance) {
   app.on("second-instance", focusTeacherWindow);
 
   app.whenReady().then(async () => {
+    if (invalidTestLaunch) {
+      showStartupFailure("configuration", "TEACHER_HOST_INVALID_INPUT");
+      app.quit();
+      return;
+    }
     try {
       await openTeacherWindow();
     } catch {
