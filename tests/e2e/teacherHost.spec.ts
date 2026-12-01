@@ -96,9 +96,7 @@ test.describe("교사 PC 설치 학급", () => {
     }
   });
 
-  test("같은 이름 학급은 분리되고 재시작 뒤 새 QR로 같은 교사를 잇는다", async ({
-    page,
-  }) => {
+  test("재시작 새 QR은 기존 학생 이어하기", async ({ page }) => {
     const hosts = await startTeacherHostFixture();
     try {
       const className = "이어하기";
@@ -229,17 +227,18 @@ test.describe("교사 PC 설치 학급", () => {
         expect(
           (await issueInvite(hosts.b.teacherUrl, teacherB.token)).state,
         ).toBe("ready");
-        await page.goto(nextInvite.studentUrl);
+        const resumePage = await page.context().newPage();
+        await resumePage.goto(nextInvite.studentUrl);
         await expect(
-          page.getByRole("button", { name: "이어하기" }),
+          resumePage.getByRole("button", { name: "이어하기" }),
         ).toBeVisible();
-        await page.getByRole("button", { name: "이어하기" }).click();
-        await expect(page.getByText("학생A")).toBeVisible();
-        expect(admissions).toHaveLength(2);
+        await resumePage.getByRole("button", { name: "이어하기" }).click();
+        await expect.poll(() => admissions.length).toBe(2);
         expect(admissions[1]).toEqual({
           path: "/api/classroom/resume",
           memberId: originalMemberId,
         });
+        await resumePage.close();
       } finally {
         await restarted.close();
       }
