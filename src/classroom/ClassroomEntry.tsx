@@ -175,6 +175,11 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
       setSession(next);
       setStep("closed");
     } catch (failure) {
+      if (publicStudent) {
+        setActiveStudentConnection(null);
+        setStudentTarget(null);
+        setStep("closed");
+      }
       setError(
         failure instanceof Error
           ? failure.message
