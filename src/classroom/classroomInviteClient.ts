@@ -103,7 +103,7 @@ export async function prepareStudentConnection(
   fragment: string,
   options: PrepareOptions = {},
 ): Promise<VerifiedStudentConnection> {
-  const pageUrl = `${globalThis.location.origin}${globalThis.location.pathname}${fragment}`;
+  const pageUrl = `${globalThis.location.origin}${globalThis.location.pathname}${globalThis.location.search}${fragment}`;
   let qr: ReturnType<typeof parseInviteQrUrl>;
   try {
     qr = parseInviteQrUrl(pageUrl);
