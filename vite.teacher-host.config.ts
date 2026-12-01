@@ -17,7 +17,7 @@ export default {
       fileName: () => "desktopMain.mjs",
     },
     rollupOptions: {
-      external: ["electron", "ws", ...nodeBuiltins],
+      external: ["electron", "ws", "qrcode", ...nodeBuiltins],
     },
   },
 };
