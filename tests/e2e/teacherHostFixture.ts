@@ -1,185 +1,250 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
-  readTeacherHostConfig,
-  STUDENT_PAGE_URL,
-} from "../../src/teacherHost/teacherHostConfig.js";
-import { startTeacherHost } from "../../src/teacherHost/classroomHost.js";
+  _electron as electron,
+  chromium,
+  type ElectronApplication,
+  type Page,
+} from "playwright";
+import { parseProofEnvelope } from "../../src/classroom/classroomInviteContract";
+import { STUDENT_PAGE_URL } from "../../src/teacherHost/teacherHostConfig.js";
 import { loadTeacherIdentity } from "../../src/teacherHost/teacherIdentity.js";
-import type { QuickTunnelRun } from "../../src/teacherHost/tunnelProcess.js";
 
-type HostHandle = {
-  teacherUrl: string;
-  studentOrigin: string;
-  profilePath: string;
-  instanceId: string;
-  readState(): ReturnType<NonNullable<Profile["host"]>["readState"]>;
-  close(): Promise<void>;
-  reopen(): Promise<HostHandle>;
-};
+// prettier-ignore
+type HostHandle = { teacherUrl: string; profilePath: string; instanceId: string; pid: number; readState(): { state: "ready" | "stopped" }; close(): Promise<void>; reopen(): Promise<HostHandle> };
+// prettier-ignore
+type Fixture = { a: HostHandle; b: HostHandle; close(): Promise<void> };
+// prettier-ignore
+type Profile = { path: string; configPath: string; teacherPort: number; studentPort: number; candidateOrigin: string; instanceId: string; app: ElectronApplication | null };
 
-type Fixture = {
-  a: HostHandle;
-  b: HostHandle;
-  studentPageUrl: string;
-  close(): Promise<void>;
-};
-
-type Profile = {
-  path: string;
-  config: ReturnType<typeof readTeacherHostConfig>;
-  instanceId: string;
-  host: Awaited<ReturnType<typeof startTeacherHost>> | null;
-};
-
+// prettier-ignore
 async function availablePorts(count: number): Promise<number[]> {
   const servers = Array.from({ length: count }, () => createServer());
   try {
-    await Promise.all(
-      servers.map(
-        (server) =>
-          new Promise<void>((resolveListen, reject) => {
-            server.once("error", reject);
-            server.listen(0, "127.0.0.1", () => resolveListen());
-          }),
-      ),
-    );
+    await Promise.all(servers.map((server) => new Promise<void>((ok, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", ok); })));
     return servers.map((server) => {
       const address = server.address();
       if (!address || typeof address === "string")
-        throw new Error("Could not reserve a teacher host port");
+        throw new Error("Could not reserve teacher host ports");
       return address.port;
     });
   } finally {
-    await Promise.all(
-      servers.map(
-        (server) =>
-          new Promise<void>((done) => {
-            if (server.listening) server.close(() => done());
-            else done();
-          }),
-      ),
-    );
+    await Promise.all(servers.map((server) => new Promise<void>((done) => server.listening ? server.close(() => done()) : done())));
   }
 }
 
-function syntheticTransport() {
-  const candidateOrigin = `https://boxcraft-${randomUUID()}.trycloudflare.com`;
-  let finish!: () => void;
-  const closed = new Promise<void>((resolveClosed) => {
-    finish = resolveClosed;
-  });
-  let isClosed = false;
-  return {
-    candidateOrigin,
-    closed,
-    async close() {
-      if (isClosed) return;
-      isClosed = true;
-      finish();
-    },
-  } satisfies QuickTunnelRun;
-}
-
-function localProofFetch(studentOrigin: string): typeof fetch {
-  return async (input, init) => {
-    const requested = new URL(
-      input instanceof Request ? input.url : String(input),
-    );
-    const local = new URL(
-      `${requested.pathname}${requested.search}`,
-      studentOrigin,
-    );
-    const headers = new Headers(init?.headers);
-    headers.set("Origin", "https://scftsnow.github.io");
-    const response = await globalThis.fetch(local, { ...init, headers });
-    return new Response(await response.arrayBuffer(), {
-      status: response.status,
-      statusText: response.statusText,
-      headers: response.headers,
-    });
-  };
+// prettier-ignore
+async function waitForListener(url: string, app: ElectronApplication) {
+ const deadline = Date.now() + 30_000;
+ while (Date.now() < deadline) {
+  if (app.process().exitCode !== null) throw new Error("Teacher app exited before listener readiness");
+  try { if ((await fetch(url)).ok) return; } catch {}
+  await new Promise((done) => setTimeout(done, 250));
+ }
+ throw new Error(`Teacher app listener timed out: ${url}`);
 }
 
 async function openProfile(profile: Profile): Promise<HostHandle> {
-  if (profile.host) throw new Error("Teacher host profile is already open");
-  let localStudentOrigin = "";
-  const startTunnel = async ({ studentOrigin }: { studentOrigin: string }) => {
-    localStudentOrigin = studentOrigin;
-    return syntheticTransport();
-  };
-  const host = await startTeacherHost(profile.config, {
-    startTunnel,
-    fetch: async (input, init) => {
-      return localProofFetch(localStudentOrigin)(input, init);
-    },
+  if (profile.app) throw new Error("Teacher app profile is already open");
+  const applicationPath = resolve(
+    process.cwd(),
+    "work/teacher-host-build/win-unpacked/Boxcraft Teacher.exe",
+  );
+  profile.app = await electron.launch({
+    executablePath: applicationPath,
+    args: [`--boxcraft-test-config=${profile.configPath}`],
+    env: { ...process.env, BOXCRAFT_E2E_MODE: "1" },
   });
-  profile.host = host;
-  return {
-    teacherUrl: host.teacherUrl,
-    studentOrigin: host.studentOrigin,
-    profilePath: profile.path,
-    instanceId: profile.instanceId,
-    readState: host.readState,
-    async close() {
-      if (profile.host !== host) return;
-      profile.host = null;
-      await host.close();
-    },
-    reopen: () => openProfile(profile),
-  };
+  const app = profile.app;
+  const teacherOrigin = `http://127.0.0.1:${profile.teacherPort}`;
+  const studentOrigin = `http://127.0.0.1:${profile.studentPort}`;
+  try {
+    await waitForListener(`${teacherOrigin}/teacher/`, app);
+    const nonce = randomBytes(24).toString("base64url");
+    const proof = await fetch(`${studentOrigin}/api/classroom/proof`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://scftsnow.github.io",
+      },
+      body: JSON.stringify({ nonce }),
+    });
+    if (!proof.ok)
+      throw new Error(`Student listener returned HTTP ${proof.status}`);
+    const signed = parseProofEnvelope(await proof.json());
+    const identity = await loadTeacherIdentity(join(profile.path, "identity"));
+    if (
+      signed.proof.nonce !== nonce ||
+      signed.proof.origin !== profile.candidateOrigin ||
+      signed.proof.installationId !== identity.installationId
+    )
+      throw new Error(
+        "Student listener proof did not match its installed profile",
+      );
+    profile.instanceId = identity.installationId;
+    profile.app = app;
+    return {
+      teacherUrl: `${teacherOrigin}/teacher/`,
+      profilePath: profile.path,
+      instanceId: profile.instanceId,
+      pid: app.process().pid ?? 0,
+      readState: () => ({
+        state:
+          profile.app === app && app.process().exitCode === null
+            ? "ready"
+            : "stopped",
+      }),
+      async close() {
+        if (profile.app !== app) return;
+        profile.app = null;
+        await app.close();
+      },
+      reopen: () => openProfile(profile),
+    };
+  } catch (error) {
+    profile.app = null;
+    await app.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+async function verifyOfficialStudentRoutes(page: Page, profiles: Profile[]) {
+  await page.route("**/*", async (route) => {
+    const profile = profiles.find((item) =>
+      route.request().url().startsWith(item.candidateOrigin),
+    );
+    if (!profile) return route.continue();
+    const requested = new URL(route.request().url());
+    const local = new URL(
+      requested.pathname + requested.search,
+      `http://127.0.0.1:${profile.studentPort}`,
+    );
+    const response = await route.fetch({
+      url: local.href,
+      headers: {
+        ...route.request().headers(),
+        origin: "https://scftsnow.github.io",
+      },
+    });
+    await route.fulfill({ response });
+  });
+  for (const profile of profiles) {
+    const candidate = profile.candidateOrigin;
+    const nonce = randomBytes(24).toString("base64url");
+    const result = await page.evaluate(
+      async ({ url, value }) => {
+        const response = await fetch(`${url}/api/classroom/proof`, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({ nonce: value }),
+        });
+        return {
+          ok: response.ok,
+          status: response.status,
+          body: await response.json(),
+        };
+      },
+      { url: candidate, value: nonce },
+    );
+    if (!result.ok)
+      throw new Error(`Official Pages route returned HTTP ${result.status}`);
+    const signed = parseProofEnvelope(result.body);
+    if (
+      signed.proof.nonce !== nonce ||
+      signed.proof.origin !== candidate ||
+      signed.proof.installationId !== profile.instanceId
+    )
+      throw new Error(
+        "Official Pages route did not reach the matching student listener",
+      );
+  }
 }
 
 export async function startTeacherHostFixture(): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), "boxcraft-teacher-host-"));
   const profiles: Profile[] = [];
-  let closed = false;
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
   try {
-    const ports = await availablePorts(2);
-    for (const [index, label] of ["a", "b"].entries()) {
+    const [portA, portB, studentA, studentB] = await availablePorts(4);
+    for (const [index, label, teacherPort, studentPort] of [
+      [0, "a", portA, studentA],
+      [1, "b", portB, studentB],
+    ] as const) {
       const profilePath = join(root, label);
-      const config = readTeacherHostConfig({
-        userDataDir: profilePath,
-        resourcesPath: root,
-        overrides: {
-          teacherPort: ports[index],
-          studentPort: 0,
-          staticRoot: resolve(process.cwd(), "dist"),
-          cloudflaredPath: join(root, "synthetic-cloudflared.exe"),
-        },
-      });
-      const identity = await loadTeacherIdentity(config.identityDir);
+      await mkdir(profilePath, { recursive: true });
+      const configPath = join(profilePath, "launch.json");
+      const candidateOrigin = `https://boxcraft-${randomUUID()}.invalid`;
+      await writeFile(
+        configPath,
+        JSON.stringify({
+          userDataDir: profilePath,
+          resourcesPath: resolve(
+            process.cwd(),
+            "work/teacher-host-build/win-unpacked/resources",
+          ),
+          teacherPort,
+          studentPort,
+          studentPageUrl: STUDENT_PAGE_URL,
+          candidateOrigin,
+        }),
+      );
       profiles.push({
         path: profilePath,
-        config,
-        instanceId: identity.installationId,
-        host: null,
+        configPath,
+        teacherPort,
+        studentPort,
+        candidateOrigin,
+        instanceId: `${index}`,
+        app: null,
       });
     }
     const [a, b] = await Promise.all(profiles.map(openProfile));
+    console.info(
+      "installed teacher hosts",
+      a.pid,
+      b.pid,
+      a.profilePath,
+      b.profilePath,
+      a.instanceId,
+      b.instanceId,
+    );
+    browser = await chromium.launch({ headless: true });
+    const context = await browser.newContext({
+      serviceWorkers: "block",
+      bypassCSP: true,
+    });
+    const page = await context.newPage();
+    await page.goto(STUDENT_PAGE_URL, {
+      waitUntil: "domcontentloaded",
+      timeout: 30_000,
+    });
+    if (new URL(page.url()).origin !== "https://scftsnow.github.io")
+      throw new Error(
+        "Student browser page did not retain the official Pages origin",
+      );
+    await verifyOfficialStudentRoutes(page, profiles);
     return {
       a,
       b,
-      studentPageUrl: STUDENT_PAGE_URL,
       async close() {
-        if (closed) return;
-        closed = true;
-        try {
-          await Promise.all(profiles.map((profile) => profile.host?.close()));
-        } finally {
-          await rm(root, { recursive: true, force: true });
-        }
+        await browser?.close();
+        browser = null;
+        await Promise.all(profiles.map((profile) => profile.app?.close()));
+        profiles.forEach((profile) => {
+          profile.app = null;
+        });
+        await rm(root, { recursive: true, force: true });
       },
     };
   } catch (error) {
-    try {
-      await Promise.all(profiles.map((profile) => profile.host?.close()));
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    await browser?.close().catch(() => undefined);
+    await Promise.all(
+      profiles.map((profile) => profile.app?.close().catch(() => undefined)),
+    );
+    await rm(root, { recursive: true, force: true });
     throw error;
   }
 }
