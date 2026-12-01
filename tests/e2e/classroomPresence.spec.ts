@@ -48,6 +48,20 @@ function watchPresence(page: Page) {
   };
 }
 
+function expectPeers(
+  presence: ReturnType<typeof watchPresence>,
+  ids: string[],
+) {
+  return expect
+    .poll(() =>
+      presence
+        .latestPeers()
+        .map((peer) => peer.id)
+        .sort(),
+    )
+    .toEqual([...ids].sort());
+}
+
 async function joinStudent(page: Page, className: string, name: string) {
   const presence = watchPresence(page);
   const observation = observeClassroomPresence(page);
@@ -194,30 +208,9 @@ test.describe("교실 presence", () => {
       expect(teacherAId && teacherBId).toBeTruthy();
       await nudge(studentA);
       expect(first.observation.lastPose("village")).not.toEqual(first.pose);
-      await expect
-        .poll(() =>
-          first.presence
-            .latestPeers()
-            .map((peer) => peer.id)
-            .sort(),
-        )
-        .toEqual([studentA2Id, teacherAId].sort());
-      await expect
-        .poll(() =>
-          second.presence
-            .latestPeers()
-            .map((peer) => peer.id)
-            .sort(),
-        )
-        .toEqual([studentAId, teacherAId].sort());
-      await expect
-        .poll(() =>
-          other.presence
-            .latestPeers()
-            .map((peer) => peer.id)
-            .sort(),
-        )
-        .toEqual([teacherBId].sort());
+      await expectPeers(first.presence, [studentA2Id, teacherAId]);
+      await expectPeers(second.presence, [studentAId, teacherAId]);
+      await expectPeers(other.presence, [teacherBId]);
       expect([
         teacherWatchA.httpPosts(),
         teacherWatchB.httpPosts(),
@@ -233,15 +226,20 @@ test.describe("교실 presence", () => {
       await expect
         .poll(() => first.presence.sockets(), { timeout: 10_000 })
         .toBeGreaterThan(previousSockets);
+      const beforeReconnectPose = first.observation.lastPose("village")!;
       await nudge(studentA);
+      const resumedPose = await first.observation.waitForPose(
+        (pose) =>
+          pose.x !== beforeReconnectPose.x ||
+          pose.z !== beforeReconnectPose.z ||
+          pose.yaw !== beforeReconnectPose.yaw,
+        10_000,
+      );
       await expect
         .poll(() =>
-          first.presence
-            .latestPeers()
-            .map((peer) => peer.id)
-            .sort(),
+          second.presence.latestPeers().find((peer) => peer.id === studentAId),
         )
-        .toContain(studentA2Id);
+        .toMatchObject(resumedPose);
     } finally {
       for (const context of contexts)
         await context.close().catch(() => undefined);
