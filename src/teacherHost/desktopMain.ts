@@ -122,6 +122,9 @@ function errorCode(error: unknown, stage: StartupStage) {
   const issue = error as NodeJS.ErrnoException;
   if (stage === "configuration" && issue.code) return String(issue.code);
   if (issue.message?.startsWith("TUNNEL_NOT_READY")) return "TUNNEL_NOT_READY";
+  const diagnostic = error as { diagnosticCode?: string; stage?: string };
+  if (diagnostic.diagnosticCode)
+    return `${diagnostic.stage ?? "UNKNOWN"}_${diagnostic.diagnosticCode}`;
   const nested = issue.cause as NodeJS.ErrnoException | undefined;
   const cause = String(
     issue.code ?? nested?.code ?? issue.name ?? "",
