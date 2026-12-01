@@ -21,6 +21,7 @@ import {
   type VillageTouchStudent,
   type WorkshopTopic,
 } from "./villageTouchStudent";
+import { observeClassroomPresence } from "./classroomPresenceFrames";
 test.use({
   reducedMotion: "reduce",
   viewport: { width: 1024, height: 768 },
@@ -82,34 +83,36 @@ async function expectResumed(
   topic: WorkshopTopic,
   memberId: string,
 ): Promise<void> {
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await button(page, "시작하기").tap();
-  const className = page.getByLabel("학급 이름", { exact: true });
-  expect(await className.inputValue()).toBeTruthy();
-  await button(page, "다음").tap();
-  const name = page.getByLabel("이름", { exact: true });
-  expect(await name.inputValue()).toBeTruthy();
-  const presence = page.waitForRequest(
-    (r) => r.method() === "POST" && r.url().endsWith("/api/classroom/presence"),
-    { timeout: 35_000 },
-  );
-  await button(page, "선택").tap();
-  await finishStudentWelcome(page);
-  expect((await activeMemberId(page)) === memberId, "member").toBe(true);
-  const joystick = page.getByRole("group", { name: "이동 조이스틱" });
-  await joystick.waitFor({ timeout: 35_000 });
-  await presence;
-  await openWorkshop(student, topic);
-  const activity = region(page, topic);
-  await expect(activity).toHaveAttribute("data-step", DOORS[topic].step);
-  await expect(activity.getByTestId("topic-complete")).toBeVisible();
-  const saved = await page.evaluate(
-    (key) => localStorage.getItem(key) ?? "",
-    progressStorageKey(memberId),
-  );
-  expect(saved.includes(topic), "topic").toBe(true);
-  for (const q of quizIds(topic)) expect(saved.includes(q), q).toBe(true);
-  await expectRewards(page, memberId, rewardIds(topic));
+  const presence = observeClassroomPresence(page);
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await button(page, "시작하기").tap();
+    const className = page.getByLabel("학급 이름", { exact: true });
+    expect(await className.inputValue()).toBeTruthy();
+    await button(page, "다음").tap();
+    const name = page.getByLabel("이름", { exact: true });
+    expect(await name.inputValue()).toBeTruthy();
+    await button(page, "선택").tap();
+    await finishStudentWelcome(page);
+    expect((await activeMemberId(page)) === memberId, "member").toBe(true);
+    const joystick = page.getByRole("group", { name: "이동 조이스틱" });
+    await joystick.waitFor({ timeout: 35_000 });
+    await presence.waitForPose((pose) => pose.area === "village", 35_000);
+    await openWorkshop(student, topic);
+    await presence.waitForPose((pose) => pose.area === "workshop", 35_000);
+    const activity = region(page, topic);
+    await expect(activity).toHaveAttribute("data-step", DOORS[topic].step);
+    await expect(activity.getByTestId("topic-complete")).toBeVisible();
+    const saved = await page.evaluate(
+      (key) => localStorage.getItem(key) ?? "",
+      progressStorageKey(memberId),
+    );
+    expect(saved.includes(topic), "topic").toBe(true);
+    for (const q of quizIds(topic)) expect(saved.includes(q), q).toBe(true);
+    await expectRewards(page, memberId, rewardIds(topic));
+  } finally {
+    presence.dispose();
+  }
 }
 async function scenario(page: Page, topic: WorkshopTopic, run: Run) {
   const student = await createVillageTouchStudent(page);
