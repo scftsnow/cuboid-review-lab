@@ -1,0 +1,250 @@
+import { expect, test, type Page } from "@playwright/test";
+import type {
+  ClassroomPeer,
+  ClassroomSession,
+  PlayerPose,
+} from "../../src/classroom/classroomContract";
+import { observeClassroomPresence } from "./classroomPresenceFrames";
+import { finishStudentWelcome } from "./villageTouchStudent";
+
+type PresenceEvent =
+  | { type: "ready"; memberId: string }
+  | { type: "peers"; peers: ClassroomPeer[] };
+
+function watchPresence(page: Page) {
+  const events: PresenceEvent[] = [];
+  let sockets = 0;
+  let httpPosts = 0;
+  page.on("websocket", (socket) => {
+    if (!new URL(socket.url()).pathname.endsWith("/api/classroom/presence"))
+      return;
+    sockets += 1;
+    socket.on("framereceived", ({ payload }) => {
+      if (typeof payload !== "string") return;
+      try {
+        const frame = JSON.parse(payload) as PresenceEvent;
+        if (frame.type === "ready" || frame.type === "peers")
+          events.push(frame);
+      } catch {
+        return;
+      }
+    });
+  });
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/classroom/presence"
+    )
+      httpPosts += 1;
+  });
+  return {
+    events,
+    sockets: () => sockets,
+    httpPosts: () => httpPosts,
+    memberId: () => events.find((event) => event.type === "ready")?.memberId,
+    latestPeers: () =>
+      [...events].reverse().find((event) => event.type === "peers")?.peers ??
+      [],
+  };
+}
+
+async function joinStudent(page: Page, className: string, name: string) {
+  const presence = watchPresence(page);
+  const observation = observeClassroomPresence(page);
+  page.once("close", observation.dispose);
+  await page.goto("/student/");
+  await page.getByRole("button", { name: "시작하기" }).tap();
+  await page.getByLabel("학급 이름", { exact: true }).fill(className);
+  await page.getByRole("button", { name: "다음", exact: true }).tap();
+  await page.getByLabel("이름", { exact: true }).fill(name);
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (item) =>
+        item.url().endsWith("/api/classroom/join") &&
+        item.request().method() === "POST",
+    ),
+    page.getByRole("button", { name: "선택", exact: true }).tap(),
+  ]);
+  expect(response.ok()).toBeTruthy();
+  await finishStudentWelcome(page);
+  const pose = await observation.waitForPose(
+    (item) => item.area === "village",
+    20_000,
+  );
+  return { presence, observation, pose };
+}
+
+async function sendTeacherPose(page: Page, token: string, pose: PlayerPose) {
+  await page.evaluate(
+    async ({ token: sessionToken, pose: nextPose }) => {
+      const socket = new WebSocket(
+        `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/classroom/presence`,
+      );
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(new Error("teacher presence timed out")),
+          10_000,
+        );
+        socket.addEventListener("message", function ready(event) {
+          const frame = JSON.parse(String(event.data)) as { type: string };
+          if (frame.type === "ready") {
+            socket.removeEventListener("message", ready);
+            clearTimeout(timeout);
+            resolve();
+          } else if (frame.type === "error") {
+            reject(new Error("teacher presence authentication failed"));
+          }
+        });
+        socket.addEventListener("open", () =>
+          socket.send(JSON.stringify({ type: "auth", token: sessionToken })),
+        );
+        socket.addEventListener("error", () =>
+          reject(new Error("teacher presence connection failed")),
+        );
+      });
+      socket.send(JSON.stringify({ type: "pose", ...nextPose }));
+    },
+    { token, pose },
+  );
+}
+
+async function nudge(page: Page) {
+  const joystick = page.getByRole("group", { name: "이동 조이스틱" });
+  const box = await joystick.boundingBox();
+  expect(box).not.toBeNull();
+  const cdp = await page.context().newCDPSession(page);
+  const center = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
+  try {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [center],
+    });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: center.x + 20, y: center.y - 30 }],
+    });
+    await page.waitForTimeout(450);
+  } finally {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await cdp.detach();
+  }
+}
+
+test.describe("교실 presence", () => {
+  test.skip(({ browserName }) => browserName !== "chromium");
+
+  test("same-room peers use authenticated sockets, isolate other rooms, and reconnect", async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const contexts = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        browser.newContext({
+          baseURL: "http://127.0.0.1:4173",
+          hasTouch: true,
+        }),
+      ),
+    );
+    const [teacherA, studentA, studentA2, teacherB, outsider] =
+      await Promise.all(contexts.map((context) => context.newPage()));
+    const classA = `같${Date.now().toString(36).slice(-6)}`;
+    const classB = `다${Date.now().toString(36).slice(-6)}`;
+    try {
+      const [responseA, responseB] = await Promise.all([
+        teacherA.request.post("/api/classroom/create", {
+          data: { className: classA, name: "선생", avatarId: "hero" },
+        }),
+        teacherB.request.post("/api/classroom/create", {
+          data: { className: classB, name: "선생", avatarId: "hero" },
+        }),
+      ]);
+      expect(responseA.ok() && responseB.ok()).toBeTruthy();
+      const sessionA = (await responseA.json()) as ClassroomSession;
+      const sessionB = (await responseB.json()) as ClassroomSession;
+      const teacherWatchA = watchPresence(teacherA);
+      const teacherWatchB = watchPresence(teacherB);
+      const [first, second, other] = await Promise.all([
+        joinStudent(studentA, classA, "나래"),
+        joinStudent(studentA2, classA, "도윤"),
+        joinStudent(outsider, classB, "바다"),
+      ]);
+      await expect.poll(() => first.presence.memberId()).toBeTruthy();
+      await expect.poll(() => second.presence.memberId()).toBeTruthy();
+      await expect.poll(() => other.presence.memberId()).toBeTruthy();
+      const studentAId = first.presence.memberId()!;
+      const studentA2Id = second.presence.memberId()!;
+
+      await sendTeacherPose(teacherA, sessionA.token, {
+        area: "village",
+        x: -2,
+        z: 1,
+        yaw: 0,
+      });
+      await sendTeacherPose(teacherB, sessionB.token, {
+        area: "village",
+        x: 2,
+        z: 1,
+        yaw: 0,
+      });
+      const teacherAId = teacherWatchA.memberId()!;
+      const teacherBId = teacherWatchB.memberId()!;
+      expect(teacherAId && teacherBId).toBeTruthy();
+      await nudge(studentA);
+      expect(first.observation.lastPose("village")).not.toEqual(first.pose);
+      await expect
+        .poll(() =>
+          first.presence
+            .latestPeers()
+            .map((peer) => peer.id)
+            .sort(),
+        )
+        .toEqual([studentA2Id, teacherAId].sort());
+      await expect
+        .poll(() =>
+          second.presence
+            .latestPeers()
+            .map((peer) => peer.id)
+            .sort(),
+        )
+        .toEqual([studentAId, teacherAId].sort());
+      await expect
+        .poll(() =>
+          other.presence
+            .latestPeers()
+            .map((peer) => peer.id)
+            .sort(),
+        )
+        .toEqual([teacherBId].sort());
+      expect([
+        teacherWatchA.httpPosts(),
+        teacherWatchB.httpPosts(),
+        first.presence.httpPosts(),
+        second.presence.httpPosts(),
+        other.presence.httpPosts(),
+      ]).toEqual([0, 0, 0, 0, 0]);
+
+      const previousSockets = first.presence.sockets();
+      await contexts[1].setOffline(true);
+      await teacherA.waitForTimeout(100);
+      await contexts[1].setOffline(false);
+      await expect
+        .poll(() => first.presence.sockets(), { timeout: 10_000 })
+        .toBeGreaterThan(previousSockets);
+      await nudge(studentA);
+      await expect
+        .poll(() =>
+          first.presence
+            .latestPeers()
+            .map((peer) => peer.id)
+            .sort(),
+        )
+        .toContain(studentA2Id);
+    } finally {
+      for (const context of contexts)
+        await context.close().catch(() => undefined);
+    }
+  });
+});
