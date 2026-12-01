@@ -115,6 +115,7 @@ export function openClassroomPresence({
   let retries = 0;
   let ready = false;
   let pendingPose: PlayerPose | null = null;
+  let latestPose: PlayerPose | null = null;
   let stopped = false;
 
   const handle: Connection = {
@@ -126,6 +127,7 @@ export function openClassroomPresence({
         return;
       }
       pendingPose = Object.freeze({ ...pose });
+      latestPose = pendingPose;
       flushPose();
     },
     close() {
@@ -134,6 +136,7 @@ export function openClassroomPresence({
       handle.closed = true;
       ready = false;
       pendingPose = null;
+      latestPose = null;
       if (retryTimer !== null) clearTimeout(retryTimer);
       retryTimer = null;
       const closing = socket;
@@ -161,6 +164,7 @@ export function openClassroomPresence({
   function reconnect(): void {
     if (stopped || retryTimer !== null) return;
     ready = false;
+    pendingPose = latestPose;
     const staleSocket = socket;
     socket = null;
     if (staleSocket && staleSocket.readyState < WebSocket.CLOSING)
