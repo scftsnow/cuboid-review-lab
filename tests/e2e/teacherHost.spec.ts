@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import {
@@ -95,7 +96,9 @@ test.describe("교사 PC 설치 학급", () => {
     }
   });
 
-  test("같은 이름 학급은 분리되고 재시작 뒤 새 QR로 같은 교사를 잇는다", async () => {
+  test("같은 이름 학급은 분리되고 재시작 뒤 새 QR로 같은 교사를 잇는다", async ({
+    page,
+  }) => {
     const hosts = await startTeacherHostFixture();
     try {
       const className = "이어하기";
@@ -147,6 +150,68 @@ test.describe("교사 PC 설치 학급", () => {
       expect(signedA.installationId).not.toBe(signedB.installationId);
       expect(signedA.expiresAt).toBeGreaterThan(Date.now());
 
+      const studentPorts = new Map<string, number>();
+      for (const host of [hosts.a, hosts.b]) {
+        const config = JSON.parse(
+          await readFile(join(host.profilePath, "launch.json"), "utf8"),
+        ) as { studentPort: number };
+        studentPorts.set(host.instanceId, config.studentPort);
+      }
+      const studentOrigins = new Map<string, number>([
+        [signedA.origin, studentPorts.get(signedA.installationId)!],
+        [signedB.origin, studentPorts.get(signedB.installationId)!],
+      ]);
+      const admissions: Array<{ path: string; memberId: string }> = [];
+      await page.context().route("**/*", async (route) => {
+        const requested = new URL(route.request().url());
+        if (requested.origin === "https://scftsnow.github.io") {
+          const localPath = requested.pathname.replace(
+            /^\/cuboid-review-lab(?=\/|$)/,
+            "",
+          );
+          const response = await route.fetch({
+            url: new URL(
+              `${localPath}${requested.search}`,
+              "http://127.0.0.1:4173",
+            ).href,
+          });
+          return route.fulfill({ response });
+        }
+        const port = studentOrigins.get(requested.origin);
+        if (!port) return route.continue();
+        const response = await route.fetch({
+          url: new URL(
+            `${requested.pathname}${requested.search}`,
+            `http://127.0.0.1:${port}`,
+          ).href,
+          headers: {
+            ...route.request().headers(),
+            origin: "https://scftsnow.github.io",
+          },
+        });
+        if (
+          response.ok() &&
+          ["/api/classroom/join", "/api/classroom/resume"].includes(
+            requested.pathname,
+          )
+        ) {
+          const session = (await response.json()) as { id: string };
+          admissions.push({ path: requested.pathname, memberId: session.id });
+        }
+        await route.fulfill({ response });
+      });
+
+      await page.goto(inviteA.studentUrl);
+      await expect(page.getByLabel("이름")).toBeVisible();
+      await page.getByLabel("이름").fill("학생A");
+      await page.getByRole("button", { name: "입장", exact: true }).click();
+      await expect(page.locator('[role="alert"], [role="status"]')).toHaveText(
+        `${className} 학급 초대를 확인했어요.`,
+      );
+      expect(admissions).toHaveLength(1);
+      expect(admissions[0].path).toBe("/api/classroom/join");
+      const originalMemberId = admissions[0].memberId;
+
       await hosts.a.close();
       const restarted = await hosts.a.reopen();
       try {
@@ -159,13 +224,25 @@ test.describe("교사 PC 설치 학급", () => {
         expect(next.installationId).toBe(signedA.installationId);
         expect(next.runId).not.toBe(signedA.runId);
         expect(nextInvite.studentUrl).not.toBe(inviteA.studentUrl);
+        studentOrigins.set(next.origin, studentPorts.get(next.installationId)!);
+        expect(hosts.b.readState().state).toBe("ready");
+        expect(
+          (await issueInvite(hosts.b.teacherUrl, teacherB.token)).state,
+        ).toBe("ready");
+        await page.goto(nextInvite.studentUrl);
+        await expect(
+          page.getByRole("button", { name: "이어하기" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "이어하기" }).click();
+        await expect(page.getByText("학생A")).toBeVisible();
+        expect(admissions).toHaveLength(2);
+        expect(admissions[1]).toEqual({
+          path: "/api/classroom/resume",
+          memberId: originalMemberId,
+        });
       } finally {
         await restarted.close();
       }
-      expect(hosts.b.readState().state).toBe("ready");
-      expect(
-        (await issueInvite(hosts.b.teacherUrl, teacherB.token)).state,
-      ).toBe("ready");
     } finally {
       await hosts.close();
     }
