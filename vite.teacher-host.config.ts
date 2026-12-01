@@ -1,15 +1,18 @@
 import { builtinModules } from "node:module";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
+const projectRoot = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const nodeBuiltins = builtinModules.flatMap((name) => [name, `node:${name}`]);
 
 export default {
+  root: projectRoot,
   build: {
-    outDir: "work/teacher-host-build/main",
+    outDir: resolve(projectRoot, "work/teacher-host-build/main"),
     emptyOutDir: true,
     target: "node24",
     lib: {
-      entry: resolve("src/teacherHost/desktopMain.ts"),
+      entry: resolve(projectRoot, "src/teacherHost/desktopMain.ts"),
       formats: ["es"],
       fileName: () => "desktopMain.mjs",
     },
