@@ -1,12 +1,9 @@
-import type { CDPSession, Locator, Page, Request } from "@playwright/test";
+import type { CDPSession, Locator, Page } from "@playwright/test";
+import { observeClassroomPresence } from "./classroomPresenceFrames";
 // @ts-expect-error - Node ESM loads this helper directly.
 import { VILLAGE_WALK_SPEED } from "../../src/village/villageMotion.ts";
 // @ts-expect-error - Node ESM loads this helper directly.
 import * as map from "../../src/village/villageBuildings.ts";
-const villagePresence = (request: Request) =>
-  request.method() === "POST" &&
-  request.url().endsWith("/api/classroom/presence") &&
-  request.postDataJSON()?.area === "village";
 export type WorkshopTopic = "SOLID" | "SKETCH" | "FACES" | "NET-C" | "NET-R";
 export type VillageTouchStudent = {
   openWorkshop(topic: WorkshopTopic): Promise<void>;
@@ -76,18 +73,9 @@ export async function createVillageTouchStudent(
   page: Page,
 ): Promise<VillageTouchStudent> {
   page.setDefaultTimeout(45_000);
-  let pose: Pose | null = null;
+  const presence = observeClassroomPresence(page);
+  page.once("close", presence.dispose);
   const className = `검${Date.now().toString(36).slice(-7)}`;
-  page.on("request", (request) => {
-    if (!villagePresence(request)) return;
-    try {
-      const body = request.postDataJSON() as Pose & { area?: string };
-      if ([body.x, body.z, body.yaw].every(Number.isFinite))
-        pose = { x: body.x, z: body.z, yaw: body.yaw };
-    } catch {
-      return;
-    }
-  });
   let joystick: Locator;
   try {
     const fixture = await page.request.post("/api/classroom/create", {
@@ -103,9 +91,10 @@ export async function createVillageTouchStudent(
     await finishStudentWelcome(page);
     joystick = page.getByRole("group", { name: "이동 조이스틱" });
     await joystick.waitFor({ timeout: 35_000 });
-    for (let i = 0; i < 28 && !pose; i += 1)
-      await page.waitForTimeout(SAMPLE_MS);
-    if (!pose) throw new Error("No live village pose observed");
+    await presence.waitForPose(
+      (next) => next.area === "village",
+      28 * SAMPLE_MS,
+    );
   } catch (error) {
     wrap("fixture-entry", undefined, error);
   }
@@ -116,8 +105,9 @@ export async function createVillageTouchStudent(
     wrap("fixture-entry", undefined, error);
   }
   function requirePose(stage: string, topic?: WorkshopTopic): Pose {
+    const pose = presence.lastPose("village");
     if (!pose) fail(stage, topic, "no live village presence");
-    return pose;
+    return { x: pose.x, z: pose.z, yaw: pose.yaw };
   }
   async function touch(
     dx: number,
@@ -144,9 +134,7 @@ export async function createVillageTouchStudent(
         touchPoints: [],
       });
     }
-    if (stage === "walk")
-      await page.waitForRequest(villagePresence, { timeout: 4_000 });
-    else await page.waitForTimeout(SAMPLE_MS);
+    await page.waitForTimeout(SAMPLE_MS);
   }
   async function go(x: number, z: number, topic: WorkshopTopic) {
     for (let i = 0; i < 60; i += 1) {
@@ -174,7 +162,7 @@ export async function createVillageTouchStudent(
         await touch(steer, -42, wait, "walk");
       }
     }
-    const at = JSON.stringify(pose);
+    const at = JSON.stringify(presence.lastPose("village"));
     fail("walk", topic, `could not reach ${x}, ${z} from ${at}`);
   }
   async function waitForDoor(step: string, topic: WorkshopTopic) {
