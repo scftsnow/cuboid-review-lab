@@ -175,6 +175,7 @@ it.each([
   ["nonce", (proof: Proof) => ({ ...proof, nonce: encodeBase64Url(new Uint8Array(32).fill(5)) })],
 ])("rejects signed server proof with a mismatched %s and sends no saved token", async (_name, change) => {
   useStudentPage();
+  vi.stubGlobal("localStorage", { getItem: () => "previous-student-token" });
   const issuer = await identity("proof-a");
   const invite = inviteFor(issuer);
   const fragment = await qrFragment(invite, issuer);
