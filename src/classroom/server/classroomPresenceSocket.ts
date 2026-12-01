@@ -12,6 +12,7 @@ type Directory = ReturnType<typeof createClassroomDirectory>;
 type PresenceDirectory = Pick<Directory, "authenticate" | "present">;
 type Session = {
   token: string;
+  memberId: string;
   role: ClassroomRole;
   pose?: PlayerPose;
 };
@@ -86,6 +87,7 @@ export function attachClassroomPresenceSocket(
   },
 ) {
   const sockets = new Map<WebSocket, Session>();
+  const activeSockets = new Map<string, WebSocket>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
   function reject(socket: import("node:stream").Duplex, status: number) {
@@ -130,7 +132,8 @@ export function attachClassroomPresenceSocket(
     const changedIndex = sessions.findIndex(([client]) => client === changed);
     if (changedIndex > 0) sessions.unshift(...sessions.splice(changedIndex, 1));
     for (const [client, session] of sessions) {
-      if (!session.pose) continue;
+      if (!session.pose || activeSockets.get(session.memberId) !== client)
+        continue;
       try {
         const { peers } = directory.present(
           { token: session.token, ...session.pose },
@@ -179,8 +182,10 @@ export function attachClassroomPresenceSocket(
           const member = directory.authenticate(frame.token, role);
           sockets.set(client, {
             token: frame.token,
+            memberId: member.id,
             role: member.role,
           });
+          activeSockets.set(member.id, client);
           send(client, { type: "ready", memberId: member.id });
         } catch (error) {
           const status = statusOf(error);
@@ -203,8 +208,14 @@ export function attachClassroomPresenceSocket(
       current.pose = frame;
       broadcast(client);
     });
-    client.on("close", () => sockets.delete(client));
-    client.on("error", () => sockets.delete(client));
+    function removeClient() {
+      const session = sockets.get(client);
+      sockets.delete(client);
+      if (session && activeSockets.get(session.memberId) === client)
+        activeSockets.delete(session.memberId);
+    }
+    client.on("close", removeClient);
+    client.on("error", removeClient);
   });
 
   server.on("upgrade", handleUpgrade);
@@ -213,6 +224,7 @@ export function attachClassroomPresenceSocket(
       server.off("upgrade", handleUpgrade);
       for (const client of wss.clients) client.terminate();
       sockets.clear();
+      activeSockets.clear();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
     },
   };
