@@ -1,24 +1,16 @@
-import { randomUUID } from "node:crypto";
-import { getAvatar } from "../avatarChoices";
 import {
-  CLASSROOM_LIFETIME_MS,
   CLASSROOM_NAME_LIMIT,
   classroomNameLength,
   type ClassroomPeer,
   type ClassroomRole,
-  type ClassroomSession,
   type PlayerPose,
-  type Profile,
 } from "../classroomContract";
 import {
   parseWorkshopProgress,
   type ClassroomProgressResponse,
 } from "../classroomProgressContract";
-import {
-  openClassroomStore,
-  type ClassroomMember,
-  type ClassroomRoom,
-} from "./classroomStore";
+import { openClassroomStore } from "./classroomStore";
+import { createClassroomAdmission } from "./classroomAdmission";
 import {
   ClassroomWorkStoreError,
   createClassroomWorkStore,
@@ -43,15 +35,6 @@ function readName(value: unknown, label: string) {
     );
   return clean;
 }
-function nameKey(name: string) {
-  return name.normalize("NFKC").toLocaleLowerCase("ko");
-}
-function profileOf(form: Form): Profile {
-  const name = readName(form.name, "사용자 이름");
-  const avatar = getAvatar(form.avatarId);
-  if (!avatar) throw new ClassroomError(400, "캐릭터를 골라 주세요.");
-  return { name, avatarId: avatar.id };
-}
 function coordinate(value: unknown): value is number {
   return (
     typeof value === "number" && Number.isFinite(value) && Math.abs(value) < 100
@@ -73,35 +56,18 @@ export function createClassroomDirectory(
 ) {
   const store =
     typeof source === "string" ? openClassroomStore(source) : source;
+  const admission = createClassroomAdmission(store, now);
   const works = createClassroomWorkStore(store.connection, now);
   const presence = new Map<string, { pose: PlayerPose; lastSeen: number }>();
-  store.expire(now());
-  function find(name: unknown, time: number) {
-    const room = store.findRoom(nameKey(readName(name, "학급 이름")), time);
-    if (!room)
-      throw new ClassroomError(404, "그 이름의 학급을 찾을 수 없어요.");
-    return room;
-  }
-  function findMember(
-    room: ClassroomRoom,
-    token: unknown,
-    role: ClassroomRole,
-    time: number,
-  ) {
-    if (typeof token !== "string") return undefined;
-    const member = store.findToken(token, time);
-    return member?.role === role && member.roomKey === room.key
-      ? { ...member, token }
-      : undefined;
+  function find(name: unknown) {
+    return admission.find(readName(name, "학급 이름"));
   }
   function authenticate(token: unknown, role?: ClassroomRole) {
     if (typeof token !== "string" || token.length === 0)
       throw new ClassroomError(400, "학급 인증을 확인할 수 없어요.");
     if (role !== undefined && role !== "student" && role !== "teacher")
       throw new ClassroomError(400, "학급 역할을 확인할 수 없어요.");
-    const time = now();
-    store.expire(time);
-    const member = store.findToken(token, time);
+    const member = store.findToken(token);
     if (!member) throw new ClassroomError(401, "학급에 다시 접속해 주세요.");
     if (role !== undefined && member.role !== role)
       throw new ClassroomError(
@@ -121,65 +87,17 @@ export function createClassroomDirectory(
       throw new ClassroomError(status, error.message);
     }
   }
-  function enter(
-    room: ClassroomRoom,
-    role: ClassroomRole,
-    profile: Profile,
-    previous?: ClassroomMember & { token: string },
-  ) {
-    const key = nameKey(profile.name);
-    const sameName = store.findName(room.key, key);
-    const duplicate = "이 학급에 같은 이름을 쓰는 사람이 있어요.";
-    if (sameName && sameName.id !== previous?.id)
-      throw new ClassroomError(409, duplicate);
-    const unchanged =
-      previous?.name === profile.name && previous.avatarId === profile.avatarId;
-    const session: ClassroomSession = {
-      id: unchanged ? previous.id : randomUUID(),
-      token: unchanged ? previous.token : randomUUID(),
-      className: room.name,
-      spawnIndex: previous?.spawnIndex ?? store.memberCount(room.key),
-      role,
-      profile,
-    };
-    if (!unchanged) {
-      if (previous) store.removeMember(previous.id);
-      store.insertMember(room.key, key, session);
-    }
-    return session;
-  }
   function create(form: Form) {
-    const name = readName(form.className, "학급 이름");
-    const key = nameKey(name);
-    const profile = profileOf(form);
-    return store.transact(() => {
-      const time = now();
-      store.expire(time);
-      const existing = store.findRoom(key, time);
-      if (existing) {
-        const previous = findMember(existing, form.token, "teacher", time);
-        if (!previous)
-          throw new ClassroomError(409, "같은 이름의 학급이 이미 열려 있어요.");
-        return enter(existing, "teacher", profile, previous);
-      }
-      const room = { key, name, expiresAt: time + CLASSROOM_LIFETIME_MS };
-      store.createRoom(room);
-      return enter(room, "teacher", profile);
-    });
+    return admission.create(form);
   }
   function join(form: Form) {
-    return store.transact(() => {
-      const time = now();
-      const room = find(form.className, time);
-      const previous = findMember(room, form.token, "student", time);
-      return enter(room, "student", profileOf(form), previous);
-    });
+    const room = find(form.className);
+    return admission.join({ ...form, roomKey: room.roomKey });
   }
   function present(form: Form) {
     const token = typeof form.token === "string" ? form.token : "";
     const time = now();
-    store.expire(time);
-    const member = store.findToken(token, time);
+    const member = store.findToken(token);
     if (!member) throw new ClassroomError(401, "학급에 다시 접속해 주세요.");
     presence.set(member.id, { pose: poseOf(form), lastSeen: time });
     const cutoff = time - PRESENT_FOR_MS;
@@ -225,9 +143,12 @@ export function createClassroomDirectory(
     return { students };
   }
   return {
-    list: (name: unknown) => ({ className: find(name, now()).name }),
+    list: (name: unknown) => ({ className: find(name).className }),
     create,
     join,
+    resume: admission.resume,
+    readActiveRoom: admission.readActiveRoom,
+    readActiveRoomForTeacher: admission.readActiveRoomForTeacher,
     present,
     updateProgress,
     readProgress,
