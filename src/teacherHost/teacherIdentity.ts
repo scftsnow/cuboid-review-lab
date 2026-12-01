@@ -5,14 +5,17 @@ import {
   generateKeyPairSync,
   sign,
 } from "node:crypto";
+import { execFile } from "node:child_process";
 import { chmod, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
+import { promisify } from "node:util";
 import {
   installationIdBytes,
   type Key,
 } from "../classroom/classroomInviteContract.js";
 
 const IDENTITY_FILE = "teacher-identity-v1.json";
+const execFileAsync = promisify(execFile);
 
 type StoredIdentity = { version: 1; privateKeyPem: string };
 type Identity = {
@@ -66,7 +69,7 @@ async function readIdentity(path: string): Promise<Identity> {
   const info = await lstat(path);
   if (!info.isFile() || info.isSymbolicLink())
     throw new Error("Stored teacher identity is not a regular file");
-  await chmod(path, 0o600);
+  await protectPath(path, false);
   let stored: unknown;
   try {
     stored = JSON.parse(await readFile(path, "utf8"));
@@ -87,13 +90,37 @@ async function readIdentity(path: string): Promise<Identity> {
   return identityFrom(stored.privateKeyPem);
 }
 
+async function protectPath(path: string, directory: boolean): Promise<void> {
+  if (process.platform !== "win32") {
+    await chmod(path, directory ? 0o700 : 0o600);
+    return;
+  }
+
+  const { stdout } = await execFileAsync(
+    "whoami.exe",
+    ["/user", "/fo", "csv", "/nh"],
+    { windowsHide: true },
+  );
+  const sid = stdout.match(/\bS-1-5-(?:\d+-)*\d+\b/)?.[0];
+  if (!sid) throw new Error("Cannot identify teacher identity owner");
+  const permission = directory ? "(OI)(CI)F" : "F";
+  await execFileAsync(
+    "icacls.exe",
+    [path, "/inheritance:r", "/grant:r", `*${sid}:${permission}`],
+    { windowsHide: true },
+  );
+}
+
 export async function loadTeacherIdentity(
   identityDir: string,
 ): Promise<Identity> {
   if (!isAbsolute(identityDir))
     throw new Error("Teacher identity directory must be absolute");
   await mkdir(identityDir, { recursive: true, mode: 0o700 });
-  await chmod(identityDir, 0o700);
+  const dirInfo = await lstat(identityDir);
+  if (!dirInfo.isDirectory() || dirInfo.isSymbolicLink())
+    throw new Error("Teacher identity directory is not a regular directory");
+  await protectPath(identityDir, true);
   const path = join(identityDir, IDENTITY_FILE);
   try {
     return await readIdentity(path);
