@@ -44,9 +44,12 @@ function activeRemoteTarget(): VerifiedStudentConnection | null {
 async function post<T>(
   action: string,
   payload: object,
+  target: VerifiedStudentConnection | null,
   signal?: AbortSignal,
 ): Promise<T> {
-  const target = activeRemoteTarget();
+  if (target && target.expiresAt <= Date.now()) {
+    throw new Error("CLASSROOM_INVITE_EXPIRED");
+  }
   const url = target
     ? new URL(`/api/classroom/${action}`, target.httpsOrigin)
     : `/api/classroom/${action}`;
@@ -75,6 +78,7 @@ export function findClassroom(className: string) {
   return post<{ className: string }>(
     "find",
     target ? { inviteCode: target.inviteCode } : { className },
+    target,
   );
 }
 
@@ -90,22 +94,34 @@ export function enterClassroom(
     if (role !== "student") throw new Error("CLASSROOM_WRONG_ROLE");
     if (token) {
       if (!memberId) throw new Error("CLASSROOM_FORBIDDEN");
-      return post<ClassroomSession>("resume", {
-        inviteCode: target.inviteCode,
-        token,
-        memberId,
-      });
+      return post<ClassroomSession>(
+        "resume",
+        {
+          inviteCode: target.inviteCode,
+          token,
+          memberId,
+        },
+        target,
+      );
     }
-    return post<ClassroomSession>("join", {
-      inviteCode: target.inviteCode,
-      ...profile,
-    });
+    return post<ClassroomSession>(
+      "join",
+      {
+        inviteCode: target.inviteCode,
+        ...profile,
+      },
+      target,
+    );
   }
-  return post<ClassroomSession>(role === "teacher" ? "create" : "join", {
-    className,
-    ...profile,
-    token,
-  });
+  return post<ClassroomSession>(
+    role === "teacher" ? "create" : "join",
+    {
+      className,
+      ...profile,
+      token,
+    },
+    target,
+  );
 }
 
 export function syncClassroom(
@@ -113,10 +129,12 @@ export function syncClassroom(
   pose: PlayerPose,
   signal: AbortSignal,
 ) {
-  if (activeRemoteTarget()) throw new Error("CLASSROOM_UNTRUSTED_TARGET");
+  const target = activeRemoteTarget();
+  if (target) throw new Error("CLASSROOM_UNTRUSTED_TARGET");
   return post<{ peers: ClassroomPeer[] }>(
     "presence",
     { token, ...pose },
+    target,
     signal,
   );
 }
@@ -126,10 +144,11 @@ export function publishStudentProgress(
   workshops: WorkshopProgress[],
   signal?: AbortSignal,
 ): Promise<{ updated: boolean }> {
-  activeRemoteTarget();
+  const target = activeRemoteTarget();
   return post<{ updated: boolean }>(
     "progress-update",
     { token, workshops },
+    target,
     signal,
   );
 }
@@ -138,18 +157,24 @@ export function readClassroomProgress(
   token: string,
   signal?: AbortSignal,
 ): Promise<ClassroomProgressResponse> {
-  activeRemoteTarget();
-  return post<ClassroomProgressResponse>("progress-read", { token }, signal);
+  const target = activeRemoteTarget();
+  return post<ClassroomProgressResponse>(
+    "progress-read",
+    { token },
+    target,
+    signal,
+  );
 }
 
 export function listClassroomWorks(
   token: string,
   signal?: AbortSignal,
 ): Promise<ClassroomWorkListResponse> {
-  activeRemoteTarget();
+  const target = activeRemoteTarget();
   return post<ClassroomWorkListResponse>(
     CLASSROOM_WORK_ROUTES.list,
     { token },
+    target,
     signal,
   );
 }
@@ -159,10 +184,11 @@ export function registerClassroomWork(
   request: ClassroomWorkRegisterRequest,
   signal?: AbortSignal,
 ): Promise<ClassroomWorkRegisterResponse> {
-  activeRemoteTarget();
+  const target = activeRemoteTarget();
   return post<ClassroomWorkRegisterResponse>(
     CLASSROOM_WORK_ROUTES.register,
     { token, ...request },
+    target,
     signal,
   );
 }
@@ -172,10 +198,11 @@ export function getClassroomWork(
   workId: string,
   signal?: AbortSignal,
 ): Promise<ClassroomWorkGetResponse> {
-  activeRemoteTarget();
+  const target = activeRemoteTarget();
   return post<ClassroomWorkGetResponse>(
     CLASSROOM_WORK_ROUTES.detail,
     { token, workId },
+    target,
     signal,
   );
 }
