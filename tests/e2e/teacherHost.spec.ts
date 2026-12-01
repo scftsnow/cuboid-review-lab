@@ -74,7 +74,7 @@ function seedTeacher(profile: string, className: string) {
 async function sharePanelBundle() {
   const id = "\0share-panel-entry", entry = { name: "share-panel-entry", resolveId: (source: string) => source === "share-panel-entry" ? id : null, load: (source: string) => source === id ? `import React from "react"; import {createRoot} from "react-dom/client"; import {TeacherSharePanel} from ${JSON.stringify(resolve(process.cwd(), "src/classroom/TeacherSharePanel.tsx"))}; const root=createRoot(document.getElementById("root")); window.renderShare=(response)=>root.render(React.createElement(TeacherSharePanel,{response})); window.renderShare(window.initialShare);` : null };
   const result = await build({ configFile: false, logLevel: "silent", plugins: [react(), entry], build: { write: false, minify: true, rollupOptions: { input: "share-panel-entry", output: { format: "iife" } } } });
-  const output = (result as unknown as { output: { type: string; code?: string }[] }).output, script = output?.find((item) => item.type === "chunk");
+  const outputs = Array.isArray(result) ? result : [result], chunks = outputs.flatMap((item) => Reflect.get(item, "output") as { type: string; code?: string }[] ?? []), script = chunks.find((item) => item.type === "chunk");
   if (!script?.code) throw new Error("Share panel bundle missing"); return script.code;
 }
 type PresenceFrame = {
@@ -191,6 +191,7 @@ test.describe("교사 PC 설치 학급", () => {
       expect(joinResponse.ok()).toBeTruthy();
       await expect(page.locator('[role="alert"], [role="status"]')).toHaveText(`${className} 학급 초대를 확인했어요.`);
       const first = await joinResponse.json() as { id: string; token: string; role: string; className: string };
+      const studentShare = await post(hosts.a.teacherUrl, "share", { token: first.token }); expect(studentShare.status).toBe(200); expect(await studentShare.json()).toMatchObject({ state: "unavailable", code: "CLASSROOM_FORBIDDEN" });
       const join = (index: number, name: string) => post(`http://127.0.0.1:${ports[index]}`, "join", { inviteCode: invite[index].inviteCode, name, avatarId: "hero" }, "https://scftsnow.github.io");
       const secondResponse = await join(0, "학생A2"), otherResponse = await join(1, "학생B");
       expect(secondResponse.ok && otherResponse.ok).toBeTruthy();
@@ -244,7 +245,6 @@ test.describe("교사 PC 설치 학급", () => {
         await expect(badPage.getByRole("alert")).toBeVisible(); expect(attemptedAdmissions).toBe(before);
         await badPage.close();
       } finally { await restarted.close(); }
-      void page;
     } finally { await hosts.close(); }
   });
 });
