@@ -5,7 +5,6 @@ import { startTeacherHost } from "./classroomHost.js";
 import {
   readTeacherHostConfig,
   STUDENT_PAGE_URL,
-  TeacherHostConfigError,
 } from "./teacherHostConfig.js";
 
 type StartupStage = "configuration" | "host" | "window";
@@ -92,10 +91,7 @@ function createLocalProofFetch(studentOrigin: string): typeof fetch {
     const requested = new URL(
       input instanceof Request ? input.url : String(input),
     );
-    const local = new URL(
-      `${requested.pathname}${requested.search}`,
-      studentOrigin,
-    );
+    const local = new URL(requested.pathname + requested.search, studentOrigin);
     const headers = new Headers(init?.headers);
     headers.set("Origin", "https://scftsnow.github.io");
     const response = await globalThis.fetch(local, { ...init, headers });
@@ -123,16 +119,18 @@ let closingHost = false;
 let hostClosed = false;
 
 function errorCode(error: unknown, stage: StartupStage) {
-  if (stage === "configuration" && error instanceof TeacherHostConfigError) {
-    return error.code;
-  }
-  if (error instanceof Error && error.message.startsWith("TUNNEL_NOT_READY")) {
-    return "TUNNEL_NOT_READY";
-  }
-  return "TEACHER_HOST_START_FAILED";
+  const issue = error as NodeJS.ErrnoException;
+  if (stage === "configuration" && issue.code) return String(issue.code);
+  if (issue.message?.startsWith("TUNNEL_NOT_READY")) return "TUNNEL_NOT_READY";
+  const nested = issue.cause as NodeJS.ErrnoException | undefined;
+  const cause = String(
+    issue.code ?? nested?.code ?? issue.name ?? "",
+  ).toUpperCase();
+  return /^[A-Z0-9_]{1,64}$/.test(cause) ? cause : "TEACHER_HOST_START_FAILED";
 }
 
 function showStartupFailure(stage: StartupStage, code: string) {
+  console.error(`TEACHER_HOST_STARTUP_FAILED stage=${stage} code=${code}`);
   dialog.showErrorBox(
     "박스크래프트 교사 호스트",
     `${STAGE_LABELS[stage]} 단계에서 시작하지 못했습니다. 오류 코드: ${code}`,
