@@ -7,9 +7,14 @@ import { AvatarPreview } from "./AvatarPreview";
 import type { AvatarId } from "./avatarChoices";
 import { enterClassroom, findClassroom } from "./classroomClient";
 import {
+  prepareStudentConnection,
+  type VerifiedStudentConnection,
+} from "./classroomInviteClient";
+import {
   loadClassroomEntry,
   saveClassroomEntry,
 } from "./classroomEntryStorage";
+import { setActiveStudentConnection } from "./classroomPresenceClient";
 import {
   CLASSROOM_NAME_LIMIT,
   classroomNameLength,
@@ -21,6 +26,13 @@ import { TeacherProgress } from "./TeacherProgress";
 import "./classroom.css";
 
 type Step = "closed" | "classroom" | "avatar";
+const PAGES_STUDENT = "https://scftsnow.github.io/cuboid-review-lab/student/";
+
+function isPublicStudentPage(role: ClassroomRole) {
+  return (
+    role === "student" && globalThis.location?.href.startsWith(PAGES_STUDENT)
+  );
+}
 
 export function selectProgressMemberBeforeRender(
   session: ClassroomSession | undefined,
@@ -38,7 +50,12 @@ export function selectProgressMemberBeforeRender(
 
 export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   const teacher = role === "teacher";
-  const [saved] = useState(() => loadClassroomEntry(role));
+  const publicStudent = isPublicStudentPage(role);
+  const [saved, setSaved] = useState(() =>
+    publicStudent ? null : loadClassroomEntry(role),
+  );
+  const [studentTarget, setStudentTarget] =
+    useState<VerifiedStudentConnection | null>(null);
   const [step, setStep] = useState<Step>("closed");
   const [className, setClassName] = useState(saved?.className ?? "");
   const [name, setName] = useState(saved?.name ?? "");
@@ -52,6 +69,44 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   const choosing = step === "avatar";
 
   useEffect(() => {
+    if (!publicStudent) return;
+    let cancelled = false;
+    setActiveStudentConnection(null);
+    setError("");
+    void (async () => {
+      try {
+        const target = await prepareStudentConnection(globalThis.location.hash);
+        if (cancelled) return;
+        setActiveStudentConnection(target);
+        const classroom = await findClassroom("");
+        if (cancelled) return;
+        const entry = loadClassroomEntry("student", {
+          installationId: target.installationId,
+          classroomId: target.classroomId,
+        });
+        setStudentTarget(target);
+        setSaved(entry);
+        setClassName(classroom.className);
+        setName(entry?.name ?? "");
+        setAvatarId(entry?.avatarId ?? "hero");
+        setStep("avatar");
+      } catch (failure) {
+        if (!cancelled) {
+          setActiveStudentConnection(null);
+          setError(
+            failure instanceof Error
+              ? failure.message
+              : "초대 QR을 확인할 수 없어요.",
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [publicStudent]);
+
+  useEffect(() => {
     if (step === "closed") return;
     const current = dialog.current;
     current?.showModal();
@@ -61,7 +116,7 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   function back() {
     if (busy) return;
     setError("");
-    setStep(choosing ? "classroom" : "closed");
+    setStep(choosing && !publicStudent ? "classroom" : "closed");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -93,11 +148,29 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
       const next = await enterClassroom(
         role,
         className,
-        { name: nameInput, avatarId },
+        saved
+          ? { name: saved.name, avatarId: saved.avatarId }
+          : { name: nameInput, avatarId },
         saved?.token,
+        saved?.memberId,
       );
+      if (
+        publicStudent &&
+        (next.role !== "student" || (saved && next.id !== saved.memberId))
+      )
+        throw new Error("CLASSROOM_FORBIDDEN");
       selectProgressMemberBeforeRender(next, role);
-      setSaveFailed(!saveClassroomEntry(next));
+      setSaveFailed(
+        !saveClassroomEntry(
+          next,
+          studentTarget
+            ? {
+                installationId: studentTarget.installationId,
+                classroomId: studentTarget.classroomId,
+              }
+            : undefined,
+        ),
+      );
       setProgressNotice(getNotice());
       setSession(next);
       setStep("closed");
@@ -112,116 +185,45 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
     }
   }
 
-  const header = (
-    <header>
-      <div>
-        {choosing ? <p>{className}</p> : null}
-        <h2 id="classroom-dialog-title">
-          {choosing ? "캐릭터 선택" : teacher ? "학급 만들기" : "학급 입장"}
-        </h2>
-      </div>
-      <button
-        type="button"
-        aria-label={choosing ? "이전" : "닫기"}
-        disabled={busy}
-        onClick={back}
-      >
-        {choosing ? "←" : "×"}
-      </button>
-    </header>
-  );
-  const action = (
-    <>
-      {error ? (
-        <p className="classroom-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <button type="submit" className="classroom-submit" disabled={busy}>
-        {busy ? "연결 중…" : choosing ? "선택" : "다음"}
-      </button>
-    </>
-  );
+  // prettier-ignore
+  const header = <header><div>{choosing ? <p>{className}</p> : null}<h2 id="classroom-dialog-title">{choosing ? "캐릭터 선택" : teacher ? "학급 만들기" : "학급 입장"}</h2></div><button type="button" aria-label={choosing ? "이전" : "닫기"} disabled={busy} onClick={back}>{choosing ? "←" : "×"}</button></header>;
+  const submitLabel = busy
+    ? "연결 중…"
+    : publicStudent
+      ? saved
+        ? "이어하기"
+        : "입장"
+      : choosing
+        ? "선택"
+        : "다음";
+  // prettier-ignore
+  const action = <>{error ? <p className="classroom-error" role="alert">{error}</p> : null}<button type="submit" className="classroom-submit" disabled={busy}>{submitLabel}</button></>;
 
-  return (
-    <>
-      <VillageScreen
-        session={session}
-        onRequestStart={() => setStep("classroom")}
-      />
-      {session?.role === "teacher" ? (
-        <TeacherProgress session={session} />
-      ) : null}
-      {session?.role === "student" ? (
-        <StudentProgressPublisher session={session} />
-      ) : null}
-      {saveFailed ? (
-        <p className="classroom-storage-notice" role="status">
-          입장 정보를 브라우저에 저장하지 못했어요.
-        </p>
-      ) : null}
-      {progressNotice ? (
-        <p className="classroom-storage-notice" role="status">
-          {progressNotice}
-        </p>
-      ) : null}
-      {step !== "closed" ? (
-        <dialog
-          ref={dialog}
-          className={`classroom-card ${choosing ? "classroom-card--avatar" : ""}`}
-          aria-labelledby="classroom-dialog-title"
-          onCancel={(event) => {
-            event.preventDefault();
-            back();
-          }}
-        >
-          <form
-            className={choosing ? "classroom-avatar-form" : undefined}
-            onSubmit={(event) => void submit(event)}
-          >
-            {choosing ? (
-              <>
-                <AvatarPreview avatarId={avatarId} />
-                <section className="classroom-avatar-controls">
-                  {header}
-                  <label>
-                    이름
-                    <input
-                      name="playerName"
-                      required
-                      title={`최대 ${CLASSROOM_NAME_LIMIT}자`}
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                    />
-                  </label>
-                  <AvatarPicker selected={avatarId} onSelect={setAvatarId} />
-                  {action}
-                </section>
-              </>
-            ) : (
-              <>
-                {header}
-                <label>
-                  학급 이름
-                  <input
-                    name="className"
-                    required
-                    title={`최대 ${CLASSROOM_NAME_LIMIT}자`}
-                    value={className}
-                    onChange={(event) => setClassName(event.target.value)}
-                    placeholder={
-                      teacher
-                        ? "예. 5학년 2반"
-                        : "선생님께서 알려주신 학급 이름"
-                    }
-                  />
-                </label>
-                {action}
-              </>
-            )}
-          </form>
-        </dialog>
-      ) : null}
-    </>
-  );
+  // prettier-ignore
+  return <>
+    {(!publicStudent || session?.role === "student") && <VillageScreen session={session} onRequestStart={() => setStep(publicStudent ? "avatar" : "classroom")} />}
+    {session?.role === "teacher" ? <TeacherProgress session={session} /> : null}
+    {session?.role === "student" ? <StudentProgressPublisher session={session} /> : null}
+    {saveFailed && <p className="classroom-storage-notice" role="status">입장 정보를 브라우저에 저장하지 못했어요.</p>}
+    {progressNotice && <p className="classroom-storage-notice" role="status">{progressNotice}</p>}
+    {publicStudent && step === "closed" && <p role={error ? "alert" : "status"}>{error || (studentTarget ? `${className} 학급 초대를 확인했어요.` : "학생 초대를 확인하고 있어요. QR을 다시 스캔해 주세요.")}</p>}
+    {step !== "closed" && <dialog ref={dialog} className={`classroom-card ${choosing ? "classroom-card--avatar" : ""}`} aria-labelledby="classroom-dialog-title" onCancel={(event) => { event.preventDefault(); back(); }}>
+      <form className={choosing ? "classroom-avatar-form" : undefined} onSubmit={(event) => void submit(event)}>
+        {choosing ? <>
+          <AvatarPreview avatarId={avatarId} />
+          <section className="classroom-avatar-controls">
+            {header}
+            <label>이름<input name="playerName" required title={`최대 ${CLASSROOM_NAME_LIMIT}자`} value={name} readOnly={publicStudent && saved !== null} onChange={(event) => setName(event.target.value)} /></label>
+            {publicStudent && saved ? <p>저장된 같은 학생으로 이어갑니다.</p> : <AvatarPicker selected={avatarId} onSelect={setAvatarId} />}
+            {publicStudent && saved && <button type="button" onClick={() => { setSaved(null); setName(""); setAvatarId("hero"); }}>다른 학생으로 입장</button>}
+            {action}
+          </section>
+        </> : <>
+          {header}
+          <label>학급 이름<input name="className" required title={`최대 ${CLASSROOM_NAME_LIMIT}자`} value={className} onChange={(event) => setClassName(event.target.value)} placeholder={teacher ? "예. 5학년 2반" : "선생님께서 알려주신 학급 이름"} /></label>
+          {action}
+        </>}
+      </form>
+    </dialog>}
+  </>;
 }
