@@ -146,11 +146,16 @@ it("rejects invalid tokens, blocks another classroom, and preserves works past e
       token: author.token,
       ...makeWork("우리 반 작품"),
     });
+    const invalidWork = {
+      token: "invalid-classroom-token",
+      workId: registered.workId,
+    };
     expect(
       statusOf(() =>
-        directory.listClassroomWorks({ token: "invalid-classroom-token" }),
+        directory.listClassroomWorks({ token: invalidWork.token }),
       ),
     ).toBe(401);
+    expect(statusOf(() => directory.getClassroomWork(invalidWork))).toBe(401);
     expect(
       statusOf(() =>
         directory.getClassroomWork({
