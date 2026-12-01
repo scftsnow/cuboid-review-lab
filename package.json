@@ -17,7 +17,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "build:teacher-host": "npm run build && vite build --config vite.teacher-host.config.ts && powershell -NoProfile -ExecutionPolicy Bypass -Command \"Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1'); & './scripts/stage-cloudflared.ps1'\"",
-    "package:teacher-host": "npm run build:teacher-host && electron-builder --win --x64 --config electron-builder.yml -c.directories.output=work/teacher-host-build --dir --publish never"
+    "package:teacher-host": "npm run build:teacher-host && electron-builder --win --x64 --config electron-builder.yml -c.directories.output=work/teacher-host-build-staging --dir --publish never && node -e \"const fs=require('node:fs');fs.cpSync('work/teacher-host-build-staging/win-unpacked','work/teacher-host-build/win-unpacked',{recursive:true,force:true});fs.rmSync('work/teacher-host-build-staging',{recursive:true,force:true})\""
   },
   "engines": {
     "node": ">=24.22.3"
