@@ -1,6 +1,17 @@
 import { app, BrowserWindow, dialog } from "electron";
 import { startTeacherHost } from "./classroomHost.js";
-import { readTeacherHostConfig } from "./teacherHostConfig.js";
+import {
+  readTeacherHostConfig,
+  TeacherHostConfigError,
+} from "./teacherHostConfig.js";
+
+type StartupStage = "configuration" | "host" | "window";
+
+const STAGE_LABELS: Record<StartupStage, string> = {
+  configuration: "설정 확인",
+  host: "교사 호스트 시작",
+  window: "교사 창 열기",
+};
 
 const ownsInstance = app.requestSingleInstanceLock();
 let teacherWindow: BrowserWindow | null = null;
@@ -8,17 +19,20 @@ let host: Awaited<ReturnType<typeof startTeacherHost>> | null = null;
 let closingHost = false;
 let hostClosed = false;
 
-function errorCode(error: unknown) {
+function errorCode(error: unknown, stage: StartupStage) {
+  if (stage === "configuration" && error instanceof TeacherHostConfigError) {
+    return error.code;
+  }
   if (error instanceof Error && error.message.startsWith("TUNNEL_NOT_READY")) {
     return "TUNNEL_NOT_READY";
   }
   return "TEACHER_HOST_START_FAILED";
 }
 
-function showStartupFailure(code: string) {
+function showStartupFailure(stage: StartupStage, code: string) {
   dialog.showErrorBox(
     "박스크래프트 교사 호스트",
-    `교사 화면을 열지 못했습니다. 오류 코드: ${code}`,
+    `${STAGE_LABELS[stage]} 단계에서 시작하지 못했습니다. 오류 코드: ${code}`,
   );
 }
 
@@ -29,35 +43,43 @@ function focusTeacherWindow() {
 }
 
 async function openTeacherWindow() {
-  const config = readTeacherHostConfig({
-    userDataDir: app.getPath("userData"),
-    resourcesPath: process.resourcesPath,
-  });
-  host = await startTeacherHost(config);
+  let stage: StartupStage = "configuration";
+  try {
+    const config = readTeacherHostConfig({
+      userDataDir: app.getPath("userData"),
+      resourcesPath: process.resourcesPath,
+    });
+    stage = "host";
+    host = await startTeacherHost(config);
 
-  teacherWindow = new BrowserWindow({
-    width: 1280,
-    height: 850,
-    minWidth: 900,
-    minHeight: 640,
-    show: false,
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-    },
-  });
+    stage = "window";
+    teacherWindow = new BrowserWindow({
+      width: 1280,
+      height: 850,
+      minWidth: 900,
+      minHeight: 640,
+      show: false,
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+      },
+    });
 
-  const allowedOrigin = new URL(host.teacherUrl).origin;
-  teacherWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  teacherWindow.webContents.on("will-navigate", (event, url) => {
-    if (new URL(url).origin !== allowedOrigin) event.preventDefault();
-  });
-  teacherWindow.once("ready-to-show", () => teacherWindow?.show());
-  teacherWindow.on("closed", () => {
-    teacherWindow = null;
-  });
-  await teacherWindow.loadURL(host.teacherUrl);
+    const allowedOrigin = new URL(host.teacherUrl).origin;
+    teacherWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    teacherWindow.webContents.on("will-navigate", (event, url) => {
+      if (new URL(url).origin !== allowedOrigin) event.preventDefault();
+    });
+    teacherWindow.once("ready-to-show", () => teacherWindow?.show());
+    teacherWindow.on("closed", () => {
+      teacherWindow = null;
+    });
+    await teacherWindow.loadURL(host.teacherUrl);
+  } catch (error) {
+    showStartupFailure(stage, errorCode(error, stage));
+    throw error;
+  }
 }
 
 async function closeOwnedHost() {
@@ -82,8 +104,7 @@ if (!ownsInstance) {
   app.whenReady().then(async () => {
     try {
       await openTeacherWindow();
-    } catch (error) {
-      showStartupFailure(errorCode(error));
+    } catch {
       app.quit();
     }
   });
