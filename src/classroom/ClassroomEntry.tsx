@@ -26,11 +26,15 @@ import { TeacherProgress } from "./TeacherProgress";
 import "./classroom.css";
 
 type Step = "closed" | "classroom" | "avatar";
-const PAGES_STUDENT = "https://scftsnow.github.io/cuboid-review-lab/student/";
+const PAGES_STUDENT = new URL(
+  "https://scftsnow.github.io/cuboid-review-lab/student/",
+);
 
 function isPublicStudentPage(role: ClassroomRole) {
   return (
-    role === "student" && globalThis.location?.href.startsWith(PAGES_STUDENT)
+    role === "student" &&
+    globalThis.location?.origin === PAGES_STUDENT.origin &&
+    globalThis.location.pathname === PAGES_STUDENT.pathname
   );
 }
 
