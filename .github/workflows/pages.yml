@@ -59,13 +59,22 @@ jobs:
             echo 'BUILD_OUTPUT_EMPTY'
             exit 1
           fi
+          if ! grep -Eq '<script[^>]+src="\.\./assets/[^\"]+\.js"' pages-artifact/student/index.html || ! grep -Eq '<link[^>]+href="\.\./village-assets/[^\"]+"' pages-artifact/student/index.html; then
+            echo 'STUDENT_ENTRY_ASSET_PATH_INVALID'
+            exit 1
+          fi
+          unexpected_path=$(find pages-artifact -mindepth 1 -maxdepth 1 ! \( -name index.html -o -name student -o -name assets -o -name fonts -o -name village-assets \) -print -quit)
+          if [ -n "$unexpected_path" ]; then
+            echo "UNEXPECTED_PUBLIC_PATH: $unexpected_path"
+            exit 1
+          fi
           for directory in assets fonts village-assets; do
-            if [ ! -d "pages-artifact/$directory" ]; then
+            if [ ! -d "pages-artifact/$directory" ] || ! find "pages-artifact/$directory" -type f -print -quit | grep -q .; then
               echo "MISSING_PUBLIC_ASSETS: $directory"
               exit 1
             fi
           done
-          if [ -e pages-artifact/teacher ] || find pages-artifact -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.db' -o -name '*.sqlite' -o -name '*.pem' -o -name '*.key' -o -name '.env' -o -name '*.log' \) -print -quit | grep -q .; then
+          if [ -e pages-artifact/teacher ] || find pages-artifact -type f \( -iname '*.exe' -o -iname '*.msi' -o -iname '*.asar' -o -iname '*.db' -o -iname '*.sqlite' -o -iname '*.pem' -o -iname '*.p12' -o -iname '*.pfx' -o -iname '*.key' -o -iname '.env' -o -iname '*.log' \) -print -quit | grep -q .; then
             echo 'PRIVATE_OR_TEACHER_OUTPUT_INCLUDED'
             exit 1
           fi
