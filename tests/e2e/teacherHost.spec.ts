@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
+import WebSocket from "ws";
+import { TOPIC_ORDER } from "../../src/lesson/topics";
 import {
   parseInviteEnvelope,
   parseInviteQrUrl,
@@ -13,237 +15,218 @@ import { loadTeacherIdentity } from "../../src/teacherHost/teacherIdentity.js";
 import { startTeacherHostFixture } from "./teacherHostFixture";
 
 function identityAcl(path: string) {
-  const output = execFileSync("icacls.exe", [path], {
+  return execFileSync("icacls.exe", [path], {
     encoding: "utf8",
     windowsHide: true,
-  });
-  return output
+  })
     .split(/\r?\n/)
     .filter((line) => /:\([^)]*\)/.test(line))
     .map((line) => line.slice(line.indexOf(":") + 1).trim());
 }
-
-function inviteFromUrl(studentUrl: string) {
-  const { envelope } = parseInviteQrUrl(studentUrl);
+function inviteFromUrl(url: string) {
+  const { envelope } = parseInviteQrUrl(url);
   return parseInviteEnvelope({
     payload: envelope.payload,
     signature: envelope.signature,
   }).invite;
 }
+async function post(
+  url: string,
+  route: string,
+  body: unknown,
+  origin?: string,
+) {
+  return fetch(new URL(`/api/classroom/${route}`, url), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(origin ? { Origin: origin } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+}
+async function launchPort(profile: string) {
+  return (
+    JSON.parse(await readFile(join(profile, "launch.json"), "utf8")) as {
+      studentPort: number;
+    }
+  ).studentPort;
+}
+function seedTeacher(profile: string, className: string) {
+  const config = readTeacherHostConfig({
+    userDataDir: profile,
+    resourcesPath: resolve(profile, ".."),
+  });
+  const store = openClassroomStore(config.dbPath);
+  try {
+    return createClassroomAdmission(store).create({
+      className,
+      name: "담임",
+      avatarId: "hero",
+    });
+  } finally {
+    store.close();
+  }
+}
+type PresenceFrame = {
+  type: string;
+  memberId?: string;
+  peers?: { id: string }[];
+};
+async function connectPresence(port: number, token: string) {
+  const socket = new WebSocket(
+    `ws://127.0.0.1:${port}/api/classroom/presence`,
+    { headers: { Origin: "https://scftsnow.github.io" } },
+  );
+  const frames: PresenceFrame[] = [];
+  await new Promise<void>((resolve, reject) => {
+    socket.once("error", reject);
+    socket.on("message", (raw) => {
+      const frame = JSON.parse(String(raw)) as PresenceFrame;
+      frames.push(frame);
+      if (frame.type === "ready") resolve();
+    });
+    socket.once("open", () =>
+      socket.send(JSON.stringify({ type: "auth", token })),
+    );
+  });
+  return {
+    frames,
+    pose: () =>
+      socket.send(
+        JSON.stringify({ type: "pose", area: "village", x: 0, z: 2, yaw: 0 }),
+      ),
+    close: () => socket.close(),
+  };
+}
 
 test.describe("교사 PC 설치 학급", () => {
   test.skip(({ browserName }) => browserName !== "chromium");
 
-  test("두 설치의 신원은 분리되고 같은 프로필 재시작 뒤 유지된다", async () => {
+  // prettier-ignore
+  test("두 설치 신원은 분리되고 프로필 재시작 뒤 유지되며 ACL은 실행 계정으로 제한된다", async () => {
     const hosts = await startTeacherHostFixture();
     try {
-      expect(hosts.a.readState().state).toBe("ready");
-      expect(hosts.b.readState().state).toBe("ready");
-      const configFor = (profilePath: string) =>
-        readTeacherHostConfig({
-          userDataDir: profilePath,
-          resourcesPath: resolve(profilePath, ".."),
-        });
-      const aConfig = configFor(hosts.a.profilePath);
-      const bConfig = configFor(hosts.b.profilePath);
-      expect(aConfig.identityDir).toBe(join(hosts.a.profilePath, "identity"));
-      expect(bConfig.identityDir).toBe(join(hosts.b.profilePath, "identity"));
-      const aIdentity = await loadTeacherIdentity(aConfig.identityDir);
-      const bIdentity = await loadTeacherIdentity(bConfig.identityDir);
-      expect(aIdentity.installationId).not.toBe(bIdentity.installationId);
-
-      const currentUser = execFileSync(
-        "whoami.exe",
-        ["/user", "/fo", "csv", "/nh"],
-        {
-          encoding: "utf8",
-          windowsHide: true,
-        },
-      ).match(/^"([^"]+)"/)?.[1];
-      expect(currentUser).toBeTruthy();
-      for (const identityDir of [aConfig.identityDir, bConfig.identityDir]) {
-        for (const path of [
-          identityDir,
-          join(identityDir, "teacher-identity-v1.json"),
-        ]) {
-          const entries = identityAcl(path);
-          expect(entries).toHaveLength(1);
-          expect(entries[0].toLocaleLowerCase()).toContain(
-            `${currentUser?.toLocaleLowerCase()}:`,
-          );
-          expect(entries[0]).not.toMatch(
-            /Everyone|Authenticated Users|BUILTIN\\Users/i,
-          );
-        }
+      const configFor = (profilePath: string) => readTeacherHostConfig({ userDataDir: profilePath, resourcesPath: resolve(profilePath, "..") });
+      const a = configFor(hosts.a.profilePath), b = configFor(hosts.b.profilePath);
+      expect(a.identityDir).toBe(join(hosts.a.profilePath, "identity")); expect(b.identityDir).toBe(join(hosts.b.profilePath, "identity"));
+      const first = await loadTeacherIdentity(a.identityDir), other = await loadTeacherIdentity(b.identityDir);
+      expect(first.installationId).not.toBe(other.installationId);
+      const sid = execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).match(/^"([^"]+)"/)?.[1];
+      expect(sid).toBeTruthy();
+      for (const dir of [a.identityDir, b.identityDir]) for (const path of [dir, join(dir, "teacher-identity-v1.json")]) {
+        const entries = identityAcl(path); expect(entries).toHaveLength(1);
+        expect(entries[0].toLocaleLowerCase()).toContain(`${sid?.toLocaleLowerCase()}:`);
+        expect(entries[0]).not.toMatch(/Everyone|Authenticated Users|BUILTIN\\Users/i);
       }
-
-      await hosts.a.close();
-      const restarted = await hosts.a.reopen();
+      await hosts.a.close(); const restarted = await hosts.a.reopen();
       try {
         expect(restarted.readState().state).toBe("ready");
-        expect(
-          (await loadTeacherIdentity(aConfig.identityDir)).installationId,
-        ).toBe(aIdentity.installationId);
-        expect(
-          (await loadTeacherIdentity(bConfig.identityDir)).installationId,
-        ).toBe(bIdentity.installationId);
-      } finally {
-        await restarted.close();
-      }
+        expect((await loadTeacherIdentity(a.identityDir)).installationId).toBe(first.installationId);
+        expect((await loadTeacherIdentity(b.identityDir)).installationId).toBe(other.installationId);
+      } finally { await restarted.close(); }
       expect(hosts.b.readState().state).toBe("ready");
-    } finally {
-      await hosts.close();
-    }
+    } finally { await hosts.close(); }
   });
 
-  test("재시작 새 QR은 기존 학생 이어하기", async ({ page }) => {
+  // prettier-ignore
+  test("QR 이어하기, 학급별 진도·작품·presence 격리", async ({ page }) => {
     const hosts = await startTeacherHostFixture();
     try {
-      const className = "이어하기";
-      const seedTeacher = (profilePath: string, generation: number) => {
-        const config = readTeacherHostConfig({
-          userDataDir: profilePath,
-          resourcesPath: resolve(profilePath, ".."),
-        });
-        const store = openClassroomStore(config.dbPath);
-        try {
-          return createClassroomAdmission(
-            store,
-            () => Date.now() + generation,
-          ).create({
-            className,
-            name: "담임",
-            avatarId: "hero",
-          });
-        } finally {
-          store.close();
-        }
-      };
-      const teacherA = seedTeacher(hosts.a.profilePath, 1);
-      const teacherB = seedTeacher(hosts.b.profilePath, 2);
-      const issueInvite = async (teacherUrl: string, token: string) => {
-        const response = await fetch(
-          new URL("/api/classroom/share", teacherUrl),
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ token }),
-          },
-        );
-        expect(response.ok).toBeTruthy();
-        return (await response.json()) as {
-          state: string;
-          studentUrl: string;
-          qrDataUrl: string;
-        };
-      };
-      const inviteA = await issueInvite(hosts.a.teacherUrl, teacherA.token);
-      const inviteB = await issueInvite(hosts.b.teacherUrl, teacherB.token);
-      expect(inviteA.state).toBe("ready");
-      expect(inviteB.state).toBe("ready");
-      expect(inviteA.qrDataUrl).toMatch(/^data:image\/png;base64,/);
-      const signedA = inviteFromUrl(inviteA.studentUrl);
-      const signedB = inviteFromUrl(inviteB.studentUrl);
-      expect(signedA.classroomId).not.toBe(signedB.classroomId);
-      expect(signedA.installationId).not.toBe(signedB.installationId);
+      const className = "같은이름";
+      const teachers = [hosts.a, hosts.b].map((host) => seedTeacher(host.profilePath, className));
+      const invites = await Promise.all([hosts.a, hosts.b].map(async (host, i) => {
+        const response = await post(host.teacherUrl, "share", { token: teachers[i].token });
+        expect(response.ok).toBeTruthy(); return response.json() as Promise<{ state: string; studentUrl: string; qrDataUrl: string }>;
+      }));
+      expect(invites.map((invite) => invite.state)).toEqual(["ready", "ready"]);
+      expect(invites[0].qrDataUrl).toMatch(/^data:image\/png;base64,/);
+      const signedA = inviteFromUrl(invites[0].studentUrl), signedB = inviteFromUrl(invites[1].studentUrl);
+      expect(signedA.classroomId).not.toBe(signedB.classroomId); expect(signedA.installationId).not.toBe(signedB.installationId);
       expect(signedA.expiresAt).toBeGreaterThan(Date.now());
-
-      const studentPorts = new Map<string, number>();
-      for (const host of [hosts.a, hosts.b]) {
-        const config = JSON.parse(
-          await readFile(join(host.profilePath, "launch.json"), "utf8"),
-        ) as { studentPort: number };
-        studentPorts.set(host.instanceId, config.studentPort);
-      }
-      const studentOrigins = new Map<string, number>([
-        [signedA.origin, studentPorts.get(signedA.installationId)!],
-        [signedB.origin, studentPorts.get(signedB.installationId)!],
-      ]);
-      const admissions: Array<{ path: string; memberId: string }> = [];
+      const ports = await Promise.all([hosts.a, hosts.b].map((host) => launchPort(host.profilePath)));
+      const invite = [signedA, signedB];
+      const studentOrigins = new Map([[signedA.origin, ports[0]], [signedB.origin, ports[1]]]);
+      let denyProbe = false, attemptedAdmissions = 0;
       await page.context().route("**/*", async (route) => {
         const requested = new URL(route.request().url());
         if (requested.origin === "https://scftsnow.github.io") {
-          const localPath = requested.pathname.replace(
-            /^\/cuboid-review-lab(?=\/|$)/,
-            "",
-          );
-          const response = await route.fetch({
-            url: new URL(
-              `${localPath}${requested.search}`,
-              "http://127.0.0.1:4173",
-            ).href,
-          });
-          return route.fulfill({ response });
+          const path = requested.pathname.replace(/^\/cuboid-review-lab(?=\/|$)/, "");
+          return route.fulfill({ response: await route.fetch({ url: new URL(`${path}${requested.search}`, "http://127.0.0.1:4173").href }) });
         }
         const port = studentOrigins.get(requested.origin);
         if (!port) return route.continue();
-        const response = await route.fetch({
-          url: new URL(
-            `${requested.pathname}${requested.search}`,
-            `http://127.0.0.1:${port}`,
-          ).href,
-          headers: {
-            ...route.request().headers(),
-            origin: "https://scftsnow.github.io",
-          },
-        });
-        if (
-          response.ok() &&
-          ["/api/classroom/join", "/api/classroom/resume"].includes(
-            requested.pathname,
-          )
-        ) {
-          const session = (await response.json()) as { id: string };
-          admissions.push({ path: requested.pathname, memberId: session.id });
+        if (requested.pathname === "/api/classroom/proof" && denyProbe) {
+          denyProbe = false;
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ payload: "tampered", signature: "invalid" }) });
         }
-        await route.fulfill({ response });
+        if (["/api/classroom/join", "/api/classroom/resume"].includes(requested.pathname)) attemptedAdmissions += 1;
+        return route.fulfill({ response: await route.fetch({
+          url: new URL(`${requested.pathname}${requested.search}`, `http://127.0.0.1:${port}`).href,
+          headers: { ...route.request().headers(), origin: "https://scftsnow.github.io" },
+        }) });
       });
-
-      await page.goto(inviteA.studentUrl);
+      await page.goto(invites[0].studentUrl);
       await expect(page.getByLabel("이름")).toBeVisible();
       await page.getByLabel("이름").fill("학생A");
-      await page.getByRole("button", { name: "입장", exact: true }).click();
-      await expect(page.locator('[role="alert"], [role="status"]')).toHaveText(
-        `${className} 학급 초대를 확인했어요.`,
-      );
-      expect(admissions).toHaveLength(1);
-      expect(admissions[0].path).toBe("/api/classroom/join");
-      const originalMemberId = admissions[0].memberId;
+      const [joinResponse] = await Promise.all([
+        page.waitForResponse((response) => response.url().endsWith("/api/classroom/join") && response.request().method() === "POST"),
+        page.getByRole("button", { name: "입장", exact: true }).click(),
+      ]);
+      expect(joinResponse.ok()).toBeTruthy();
+      await expect(page.locator('[role="alert"], [role="status"]')).toHaveText(`${className} 학급 초대를 확인했어요.`);
+      const first = await joinResponse.json() as { id: string; token: string; role: string; className: string };
+      const join = (index: number, name: string) => post(`http://127.0.0.1:${ports[index]}`, "join", { inviteCode: invite[index].inviteCode, name, avatarId: "hero" }, "https://scftsnow.github.io");
+      const secondResponse = await join(0, "학생A2"), otherResponse = await join(1, "학생B");
+      expect(secondResponse.ok && otherResponse.ok).toBeTruthy();
+      const second = await secondResponse.json() as typeof first, other = await otherResponse.json() as typeof first;
+      expect(first.role).toBe("student"); expect(first.className).toBe(other.className); expect(first.id).not.toBe(other.id);
+      const resumed = await post(`http://127.0.0.1:${ports[0]}`, "resume", { inviteCode: signedA.inviteCode, token: first.token, memberId: first.id }, "https://scftsnow.github.io");
+      expect(resumed.ok).toBeTruthy(); expect((await resumed.json() as typeof first).id).toBe(first.id);
 
-      await hosts.a.close();
-      const restarted = await hosts.a.reopen();
+      const workshops = TOPIC_ORDER.map((topicId, index) => ({ topicId, stepId: index === 0 ? "solid-intro" : null, confirmedQuizIds: [] }));
+      expect((await post(`http://127.0.0.1:${ports[0]}`, "progress-update", { token: first.token, workshops }, "https://scftsnow.github.io")).ok).toBeTruthy();
+      const progressA = await (await post(hosts.a.teacherUrl, "progress-read", { token: teachers[0].token })).json() as { students: { id: string; workshops: unknown[] }[] };
+      const progressB = await (await post(hosts.b.teacherUrl, "progress-read", { token: teachers[1].token })).json() as { students: { id: string }[] };
+      expect(progressA.students.map(({ id }) => id).sort()).toEqual([first.id, second.id].sort());
+      expect(progressA.students.find(({ id }) => id === first.id)?.workshops[0]).toMatchObject({ topicId: "SOLID", stepId: "solid-intro" });
+      expect(progressB.students.map(({ id }) => id)).toEqual([other.id]);
+      const part = { id: "box-a", dimensions: { width: 1, height: 2, depth: 1 } };
+      const saved = await post(`http://127.0.0.1:${ports[0]}`, "work-register", { token: first.token, title: "첫 작품", parts: [part], placements: [{ id: "place-a", partId: part.id, position: { x: 0, y: 0, z: 0 }, rotation: 0 }] }, "https://scftsnow.github.io");
+      expect(saved.ok).toBeTruthy(); const work = await saved.json() as { workId: string; title: string };
+      const listed = await (await post(hosts.a.teacherUrl, "work-list", { token: teachers[0].token })).json() as { works: { workId: string; title: string }[] };
+      expect(listed.works).toContainEqual(expect.objectContaining({ workId: work.workId, title: "첫 작품" }));
+      const foreign = await post(`http://127.0.0.1:${ports[1]}`, "work-detail", { token: other.token, workId: work.workId }, "https://scftsnow.github.io");
+      expect(foreign.status).toBe(401);
+
+      const sockets = await Promise.all([connectPresence(ports[0], first.token), connectPresence(ports[0], second.token), connectPresence(ports[1], other.token)]);
       try {
-        const nextInvite = await issueInvite(
-          restarted.teacherUrl,
-          teacherA.token,
-        );
+        sockets.forEach((socket) => socket.pose());
+        await expect.poll(() => sockets[1].frames.filter((frame) => frame.type === "peers").at(-1)?.peers?.map(({ id }) => id)).toContain(first.id);
+        await expect.poll(() => sockets[2].frames.filter((frame) => frame.type === "peers").at(-1)?.peers?.map(({ id }) => id)).not.toContain(first.id);
+      } finally { sockets.forEach((socket) => socket.close()); }
+
+      await hosts.a.close(); const restarted = await hosts.a.reopen();
+      try {
+        const response = await post(restarted.teacherUrl, "share", { token: teachers[0].token });
+        expect(response.ok).toBeTruthy(); const nextInvite = await response.json() as { studentUrl: string };
         const next = inviteFromUrl(nextInvite.studentUrl);
-        expect(next.classroomId).toBe(signedA.classroomId);
-        expect(next.installationId).toBe(signedA.installationId);
-        expect(next.runId).not.toBe(signedA.runId);
-        expect(nextInvite.studentUrl).not.toBe(inviteA.studentUrl);
-        studentOrigins.set(next.origin, studentPorts.get(next.installationId)!);
-        expect(hosts.b.readState().state).toBe("ready");
-        expect(
-          (await issueInvite(hosts.b.teacherUrl, teacherB.token)).state,
-        ).toBe("ready");
-        const resumePage = await page.context().newPage();
-        await resumePage.goto(nextInvite.studentUrl);
-        await expect(
-          resumePage.getByRole("button", { name: "이어하기" }),
-        ).toBeVisible();
-        await resumePage.getByRole("button", { name: "이어하기" }).click();
-        await expect.poll(() => admissions.length).toBe(2);
-        expect(admissions[1]).toEqual({
-          path: "/api/classroom/resume",
-          memberId: originalMemberId,
-        });
+        expect(next.classroomId).toBe(signedA.classroomId); expect(next.runId).not.toBe(signedA.runId);
+        const resumePage = await page.context().newPage(); await resumePage.goto(nextInvite.studentUrl); await expect(resumePage.getByRole("button", { name: "이어하기" })).toBeVisible();
+        const [resumeResponse] = await Promise.all([
+          resumePage.waitForResponse((item) => item.url().endsWith("/api/classroom/resume") && item.request().method() === "POST"),
+          resumePage.getByRole("button", { name: "이어하기" }).click(),
+        ]);
+        expect(resumeResponse.ok()).toBeTruthy(); expect((await resumeResponse.json() as typeof first).id).toBe(first.id);
         await resumePage.close();
-      } finally {
-        await restarted.close();
-      }
-    } finally {
-      await hosts.close();
-    }
+        const badResponse = await post(restarted.teacherUrl, "share", { token: teachers[0].token });
+        expect(badResponse.ok).toBeTruthy(); const badInvite = await badResponse.json() as { studentUrl: string };
+        const before = attemptedAdmissions; denyProbe = true;
+        const badPage = await page.context().newPage(); await badPage.goto(badInvite.studentUrl);
+        await expect(badPage.getByRole("alert")).toBeVisible(); expect(attemptedAdmissions).toBe(before);
+        await badPage.close();
+      } finally { await restarted.close(); }
+      void page;
+    } finally { await hosts.close(); }
   });
 });
