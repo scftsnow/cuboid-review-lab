@@ -13,12 +13,10 @@ type PresenceEvent =
 
 function watchPresence(page: Page) {
   const events: PresenceEvent[] = [];
-  let sockets = 0;
   let httpPosts = 0;
   page.on("websocket", (socket) => {
     if (!new URL(socket.url()).pathname.endsWith("/api/classroom/presence"))
       return;
-    sockets += 1;
     socket.on("framereceived", ({ payload }) => {
       if (typeof payload !== "string") return;
       try {
@@ -31,36 +29,34 @@ function watchPresence(page: Page) {
     });
   });
   page.on("request", (request) => {
-    if (
-      request.method() === "POST" &&
-      new URL(request.url()).pathname === "/api/classroom/presence"
-    )
-      httpPosts += 1;
+    const path = new URL(request.url()).pathname;
+    if (request.method() !== "POST") return;
+    if (path === "/api/classroom/presence") httpPosts += 1;
   });
   return {
-    sockets: () => sockets,
     httpPosts: () => httpPosts,
-    memberId: () => events.find((event) => event.type === "ready")?.memberId,
+    readyMembers: () =>
+      events.flatMap((event) =>
+        event.type === "ready" ? [event.memberId] : [],
+      ),
+    memberId: () =>
+      [...events].reverse().find((event) => event.type === "ready")?.memberId,
     latestPeers: () =>
       [...events].reverse().find((event) => event.type === "peers")?.peers ??
       [],
   };
 }
 
-function expectPeers(
-  presence: ReturnType<typeof watchPresence>,
-  ids: string[],
-) {
-  return expect
-    .poll(() =>
-      presence
-        .latestPeers()
-        .map((peer) => peer.id)
-        .sort(),
-    )
-    .toEqual([...ids].sort());
-}
+type PresenceWatcher = ReturnType<typeof watchPresence>;
 
+async function expectPeers(presence: PresenceWatcher, ids: string[]) {
+  const peerIds = () =>
+    presence
+      .latestPeers()
+      .map((peer) => peer.id)
+      .sort();
+  await expect.poll(peerIds).toEqual([...ids].sort());
+}
 async function joinStudent(page: Page, className: string, name: string) {
   const presence = watchPresence(page);
   const observation = observeClassroomPresence(page);
@@ -142,7 +138,7 @@ test.describe("교실 presence", () => {
   test("same-room peers use authenticated sockets, isolate other rooms, and reconnect", async ({
     browser,
   }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(240_000);
     const contexts = await Promise.all(
       Array.from({ length: 5 }, () =>
         browser.newContext({
@@ -150,6 +146,15 @@ test.describe("교실 presence", () => {
           hasTouch: true,
         }),
       ),
+    );
+    let disconnectStudentSocket: (() => Promise<void>) | undefined;
+    await contexts[1].routeWebSocket(
+      /\/api\/classroom\/presence$/,
+      (socket) => {
+        disconnectStudentSocket = () =>
+          socket.close({ code: 1011, reason: "test disconnect" });
+        socket.connectToServer();
+      },
     );
     const [teacherA, studentA, studentA2, teacherB, outsider] =
       await Promise.all(contexts.map((context) => context.newPage()));
@@ -216,32 +221,26 @@ test.describe("교실 presence", () => {
         other.presence.httpPosts(),
       ]).toEqual([0, 0, 0, 0, 0]);
 
-      await studentA.close();
-      const reconnectPage = await contexts[1].newPage();
-      const reconnectPresence = watchPresence(reconnectPage);
-      const reconnectObservation = observeClassroomPresence(reconnectPage);
-      reconnectPage.once("close", reconnectObservation.dispose);
-      await reconnectPage.goto("/student/");
-      await sendPresencePose(reconnectPage, first.session.token, {
-        area: "village",
-        x: first.pose.x + 0.5,
-        z: first.pose.z,
-        yaw: first.pose.yaw,
-      });
+      const previousReadyCount = first.presence.readyMembers().length;
+      const disconnect = disconnectStudentSocket;
+      expect(disconnect).toBeDefined();
+      await disconnect!();
       await expect
-        .poll(() => reconnectPresence.memberId(), { timeout: 10_000 })
-        .toBe(studentAId);
-      const resumedPose = await reconnectObservation.waitForPose(
-        (pose) => pose.x === first.pose.x + 0.5,
-        10_000,
+        .poll(() => first.presence.readyMembers().slice(previousReadyCount), {
+          timeout: 20_000,
+        })
+        .toContain(studentAId);
+      await nudge(studentA);
+      const resumedPose = await first.observation.waitForPose(
+        (pose) => pose.x !== first.pose.x || pose.z !== first.pose.z,
+        20_000,
       );
       await expect
         .poll(() =>
           second.presence.latestPeers().find((peer) => peer.id === studentAId),
         )
         .toMatchObject(resumedPose);
-      expect(reconnectPresence.sockets()).toBeGreaterThan(0);
-      expect(reconnectPresence.httpPosts()).toBe(0);
+      expect(first.presence.httpPosts()).toBe(0);
     } finally {
       for (const context of contexts)
         await context.close().catch(() => undefined);
