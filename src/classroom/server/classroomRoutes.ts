@@ -162,7 +162,8 @@ export function createClassroomRoutes({
         const active = activeRoom(form);
         if (Object.hasOwn(form, "token"))
           throw classroomError("CLASSROOM_FORBIDDEN");
-        const { inviteCode: _inviteCode, ...student } = form;
+        const student = { ...form };
+        delete student.inviteCode;
         return directory.join({ ...student, roomKey: active.roomKey });
       },
     };
@@ -208,7 +209,7 @@ export function createClassroomRoutes({
     const route = routes[routeName];
     const requestOrigin = request.headers.origin;
     if (mode === "public" && requestOrigin === origin) {
-      response.setHeader("Access-Control-Allow-Origin", origin);
+      response.setHeader("Access-Control-Allow-Origin", PUBLIC_ORIGIN);
       response.setHeader("Vary", "Origin");
     } else if (mode === "public") {
       send(response, 403, {
