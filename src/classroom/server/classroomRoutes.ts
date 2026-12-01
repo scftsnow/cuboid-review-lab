@@ -97,7 +97,8 @@ export function createClassroomRoutes({
     create: {
       allow: ["vite", "teacher"],
       run: (form) => {
-        if (mode === "teacher") directory.authenticate(form.token, "teacher");
+        if (mode === "teacher" && Object.hasOwn(form, "token"))
+          directory.authenticate(form.token, "teacher");
         return directory.create(form);
       },
     },
@@ -198,7 +199,6 @@ export function createClassroomRoutes({
       }
     }
   }
-
   return function classroomRoutes(
     request: IncomingMessage,
     response: ServerResponse,
