@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import { classroomError } from "../../src/classroom/server/classroomErrors";
 import { createClassroomRoutes } from "../../src/classroom/server/classroomRoutes";
 import { createClassroomShare } from "../../src/classroom/server/classroomShare";
-
 const origin = "https://scftsnow.github.io";
 const studentPage = `${origin}/cuboid-review-lab/student/`;
 const tunnelOrigin = "https://room.trycloudflare.com";
@@ -13,7 +12,6 @@ const roomId = (key: string) =>
   createHash("sha256")
     .update(JSON.stringify([key, 1]))
     .digest("base64url");
-
 function fixture() {
   let now = 1_000_000;
   const rooms = new Map([
@@ -74,11 +72,9 @@ function fixture() {
     advance: (ms: number) => (now += ms),
   };
 }
-
 function ready(share: ReturnType<typeof fixture>["share"], runId = "run-1") {
   share.setRun({ runId, origin: tunnelOrigin, state: "ready" });
 }
-
 function inviteCodeOf(url: string) {
   const qr = JSON.parse(
     Buffer.from(new URL(url).hash.slice(8), "base64url").toString(),
@@ -89,7 +85,6 @@ function inviteCodeOf(url: string) {
     }
   ).inviteCode;
 }
-
 async function request(
   dependencies: ReturnType<typeof fixture>,
   path: string,
@@ -173,7 +168,6 @@ describe("classroom sharing", () => {
       share.requireInvite(inviteCodeOf(second.studentUrl)),
     ).toThrow();
   });
-
   it("isolates old-room join and resume through each classroom's invite", async () => {
     const dependencies = fixture();
     ready(dependencies.share);
@@ -216,7 +210,6 @@ describe("classroom sharing", () => {
     );
     expect(activeB.roomKey).toBe("room-b");
   });
-
   it("classifies auth errors and sanitizes unexpected adapter failures", async () => {
     const dependencies = fixture();
     ready(dependencies.share);
@@ -240,10 +233,18 @@ describe("classroom sharing", () => {
       code: "CLASSROOM_FORBIDDEN",
     });
     dependencies.directory.join.mockImplementationOnce(() => {
+      throw classroomError("CLASSROOM_WRONG_ROLE");
+    });
+    expect(await request(dependencies, "join", input)).toMatchObject({
+      status: 403,
+      body: { code: "CLASSROOM_WRONG_ROLE" },
+    });
+    dependencies.directory.join.mockImplementationOnce(() => {
       throw new Error("secret token must not be echoed");
     });
     const internal = await request(dependencies, "join", input);
     expect(internal.status).toBe(500);
+    expect(internal.body).toMatchObject({ message: expect.any(String) });
     expect(JSON.stringify(internal.body)).not.toContain("secret token");
   });
 });
