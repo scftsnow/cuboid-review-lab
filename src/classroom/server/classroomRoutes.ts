@@ -15,7 +15,6 @@ const PUBLIC_ORIGIN = "https://scftsnow.github.io";
 type Form = Record<string, unknown>;
 type Directory = ReturnType<typeof createClassroomDirectory>;
 type Share = ReturnType<typeof createClassroomShare>;
-
 function send(response: ServerResponse, status: number, payload?: unknown) {
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -23,7 +22,6 @@ function send(response: ServerResponse, status: number, payload?: unknown) {
   });
   response.end(payload === undefined ? undefined : JSON.stringify(payload));
 }
-
 async function readForm(
   request: IncomingMessage,
   limit: number,
@@ -54,7 +52,6 @@ async function readForm(
     throw new HttpClassroomError(400, "보낸 내용을 확인해 주세요.");
   return value as Form;
 }
-
 function pathOf(request: IncomingMessage) {
   try {
     return new URL(request.url ?? "/", "http://localhost");
@@ -62,7 +59,6 @@ function pathOf(request: IncomingMessage) {
     return null;
   }
 }
-
 function errorPayload(error: unknown) {
   const payload = classroomErrorPayload(error);
   if (
@@ -74,7 +70,6 @@ function errorPayload(error: unknown) {
     return payload;
   return { ...payload, status: error.status };
 }
-
 export function createClassroomRoutes({
   directory,
   share,
@@ -99,7 +94,13 @@ export function createClassroomRoutes({
     }
   > = {
     find: { allow: ["vite"], run: (form) => directory.list(form.className) },
-    create: { allow: ["vite", "teacher"], run: directory.create },
+    create: {
+      allow: ["vite", "teacher"],
+      run: (form) => {
+        if (mode === "teacher") directory.authenticate(form.token, "teacher");
+        return directory.create(form);
+      },
+    },
     join: { allow: ["vite"], run: directory.join },
     presence: {
       allow: ["vite"],
