@@ -1,5 +1,5 @@
 import type { Object3D, Scene } from "three";
-import { syncClassroom } from "../classroom/classroomClient";
+import { openClassroomPresence } from "../classroom/classroomPresenceClient";
 import type {
   ClassroomArea,
   ClassroomPeer,
@@ -23,10 +23,11 @@ export function createClassroomPeers(
   ownTag.label.visible = false;
   player.add(ownTag.label);
   const peers = new Map<string, Peer>();
-  const connection = new AbortController();
+  let presence: ReturnType<typeof openClassroomPresence> | null = null;
+  let currentArea: ClassroomArea | null = null;
   let elapsed = SYNC_EVERY;
-  let pending = false;
   let peersVisible = true;
+  let disposed = false;
 
   function drop(peer: Peer) {
     peer.tag?.dispose();
@@ -40,6 +41,7 @@ export function createClassroomPeers(
   }
 
   function update(snapshot: readonly ClassroomPeer[]) {
+    if (disposed) return;
     const joined = new Set(snapshot.map((peer) => peer.id));
     for (const [id, peer] of peers) {
       if (joined.has(id)) continue;
@@ -100,30 +102,36 @@ export function createClassroomPeers(
     peersVisible = area !== null;
     ownTag.label.visible = peersVisible;
     for (const peer of peers.values()) setPeerVisible(peer, peersVisible);
-    if (area === null) return;
+    if (area === null) {
+      presence?.close();
+      presence = null;
+      currentArea = null;
+      elapsed = SYNC_EVERY;
+      update([]);
+      return;
+    }
     for (const peer of peers.values()) animatePeer(peer, dt);
+    if (!presence) {
+      presence = openClassroomPresence({ session, onPeers: update });
+      elapsed = SYNC_EVERY;
+    }
     elapsed += dt;
-    if (elapsed < SYNC_EVERY || pending) return;
+    if (elapsed < SYNC_EVERY && currentArea === area) return;
 
     elapsed = 0;
-    pending = true;
+    currentArea = area;
     const { x, z } = player.position;
     const yaw = Math.atan2(
       Math.sin(player.rotation.y),
       Math.cos(player.rotation.y),
     );
-    void syncClassroom(session.token, { area, x, z, yaw }, connection.signal)
-      .then(({ peers: snapshot }) => update(snapshot))
-      .catch(() => {
-        if (!connection.signal.aborted) update([]);
-      })
-      .finally(() => {
-        pending = false;
-      });
+    presence.sendPose({ area, x, z, yaw });
   }
 
   function dispose() {
-    connection.abort();
+    disposed = true;
+    presence?.close();
+    presence = null;
     for (const peer of peers.values()) drop(peer);
     peers.clear();
     ownTag.dispose();
