@@ -47,24 +47,34 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Use the solo village as the Pages entry
-        run: cp dist/village.html dist/index.html
-
-      - name: Verify build output
+      - name: Prepare the public Pages artifact
         run: |
-          if [ ! -d dist ]; then
+          mkdir -p pages-artifact
+          cp -R dist/student dist/assets dist/fonts dist/village-assets pages-artifact/
+          cp dist/village.html pages-artifact/index.html
+
+      - name: Verify public Pages artifact
+        run: |
+          if [ ! -s pages-artifact/index.html ] || [ ! -s pages-artifact/student/index.html ]; then
             echo 'BUILD_OUTPUT_EMPTY'
             exit 1
           fi
-          if [ -z "$(find dist -mindepth 1 -print -quit)" ]; then
-            echo 'BUILD_OUTPUT_EMPTY'
+          for directory in assets fonts village-assets; do
+            if [ ! -d "pages-artifact/$directory" ]; then
+              echo "MISSING_PUBLIC_ASSETS: $directory"
+              exit 1
+            fi
+          done
+          if [ -e pages-artifact/teacher ] || find pages-artifact -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.db' -o -name '*.sqlite' -o -name '*.pem' -o -name '*.key' -o -name '.env' -o -name '*.log' \) -print -quit | grep -q .; then
+            echo 'PRIVATE_OR_TEACHER_OUTPUT_INCLUDED'
             exit 1
           fi
+          find pages-artifact -type f -print
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: dist
+          path: pages-artifact
 
   deploy:
     if: github.ref == 'refs/heads/main'
