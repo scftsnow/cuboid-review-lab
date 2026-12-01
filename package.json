@@ -16,7 +16,7 @@
     "test:e2e": "playwright test",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "build:teacher-host": "npm run build && vite build --config vite.teacher-host.config.ts && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stage-cloudflared.ps1",
+    "build:teacher-host": "npm run build && vite build --config vite.teacher-host.config.ts && powershell -NoProfile -ExecutionPolicy Bypass -Command \"Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1'); & './scripts/stage-cloudflared.ps1'\"",
     "package:teacher-host": "npm run build:teacher-host && electron-builder --win --x64 --config electron-builder.yml -c.directories.output=work/teacher-host-build --dir --publish never"
   },
   "engines": {
