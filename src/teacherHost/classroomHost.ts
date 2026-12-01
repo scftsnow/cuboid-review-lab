@@ -1,55 +1,44 @@
 import { randomBytes, createPublicKey, verify } from "node:crypto";
-import {
-  createServer,
-  type IncomingMessage,
-  type Server,
-  type ServerResponse,
-} from "node:http";
+// prettier-ignore
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { parseProofEnvelope } from "../classroom/classroomInviteContract.js";
 import { attachClassroomPresenceSocket } from "../classroom/server/classroomPresenceSocket.js";
 import { createClassroomDirectory } from "../classroom/server/classroomDirectory.js";
 import { createClassroomRoutes } from "../classroom/server/classroomRoutes.js";
 import { createClassroomShare } from "../classroom/server/classroomShare.js";
 import { openClassroomStore } from "../classroom/server/classroomStore.js";
-import {
-  readTeacherHostConfig,
-  TEACHER_LOOPBACK_HOST,
-  type TeacherHostConfig,
-  type TeacherHostInput,
-} from "./teacherHostConfig.js";
+// prettier-ignore
+import { readTeacherHostConfig, TEACHER_LOOPBACK_HOST, type TeacherHostConfig, type TeacherHostInput } from "./teacherHostConfig.js";
 import { createTeacherAssetHandler } from "./serveClassroomAssets.js";
 import { loadTeacherIdentity } from "./teacherIdentity.js";
-import {
-  startQuickTunnel,
-  type QuickTunnelRun,
-  type StartQuickTunnelOptions,
-} from "./tunnelProcess.js";
+// prettier-ignore
+import { startQuickTunnel, type QuickTunnelRun, type StartQuickTunnelOptions } from "./tunnelProcess.js";
 
+// prettier-ignore
+type HostStartupStage = "identity" | "teacher-listener" | "student-listener" | "teacher-presence" | "student-presence" | "tunnel" | "candidate-proof";
 // prettier-ignore
 type TeacherHostState = { state: "starting" | "ready" | "error" | "stopped"; runId: string | null; origin: string | null; errorCode?: "TUNNEL_NOT_READY" | "TEACHER_HOST_START_FAILED" };
 // prettier-ignore
 type StartOptions = { startTunnel?: (options: StartQuickTunnelOptions) => Promise<QuickTunnelRun>; fetch?: typeof globalThis.fetch };
 
+// prettier-ignore
+function startupError(error: unknown, stage: HostStartupStage, code: "TUNNEL_NOT_READY" | "TEACHER_HOST_START_FAILED") {
+  const value = typeof error === "object" && error !== null && "code" in error ? (error as { code?: unknown }).code : null;
+  const diagnosticCode = typeof value === "string" && /^(?:E[A-Z0-9_]+|ERR_[A-Z0-9_]+|SQLITE_[A-Z0-9_]+|TUNNEL_NOT_READY)$/.test(value) ? value : "UNKNOWN";
+  return Object.assign(new Error(`${code}: ${stage} (${diagnosticCode})`), { name: "TeacherHostStartError", code, stage, diagnosticCode });
+}
+
+// prettier-ignore
 function listen(server: Server, port: number): Promise<number> {
   return new Promise((resolve, reject) => {
     const onError = (error: Error) => reject(error);
     server.once("error", onError);
-    server.listen(port, TEACHER_LOOPBACK_HOST, () => {
-      server.off("error", onError);
-      const address = server.address();
-      if (!address || typeof address === "string")
-        return reject(
-          new Error("TEACHER_HOST_START_FAILED: invalid listener address"),
-        );
-      resolve(address.port);
-    });
+    server.listen(port, TEACHER_LOOPBACK_HOST, () => { server.off("error", onError); const address = server.address(); if (!address || typeof address === "string") return reject(new Error("TEACHER_HOST_START_FAILED: invalid listener address")); resolve(address.port); });
   });
 }
 
-async function closeServer(server: Server | null) {
-  if (server?.listening)
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-}
+// prettier-ignore
+async function closeServer(server: Server | null) { if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve())); }
 
 const localOrigin = (port: number) => `http://${TEACHER_LOOPBACK_HOST}:${port}`;
 
@@ -140,10 +129,11 @@ export async function startTeacherHost(
     runId: null,
     origin: null,
   };
+  let startupStage: HostStartupStage = "identity";
   const identity = await loadTeacherIdentity(config.identityDir).catch(
     (error) => {
       directory.close();
-      throw error;
+      throw startupError(error, startupStage, "TEACHER_HOST_START_FAILED");
     },
   );
   const share = createClassroomShare({
@@ -174,6 +164,7 @@ export async function startTeacherHost(
     teacherServer = createServer(
       handler(teacherRoutes, createTeacherAssetHandler(config.staticRoot)),
     );
+    startupStage = "teacher-listener";
     const teacherPort = await listen(teacherServer, config.teacherPort);
     const studentRoutes = createClassroomRoutes({
       directory,
@@ -182,20 +173,24 @@ export async function startTeacherHost(
       allowedOrigin: config.studentPageOrigin,
     });
     studentServer = createServer(handler(studentRoutes));
+    startupStage = "student-listener";
     const studentPort = await listen(studentServer, config.studentPort);
     const teacherOrigin = localOrigin(teacherPort);
     const teacherUrl = `${teacherOrigin}/teacher/`;
     const studentLoopbackOrigin = localOrigin(studentPort);
+    startupStage = "teacher-presence";
     teacherSocket = attachClassroomPresenceSocket(teacherServer, {
       directory,
       allowedOrigin: teacherOrigin,
       role: "teacher",
     });
+    startupStage = "student-presence";
     studentSocket = attachClassroomPresenceSocket(studentServer, {
       directory,
       allowedOrigin: config.studentPageOrigin,
       role: "student",
     });
+    startupStage = "tunnel";
     tunnel = await (options.startTunnel ?? startQuickTunnel)({
       executable: config.cloudflaredPath,
       studentOrigin: studentLoopbackOrigin,
@@ -203,6 +198,7 @@ export async function startTeacherHost(
     const runId = randomBytes(18).toString("base64url");
     state = { state: "starting", runId, origin: tunnel.candidateOrigin };
     share.setRun({ runId, origin: tunnel.candidateOrigin, state: "candidate" });
+    startupStage = "candidate-proof";
     await proveCandidate(
       tunnel.candidateOrigin,
       config.studentPageOrigin,
@@ -237,9 +233,10 @@ export async function startTeacherHost(
       error instanceof Error && error.message.startsWith("TUNNEL_NOT_READY")
         ? "TUNNEL_NOT_READY"
         : "TEACHER_HOST_START_FAILED";
+    const failure = startupError(error, startupStage, errorCode);
     // prettier-ignore
     state = { state: "error", runId: state.runId, origin: state.origin, errorCode };
     await close();
-    throw error;
+    throw failure;
   }
 }
