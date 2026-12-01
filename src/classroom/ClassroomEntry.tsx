@@ -5,7 +5,8 @@ import { VillageScreen } from "../village/VillageScreen";
 import { AvatarPicker } from "./AvatarPicker";
 import { AvatarPreview } from "./AvatarPreview";
 import type { AvatarId } from "./avatarChoices";
-import { enterClassroom, findClassroom } from "./classroomClient";
+// prettier-ignore
+import { enterClassroom, findClassroom, requestTeacherShare, type TeacherShareResponse } from "./classroomClient";
 import {
   prepareStudentConnection,
   type VerifiedStudentConnection,
@@ -23,9 +24,11 @@ import {
 } from "./classroomContract";
 import { StudentProgressPublisher } from "./StudentProgressPublisher";
 import { TeacherProgress } from "./TeacherProgress";
+import { TeacherSharePanel } from "./TeacherSharePanel";
 import "./classroom.css";
 
 type Step = "closed" | "classroom" | "avatar";
+const STARTING_SHARE: TeacherShareResponse = { state: "starting" };
 const PAGES_STUDENT = new URL(
   "https://scftsnow.github.io/cuboid-review-lab/student/",
 );
@@ -65,6 +68,7 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   const [name, setName] = useState(saved?.name ?? "");
   const [avatarId, setAvatarId] = useState<AvatarId>(saved?.avatarId ?? "hero");
   const [session, setSession] = useState<ClassroomSession>();
+  const [teacherShare, setTeacherShare] = useState(STARTING_SHARE);
   const [saveFailed, setSaveFailed] = useState(false);
   const [progressNotice, setProgressNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -116,6 +120,18 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
     current?.showModal();
     return () => current?.close();
   }, [step]);
+
+  useEffect(() => {
+    if (session?.role !== "teacher") return;
+    let cancelled = false;
+    setTeacherShare(STARTING_SHARE);
+    void requestTeacherShare(session.token).then(
+      (response) => !cancelled && setTeacherShare(response),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
 
   function back() {
     if (busy) return;
@@ -196,15 +212,8 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
 
   // prettier-ignore
   const header = <header><div>{choosing ? <p>{className}</p> : null}<h2 id="classroom-dialog-title">{choosing ? "캐릭터 선택" : teacher ? "학급 만들기" : "학급 입장"}</h2></div><button type="button" aria-label={choosing ? "이전" : "닫기"} disabled={busy} onClick={back}>{choosing ? "←" : "×"}</button></header>;
-  const submitLabel = busy
-    ? "연결 중…"
-    : publicStudent
-      ? saved
-        ? "이어하기"
-        : "입장"
-      : choosing
-        ? "선택"
-        : "다음";
+  // prettier-ignore
+  const submitLabel = busy ? "연결 중…" : publicStudent ? saved ? "이어하기" : "입장" : choosing ? "선택" : "다음";
   // prettier-ignore
   const action = <>{error ? <p className="classroom-error" role="alert">{error}</p> : null}<button type="submit" className="classroom-submit" disabled={busy}>{submitLabel}</button></>;
 
@@ -212,6 +221,7 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   return <>
     {(!publicStudent || session?.role === "student") && <VillageScreen session={session} onRequestStart={() => setStep(publicStudent ? "avatar" : "classroom")} />}
     {session?.role === "teacher" ? <TeacherProgress session={session} /> : null}
+    {session?.role === "teacher" ? <TeacherSharePanel response={teacherShare} /> : null}
     {session?.role === "student" ? <StudentProgressPublisher session={session} /> : null}
     {saveFailed && <p className="classroom-storage-notice" role="status">입장 정보를 브라우저에 저장하지 못했어요.</p>}
     {progressNotice && <p className="classroom-storage-notice" role="status">{progressNotice}</p>}
