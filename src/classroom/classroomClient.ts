@@ -18,8 +18,50 @@ import {
 import { getActiveStudentConnection } from "./classroomPresenceClient";
 import type { VerifiedStudentConnection } from "./classroomInviteClient";
 
+// prettier-ignore
+export type TeacherShareResponse = { state: "starting" } | { state: "unavailable"; code: string } | { state: "ready"; studentUrl: string; qrDataUrl: string; expiresAt: string | number };
+
 const PAGES_ORIGIN = "https://scftsnow.github.io";
 const PAGES_PROJECT_PATH = "/cuboid-review-lab/";
+// prettier-ignore
+const unavailableShare: TeacherShareResponse = { state: "unavailable", code: "CLASSROOM_TRANSPORT_FAILED" };
+
+export async function requestTeacherShare(
+  teacherToken: string,
+): Promise<TeacherShareResponse> {
+  try {
+    const response = await fetch("/api/classroom/share", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: teacherToken }),
+      redirect: "error",
+    });
+    if (response.status !== 200 || response.redirected) return unavailableShare;
+    const value: unknown = await response.json();
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return unavailableShare;
+    }
+    const result = value as Record<string, unknown>;
+    switch (result.state) {
+      case "starting":
+        return result as TeacherShareResponse;
+      case "unavailable":
+        return typeof result.code === "string"
+          ? (result as TeacherShareResponse)
+          : unavailableShare;
+      case "ready":
+        return typeof result.studentUrl === "string" &&
+          typeof result.qrDataUrl === "string" &&
+          (typeof result.expiresAt === "string" ||
+            typeof result.expiresAt === "number")
+          ? (result as TeacherShareResponse)
+          : unavailableShare;
+    }
+    return unavailableShare;
+  } catch {
+    return unavailableShare;
+  }
+}
 
 function isPagesRequest(): boolean {
   return (
