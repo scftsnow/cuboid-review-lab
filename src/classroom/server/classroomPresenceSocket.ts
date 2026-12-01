@@ -125,8 +125,11 @@ export function attachClassroomPresenceSocket(
     });
   }
 
-  function broadcast() {
-    for (const [client, session] of sockets) {
+  function broadcast(changed: WebSocket) {
+    const sessions = [...sockets.entries()];
+    const changedIndex = sessions.findIndex(([client]) => client === changed);
+    if (changedIndex > 0) sessions.unshift(...sessions.splice(changedIndex, 1));
+    for (const [client, session] of sessions) {
       if (!session.pose) continue;
       try {
         const { peers } = directory.present(
@@ -198,7 +201,7 @@ export function attachClassroomPresenceSocket(
         return;
       }
       current.pose = frame;
-      broadcast();
+      broadcast(client);
     });
     client.on("close", () => sockets.delete(client));
     client.on("error", () => sockets.delete(client));
