@@ -51,12 +51,16 @@ jobs:
         run: |
           mkdir -p pages-artifact
           cp -R dist/student dist/assets dist/fonts dist/village-assets pages-artifact/
-          cp dist/village.html pages-artifact/index.html
+          cp dist/index.html pages-artifact/index.html
 
       - name: Verify public Pages artifact
         run: |
           if [ ! -s pages-artifact/index.html ] || [ ! -s pages-artifact/student/index.html ]; then
             echo 'BUILD_OUTPUT_EMPTY'
+            exit 1
+          fi
+          if ! grep -Eq 'url=student/' pages-artifact/index.html || ! grep -Eq 'href="student/"' pages-artifact/index.html; then
+            echo 'STUDENT_ROOT_REDIRECT_INVALID'
             exit 1
           fi
           if ! grep -Eq '<script[^>]+src="\.\./assets/[^\"]+\.js"' pages-artifact/student/index.html || ! grep -Eq '<link[^>]+href="\.\./village-assets/[^\"]+"' pages-artifact/student/index.html; then
