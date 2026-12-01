@@ -17,7 +17,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "build:teacher-host": "npm run build && vite build --config vite.teacher-host.config.ts && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stage-cloudflared.ps1",
-    "package:teacher-host": "npm run build:teacher-host && electron-builder --win --x64 --config electron-builder.yml --out work/teacher-host-build --publish never"
+    "package:teacher-host": "npm run build:teacher-host && electron-builder --win --x64 --config electron-builder.yml -c.directories.output=work/teacher-host-build --dir --publish never"
   },
   "engines": {
     "node": ">=24.22.3"
