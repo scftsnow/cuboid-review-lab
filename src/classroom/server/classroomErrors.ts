@@ -63,6 +63,15 @@ const trustedLegacyMessages = new Set([
   "요청한 학급 기능을 찾을 수 없어요.",
 ]);
 
+const legacyCodes = new Map<string, ClassroomErrorCode>([
+  ["학급 인증을 확인할 수 없어요.", "CLASSROOM_FORBIDDEN"],
+  ["학급 역할을 확인할 수 없어요.", "CLASSROOM_FORBIDDEN"],
+  ["학급에 다시 접속해 주세요.", "CLASSROOM_FORBIDDEN"],
+  ["학생만 작품을 등록할 수 있어요.", "CLASSROOM_WRONG_ROLE"],
+  ["교사만 이 기능을 사용할 수 있어요.", "CLASSROOM_WRONG_ROLE"],
+  ["캐릭터 위치를 확인할 수 없어요.", "PRESENCE_INVALID_FRAME"],
+]);
+
 function isTrustedLegacyMessage(message: string): boolean {
   return (
     trustedLegacyMessages.has(message) ||
@@ -107,6 +116,34 @@ function isErrorCode(value: unknown): value is ClassroomErrorCode {
   return typeof value === "string" && Object.hasOwn(statuses, value);
 }
 
+function legacyErrorPayload(
+  status: unknown,
+  message: unknown,
+): ClassroomErrorPayload {
+  if (
+    typeof status !== "number" ||
+    !Number.isInteger(status) ||
+    status < 400 ||
+    status > 599 ||
+    typeof message !== "string" ||
+    !isTrustedLegacyMessage(message)
+  ) {
+    return { status: 500, message: fallbackMessage };
+  }
+  return trustedErrorPayload(status, message);
+}
+
+function trustedErrorPayload(
+  status: number,
+  message: string,
+): ClassroomErrorPayload {
+  if (!isTrustedLegacyMessage(message)) {
+    return { status: 500, message: fallbackMessage };
+  }
+  const code = legacyCodes.get(message);
+  return code ? { status, message, code } : { status, message };
+}
+
 export function classroomErrorPayload(value: unknown): ClassroomErrorPayload {
   if (value instanceof ClassroomError) {
     if (isErrorCode(value.code)) {
@@ -116,9 +153,13 @@ export function classroomErrorPayload(value: unknown): ClassroomErrorPayload {
         code: value.code,
       };
     }
-    return isTrustedLegacyMessage(value.message)
-      ? { status: value.status, message: value.message }
-      : { status: 500, message: fallbackMessage };
+    return trustedErrorPayload(value.status, value.message);
+  }
+  if (value instanceof Error) {
+    return legacyErrorPayload(
+      (value as Error & { status?: unknown }).status,
+      value.message,
+    );
   }
   if (isRecord(value) && isErrorCode(value.code)) {
     return {
