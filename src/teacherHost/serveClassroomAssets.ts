@@ -115,7 +115,16 @@ export function createTeacherAssetHandler(staticRoot: string) {
 
     let pathname: string;
     try {
-      pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+      const requestTarget = request.url ?? "/";
+      if (requestTarget.startsWith("/")) {
+        const queryIndex = requestTarget.indexOf("?");
+        pathname =
+          queryIndex === -1
+            ? requestTarget
+            : requestTarget.slice(0, queryIndex);
+      } else {
+        pathname = new URL(requestTarget, "http://127.0.0.1").pathname;
+      }
     } catch {
       return false;
     }
