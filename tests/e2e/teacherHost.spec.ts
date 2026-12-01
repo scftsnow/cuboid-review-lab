@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { createElement, type ComponentProps } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import react from "@vitejs/plugin-react";
+import { build } from "vite";
 import WebSocket from "ws";
 import { TOPIC_ORDER } from "../../src/lesson/topics";
 import {
@@ -12,7 +12,6 @@ import {
 } from "../../src/classroom/classroomInviteContract";
 import { createClassroomAdmission } from "../../src/classroom/server/classroomAdmission";
 import { openClassroomStore } from "../../src/classroom/server/classroomStore";
-import { TeacherSharePanel } from "../../src/classroom/TeacherSharePanel";
 import { readTeacherHostConfig } from "../../src/teacherHost/teacherHostConfig.js";
 import { loadTeacherIdentity } from "../../src/teacherHost/teacherIdentity.js";
 import { startTeacherHostFixture } from "./teacherHostFixture";
@@ -71,6 +70,13 @@ function seedTeacher(profile: string, className: string) {
     store.close();
   }
 }
+// prettier-ignore
+async function sharePanelBundle() {
+  const id = "\0share-panel-entry", entry = { name: "share-panel-entry", resolveId: (source: string) => source === "share-panel-entry" ? id : null, load: (source: string) => source === id ? `import React from "react"; import {createRoot} from "react-dom/client"; import {TeacherSharePanel} from ${JSON.stringify(resolve(process.cwd(), "src/classroom/TeacherSharePanel.tsx"))}; const root=createRoot(document.getElementById("root")); window.renderShare=(response)=>root.render(React.createElement(TeacherSharePanel,{response})); window.renderShare(window.initialShare);` : null };
+  const result = await build({ configFile: false, logLevel: "silent", plugins: [react(), entry], build: { write: false, minify: true, rollupOptions: { input: "share-panel-entry", output: { format: "iife" } } } });
+  const output = (result as unknown as { output: { type: string; code?: string }[] }).output, script = output?.find((item) => item.type === "chunk");
+  if (!script?.code) throw new Error("Share panel bundle missing"); return script.code;
+}
 type PresenceFrame = {
   type: string;
   memberId?: string;
@@ -102,18 +108,17 @@ async function connectPresence(port: number, token: string) {
     close: () => socket.close(),
   };
 }
-
 test.describe("교사 PC 설치 학급", () => {
   test.skip(({ browserName }) => browserName !== "chromium");
-
   // prettier-ignore
-  test("초대 화면은 준비·사용 가능·연결 불가·만료를 구분한다", () => {
-    const render = (response: ComponentProps<typeof TeacherSharePanel>["response"]) => renderToStaticMarkup(createElement(TeacherSharePanel, { response }));
-    expect(render({ state: "starting" })).toContain("학생 초대를 준비하고 있어요."); expect(render({ state: "unavailable", code: "TUNNEL_NOT_READY" })).toContain("연결 상태를 확인해 주세요.");
-    const ready = render({ state: "ready", studentUrl: "https://example.test/student/#invite=valid", qrDataUrl: "data:image/png;base64,abc", expiresAt: Date.now() + 60_000 }); expect(ready).toContain("https://example.test/student/#invite=valid"); expect(ready).toContain("학생 입장 QR 코드");
-    const expired = render({ state: "ready", studentUrl: "https://example.test/stale", qrDataUrl: "data:image/png;base64,abc", expiresAt: Date.now() - 1 }); expect(expired).toContain("초대가 만료되었거나"); expect(expired).not.toContain("https://example.test/stale");
+  test("초대 화면의 브라우저 상태와 링크 복사를 확인한다", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]); await page.goto("/"); await page.setContent('<main id="root"></main>'); await page.evaluate(() => Reflect.set(window, "initialShare", { state: "starting" })); await page.addScriptTag({ content: await sharePanelBundle() });
+    const render = (response: unknown) => page.evaluate((value) => (Reflect.get(window, "renderShare") as (item: unknown) => void)(value), response); await expect(page.getByRole("status")).toHaveText("학생 초대를 준비하고 있어요.");
+    const ready = { state: "ready", studentUrl: "https://example.test/student/#invite=valid", qrDataUrl: "data:image/png;base64,abc", expiresAt: Date.now() + 60_000 }; await render(ready); await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); await expect(page.getByRole("link", { name: ready.studentUrl })).toBeVisible(); await expect(page.getByText(/만료 시각:/)).toBeVisible();
+    await page.getByRole("button", { name: "초대 링크 복사" }).click(); await expect(page.getByRole("status")).toHaveText("초대 링크를 복사했어요."); expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(ready.studentUrl);
+    await render({ state: "unavailable", code: "TUNNEL_NOT_READY" }); await expect(page.getByRole("alert")).toHaveText("학생 초대를 사용할 수 없어요. 연결 상태를 확인해 주세요."); await expect(page.getByRole("link")).toHaveCount(0); await expect(page.getByRole("status")).toHaveCount(0);
+    await render({ ...ready, studentUrl: "https://example.test/stale", expiresAt: Date.now() - 1 }); await expect(page.getByRole("alert")).toHaveText("초대가 만료되었거나 응답을 확인할 수 없어요. 새 초대를 준비해 주세요."); await expect(page.getByRole("link")).toHaveCount(0); await expect(page.getByRole("img")).toHaveCount(0);
   });
-
   // prettier-ignore
   test("두 설치 신원은 분리되고 프로필 재시작 뒤 유지되며 ACL은 실행 계정으로 제한된다", async () => {
     const hosts = await startTeacherHostFixture();
@@ -139,7 +144,6 @@ test.describe("교사 PC 설치 학급", () => {
       expect(hosts.b.readState().state).toBe("ready");
     } finally { await hosts.close(); }
   });
-
   // prettier-ignore
   test("QR 이어하기, 학급별 진도·작품·presence 격리", async ({ page }) => {
     const hosts = await startTeacherHostFixture();
@@ -194,7 +198,6 @@ test.describe("교사 PC 설치 학급", () => {
       expect(first.role).toBe("student"); expect(first.className).toBe(other.className); expect(first.id).not.toBe(other.id);
       const resumed = await post(`http://127.0.0.1:${ports[0]}`, "resume", { inviteCode: signedA.inviteCode, token: first.token, memberId: first.id }, "https://scftsnow.github.io");
       expect(resumed.ok).toBeTruthy(); expect((await resumed.json() as typeof first).id).toBe(first.id);
-
       const workshops = TOPIC_ORDER.map((topicId, index) => ({ topicId, stepId: index === 0 ? "solid-intro" : null, confirmedQuizIds: [] }));
       expect((await post(`http://127.0.0.1:${ports[0]}`, "progress-update", { token: first.token, workshops }, "https://scftsnow.github.io")).ok).toBeTruthy();
       const progressA = await (await post(hosts.a.teacherUrl, "progress-read", { token: teachers[0].token })).json() as { students: { id: string; workshops: unknown[] }[] };
