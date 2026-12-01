@@ -94,11 +94,9 @@ export function createClassroomDirectory(
     const room = find(form.className);
     return admission.join({ ...form, roomKey: room.roomKey });
   }
-  function present(form: Form) {
-    const token = typeof form.token === "string" ? form.token : "";
+  function present(form: Form, expectedRole?: ClassroomRole) {
     const time = now();
-    const member = store.findToken(token);
-    if (!member) throw new ClassroomError(401, "학급에 다시 접속해 주세요.");
+    const member = authenticate(form.token, expectedRole);
     presence.set(member.id, { pose: poseOf(form), lastSeen: time });
     const cutoff = time - PRESENT_FOR_MS;
     for (const [id, state] of presence)
