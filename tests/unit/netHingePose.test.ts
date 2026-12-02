@@ -196,19 +196,19 @@ function expectClassification(kind: WorkshopNetKind): void {
   });
   expect(classifications).toEqual([true, true, false, false]);
 
-  const overlap = cases.classify[2];
+  const overlaps = cases.classify.slice(2);
   cases.classify.forEach((layout, index) => {
     expect(classifications[index], `${kind} classify ${index}`).toBe(index < 2);
   });
-  expect(foldNetLayout(overlap).reasons.map((reason) => reason.code)).toContain(
-    "FACE_OVERLAP_3D",
-  );
-
-  const detached = cases.classify.at(3);
-  if (!detached) throw new Error(`${kind} missing detached classification`);
-  expect(
-    foldNetLayout(detached).reasons.map((reason) => reason.code),
-  ).toContain("DISCONNECTED_FACE");
+  for (const [index, layout] of overlaps.entries()) {
+    const reasons = foldNetLayout(layout).reasons.map((reason) => reason.code);
+    expect(reasons, `${kind} overlapping candidate ${index + 3}`).toContain(
+      "FACE_OVERLAP_3D",
+    );
+    expect(reasons, `${kind} connected candidate ${index + 3}`).not.toContain(
+      "DISCONNECTED_FACE",
+    );
+  }
 }
 
 describe("evaluateNetHinges", () => {
@@ -223,7 +223,7 @@ describe("evaluateNetHinges", () => {
     });
   }
 
-  it("separates two valid nets and one overlapping candidate for each topic", () => {
+  it("separates two valid nets from two connected overlapping candidates", () => {
     expectClassification("cube");
     expectClassification("cuboid");
   });
