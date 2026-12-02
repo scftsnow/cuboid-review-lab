@@ -4,7 +4,7 @@ import { rectOf, type Point2 } from "../geometry/netLayoutGeometry";
 import { renderLessonVisual } from "./lessonVisual";
 import { NetLinework } from "./NetLinework";
 import {
-  attachmentGuide,
+  attachmentGuides,
   completeWorkshopDrawing,
   drawingBounds,
   type DrawingStroke,
@@ -16,7 +16,7 @@ import "./workshopNetDraw.css";
 
 type Props = {
   layout: NetLayout;
-  missingFace: NetFace;
+  missingFaces: readonly [NetFace, NetFace];
   visualTarget?: HTMLElement | null;
   toolTarget?: HTMLElement | null;
   onCheck: (result: FoldableDrawing) => void;
@@ -25,7 +25,7 @@ type Props = {
 
 export function WorkshopNetDraw({
   layout,
-  missingFace,
+  missingFaces,
   visualTarget,
   toolTarget,
   onCheck,
@@ -35,12 +35,13 @@ export function WorkshopNetDraw({
   const [strokes, setStrokes] = useState<readonly DrawingStroke[]>([]);
   const [preview, setPreview] = useState<DrawingStroke | null>(null);
   const [message, setMessage] = useState("");
+  const [anchor, setAnchor] = useState<Point2 | null>(null);
   const pointer = useRef<{ id: number; from: Point2 } | null>(null);
   const patternId = "workshop-drawing-grid-" + layout.kind;
-  const bounds = drawingBounds(layout, missingFace.size);
-  const guide = useMemo(
-    () => attachmentGuide(layout, missingFace),
-    [layout, missingFace],
+  const bounds = drawingBounds();
+  const guides = useMemo(
+    () => attachmentGuides(layout, missingFaces),
+    [layout, missingFaces],
   );
 
   function pointOf(event: PointerEvent<SVGSVGElement>): Point2 | null {
@@ -57,7 +58,7 @@ export function WorkshopNetDraw({
 
   function start(event: PointerEvent<SVGSVGElement>) {
     if (pointer.current || event.button !== 0) return;
-    const from = pointOf(event);
+    const from = anchor ?? pointOf(event);
     if (!from) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointer.current = { id: event.pointerId, from };
@@ -66,7 +67,8 @@ export function WorkshopNetDraw({
   function move(event: PointerEvent<SVGSVGElement>) {
     const active = pointer.current;
     if (active?.id !== event.pointerId) return;
-    const to = pointOf(event);
+    const point = pointOf(event);
+    const to = point && align(active.from, point);
     if (to) setPreview({ from: active.from, to, style: tool });
   }
 
@@ -79,21 +81,32 @@ export function WorkshopNetDraw({
     const active = pointer.current;
     if (active?.id !== event.pointerId) return;
     const from = active.from;
-    const to = pointOf(event);
+    const point = pointOf(event);
+    const to = point && align(from, point);
     cancel();
-    if (!to || (from.x === to.x && from.y === to.y)) return;
-    if (from.x !== to.x && from.y !== to.y) {
-      setMessage("격자선을 따라 가로나 세로로 그려 주세요.");
+    if (!to) return;
+    if (from.x === to.x && from.y === to.y) {
+      setAnchor(anchor ? null : from);
+      setMessage(anchor ? "" : "첫 점을 골랐어요. 이어질 점을 눌러 주세요.");
       return;
     }
     setStrokes((current) => [...current, { from, to, style: tool }]);
+    setAnchor(null);
     setMessage("");
   }
 
   function confirm() {
-    const result = completeWorkshopDrawing(layout, missingFace, strokes);
-    setMessage(result.ok ? "" : result.message);
-    if (result.layout) onCheck(result);
+    const result = completeWorkshopDrawing(layout, missingFaces, strokes);
+    if (result.ok === true) {
+      setMessage("");
+      onCheck(result);
+      return;
+    }
+    if (result.ok !== false) return;
+    setMessage(result.message);
+    if (result.layout) {
+      onCheck({ ok: false, layout: result.layout, message: result.message });
+    }
   }
 
   if (hidden) return null;
@@ -157,7 +170,7 @@ export function WorkshopNetDraw({
       })}
       <NetLinework
         layout={layout}
-        attachmentGuide={guide}
+        attachmentGuides={guides}
         hideUnder={{
           bounds,
           segments: [...strokes, ...(preview ? [preview] : [])].filter(
@@ -169,6 +182,9 @@ export function WorkshopNetDraw({
         <StrokeLine key={index} stroke={stroke} />
       ))}
       {preview && <StrokeLine stroke={preview} preview />}
+      {anchor && (
+        <circle data-net-draw-anchor="" cx={anchor.x} cy={anchor.y} r={0.12} />
+      )}
     </svg>
   );
   const tools = (
@@ -194,6 +210,12 @@ export function WorkshopNetDraw({
       {renderLessonVisual(tools, toolTarget)}
     </section>
   );
+}
+
+function align(from: Point2, to: Point2): Point2 {
+  return Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
+    ? { ...to, y: from.y }
+    : { ...to, x: from.x };
 }
 
 function StrokeLine({
