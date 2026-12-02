@@ -230,7 +230,7 @@ export function WorkshopTopicActivity({
               />
               {completed && position === total ? (
                 <div role="group" aria-label="복습과 수정">
-                  <p>획득한 박스는 명예의 전당에서 꾸밀 수 있어요.</p>
+                  <p>획득한 박스는 작품 전시장에서 꾸밀 수 있어요.</p>
                   {savedNet && netTopicId ? (
                     <button type="button" onClick={() => setView("net")}>
                       전개도 작품 수정
