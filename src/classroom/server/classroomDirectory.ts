@@ -59,6 +59,7 @@ export function createClassroomDirectory(
   const admission = createClassroomAdmission(store, now);
   const works = createClassroomWorkStore(store.connection, now);
   const presence = new Map<string, { pose: PlayerPose; lastSeen: number }>();
+  const studentKickedListeners = new Set<(memberId: string) => void>();
   function find(name: unknown) {
     return admission.find(readName(name, "학급 이름"));
   }
@@ -140,6 +141,33 @@ export function createClassroomDirectory(
       }));
     return { students };
   }
+  function renameClassroom(form: Form) {
+    const teacher = authenticate(form.token, "teacher");
+    return admission.renameRoom(teacher.roomKey, form.className);
+  }
+  function deleteClassroomWork(form: Form) {
+    authenticate(form.token, "teacher");
+    return workResult(() => works.deleteClassroomWork(form));
+  }
+  function kickStudent(form: Form) {
+    const teacher = authenticate(form.token, "teacher");
+    const memberId = form.memberId;
+    if (
+      typeof memberId !== "string" ||
+      memberId.length < 1 ||
+      memberId.length > 128
+    )
+      throw new ClassroomError(400, "학급 회원 ID를 확인할 수 없어요.");
+    if (!store.kickStudent(teacher.roomKey, memberId))
+      throw new ClassroomError(404, "학급 회원을 찾을 수 없어요.");
+    presence.delete(memberId);
+    for (const listener of studentKickedListeners) listener(memberId);
+    return { kicked: true };
+  }
+  function onStudentKicked(listener: (memberId: string) => void) {
+    studentKickedListeners.add(listener);
+    return () => studentKickedListeners.delete(listener);
+  }
   return {
     list: (name: unknown) => ({ className: find(name).className }),
     create,
@@ -151,10 +179,17 @@ export function createClassroomDirectory(
     updateProgress,
     readProgress,
     authenticate,
+    renameClassroom,
+    deleteClassroomWork,
+    kickStudent,
+    onStudentKicked,
     registerClassroomWork: (form: Form) =>
       work(form, works.registerClassroomWork, "student"),
     listClassroomWorks: (form: Form) => work(form, works.listClassroomWorks),
     getClassroomWork: (form: Form) => work(form, works.getClassroomWork),
-    close: store.close,
+    close() {
+      studentKickedListeners.clear();
+      store.close();
+    },
   };
 }
