@@ -103,8 +103,8 @@ function createLocalProofFetch(studentOrigin: string): typeof fetch {
   };
 }
 
-let testLaunch: TestLaunchConfig | null = null;
-let invalidTestLaunch = false;
+let testLaunch: TestLaunchConfig | null = null,
+  invalidTestLaunch = false;
 try {
   testLaunch = readTestLaunchConfig();
   if (testLaunch) app.setPath("userData", testLaunch.userDataDir);
@@ -116,8 +116,6 @@ const ownsInstance = app.requestSingleInstanceLock();
 let teacherWindow: BrowserWindow | null = null;
 let host: Awaited<ReturnType<typeof startTeacherHost>> | null = null;
 let closingHost = false;
-let hostClosed = false;
-
 function errorCode(error: unknown, stage: StartupStage) {
   const issue = error as NodeJS.ErrnoException;
   if (stage === "configuration" && issue.code) return String(issue.code);
@@ -184,7 +182,7 @@ async function openTeacherWindow() {
       height: 850,
       minWidth: 900,
       minHeight: 640,
-      show: false,
+      show: !testLaunch,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -197,7 +195,8 @@ async function openTeacherWindow() {
     teacherWindow.webContents.on("will-navigate", (event, url) => {
       if (new URL(url).origin !== allowedOrigin) event.preventDefault();
     });
-    teacherWindow.once("ready-to-show", () => teacherWindow?.show());
+    if (!testLaunch)
+      teacherWindow.once("ready-to-show", () => teacherWindow?.show());
     teacherWindow.on("closed", () => {
       teacherWindow = null;
     });
@@ -209,14 +208,13 @@ async function openTeacherWindow() {
 }
 
 async function closeOwnedHost() {
-  if (!host || closingHost || hostClosed) return;
+  if (!host || closingHost) return;
   closingHost = true;
   try {
     await host.close();
   } catch {
     console.error("TEACHER_HOST_CLOSE_FAILED");
   } finally {
-    hostClosed = true;
     host = null;
     closingHost = false;
   }
@@ -242,9 +240,11 @@ if (!ownsInstance) {
 
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {
-    if (!host || hostClosed) return;
+    if (testLaunch) console.info("pre", process.pid, Date.now());
+    if (!host) return;
     event.preventDefault();
     if (closingHost) return;
     void closeOwnedHost().finally(() => app.quit());
   });
+  app.on("will-quit", () => testLaunch && console.log(process.pid, Date.now()));
 }
