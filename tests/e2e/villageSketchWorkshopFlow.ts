@@ -19,14 +19,40 @@ const draw = [
 ] as const;
 
 async function tapEdge(page: Page, line: Locator) {
-  const center = await line.evaluate((item) => {
+  const selection = await line.evaluate((item) => {
     const segment = item as SVGLineElement;
-    const x = (segment.x1.baseVal.value + segment.x2.baseVal.value) / 2;
-    const y = (segment.y1.baseVal.value + segment.y2.baseVal.value) / 2;
-    const p = new DOMPoint(x, y).matrixTransform(segment.getScreenCTM()!);
-    return { x: p.x, y: p.y };
+    const edge = segment.closest("[data-edge-key]");
+    const transform = segment.getScreenCTM();
+    if (!edge || !transform) return null;
+    const x1 = segment.x1.baseVal.value;
+    const y1 = segment.y1.baseVal.value;
+    const x2 = segment.x2.baseVal.value;
+    const y2 = segment.y2.baseVal.value;
+    const candidates = Array.from(
+      { length: 15 },
+      (_, index) => 0.15 + index * 0.05,
+    )
+      .filter((t) => t !== 0.5)
+      .sort((a, b) => Math.abs(a - 0.5) - Math.abs(b - 0.5));
+    for (const t of candidates) {
+      const p = new DOMPoint(
+        x1 + (x2 - x1) * t,
+        y1 + (y2 - y1) * t,
+      ).matrixTransform(transform);
+      const hit = document
+        .elementFromPoint(p.x, p.y)
+        ?.closest("[data-edge-key]");
+      if (hit === edge)
+        return {
+          point: { x: p.x, y: p.y },
+          t,
+        };
+    }
+    return null;
   });
-  await page.touchscreen.tap(center.x, center.y);
+  if (!selection)
+    throw new Error("No touch point hits the intended sketch edge");
+  await page.touchscreen.tap(selection.point.x, selection.point.y);
 }
 
 async function point(board: Locator, id: string) {
