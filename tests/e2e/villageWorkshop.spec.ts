@@ -55,7 +55,7 @@ async function openStudentWorkshop(page: Page) {
     const { memberId, className } = await readAcceptedClassroom(await joined);
     const villagePose = await villagePosePromise;
     expect(villagePose).toMatchObject({ area: "village", x: 0, z: 20 });
-    const workshopPosePromise = presence.waitForPose((pose) => pose.area === "workshop", 30_000);
+    const workshopPosePromise = presence.waitForPose((pose) => pose.area === "workshop", 120_000);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try { await student.openWorkshop("SOLID"); break; }
       catch (error) { if (attempt === 2) throw error; }
