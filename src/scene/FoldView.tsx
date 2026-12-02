@@ -216,7 +216,7 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
           {!previewFeedbackHidden && !ok && reasons.map((reason) => { const item = rec(reason); return vec2(item?.location ?? item?.at ?? item?.position ?? item); }).filter((point): point is Model['P2'] => point !== null).map(([x, y], index) => <circle key={index} cx={200 + x * 24} cy={140 + y * 24} r={6} className="fold-view__issue" data-testid={"fold-issue-" + index} />)}
         </svg>
       </div>
-      {!scene.hasFold && <p data-testid="fold-unavailable">접기 결과가 없어 평면 전개도만 표시합니다.</p>}
+      {!previewFeedbackHidden && !scene.hasFold && <p data-testid="fold-unavailable">접기 결과가 없어 평면 전개도만 표시합니다.</p>}
       {!previewFeedbackHidden && !ok && reasons.length > 0 && <ul className="fold-view__reasons" data-testid="fold-reasons">{[...new Set(reasons.map((reason) => REASONS[String(typeof reason === "string" ? reason : rec(reason)?.code ?? "")] ?? "면의 위치와 겹침을 확인해 보세요."))].map((message) => <li key={message}>{message}</li>)}</ul>}
     </section>
   );
