@@ -7,6 +7,7 @@ import {
 } from "./villageTouchStudent";
 import {
   activeMemberId,
+  readExhibits,
   verifyNetWorkshopFlow,
 } from "./villageNetWorkshopFlow";
 import { progressStorageKey } from "../../src/progress/progressStorageKey";
@@ -228,14 +229,36 @@ test("B4: 완료한 작업대는 재방문해 복습과 박스 수정을 유지�
 test("B4: 저장한 전개도는 재방문에서 수정 저장된다", async ({ page }) => {
   const student = await enter(page, "NET-C", {});
   await verifyNetWorkshopFlow(page, "NET-C");
+  const memberId = await activeMemberId(page);
+  const savedLayout = (await readExhibits(page, memberId))["NET-C"] as {
+    faces?: { id: string; size: { width: number; height: number }; quarterTurns: number }[];
+  };
+  const face = savedLayout.faces?.[0];
+  if (!face) throw new Error("SAVED_NET_FACE_MISSING");
+  expect(savedLayout.faces?.filter(({ id }) => id === face.id)).toHaveLength(1);
+  expect(face.size.width).toBe(face.size.height);
+
   await student.returnToDoor("NET-C"); await student.reopenWorkshop("NET-C");
   const activity = area(page, "NET-C");
   await expect(activity.getByTestId("topic-complete")).toBeVisible();
   await page.getByRole("button", { name: "전개도 작품 수정" }).tap();
   const editor = page.locator(".workshop-net-editor");
   await expect(editor.getByTestId("net-editor-review")).toBeVisible();
-  await page.locator('g.net-board[data-face-id="F1"] rect.net-face-shape').dispatchEvent("click");
-  for (let turn = 0; turn < 4; turn += 1) await page.locator('[data-board-action="rotate"]').dispatchEvent("click");
+  const board = page.locator(
+    `.workshop-topic-visual g.net-board[data-face-id="${face.id}"]`,
+  );
+  await expect(board).toHaveCount(1);
+  await expect(board).toHaveAttribute("data-rot", String(face.quarterTurns * 90));
+  await board.locator("rect.net-face-shape").tap();
+  const rotate = page.locator("aside.workbench-panel [data-board-action=\"rotate\"]");
+  await expect(rotate).toBeEnabled();
+  await rotate.tap();
+  const updatedTurns = (face.quarterTurns + 1) % 4;
+  await expect(board).toHaveAttribute("data-rot", String(updatedTurns * 90));
   await editor.getByTestId("net-editor-save").tap();
   await expect(editor.getByTestId("net-editor-complete")).toBeVisible();
+  const savedFace = ((await readExhibits(page, memberId))["NET-C"] as {
+    faces?: { id: string; quarterTurns: number }[];
+  }).faces?.find(({ id }) => id === face.id);
+  expect(savedFace?.quarterTurns).toBe(updatedTurns);
 });
