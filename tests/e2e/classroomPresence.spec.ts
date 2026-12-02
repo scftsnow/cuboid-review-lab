@@ -6,6 +6,7 @@ import type {
 } from "../../src/classroom/classroomContract";
 import { observeClassroomPresence } from "./classroomPresenceFrames";
 import { finishStudentWelcome } from "./villageTouchStudent";
+
 test.use({ screenshot: "only-on-failure", trace: "off", video: "off" });
 type PresenceEvent =
   | { type: "ready"; memberId: string }
@@ -83,9 +84,8 @@ async function joinPresenceStudent(
   return { presence, session };
 }
 async function usePreviewPresencePage(page: Page) {
-  await page.goto("/teacher/");
-  expect(new URL(page.url()).origin).toBe("http://127.0.0.1:4173");
-  await page.setContent("<!doctype html><title>Presence actor</title>");
+  const response = await page.goto("/api/classroom/find");
+  expect(response?.status()).toBe(404);
   expect(new URL(page.url()).origin).toBe("http://127.0.0.1:4173");
 }
 
