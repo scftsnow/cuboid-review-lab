@@ -8,29 +8,21 @@ import { rectOf, type Point2, type Rect } from "../geometry/netLayoutGeometry";
 export type DrawingStyle = "solid" | "dashed";
 export type DrawingStroke = { from: Point2; to: Point2; style: DrawingStyle };
 
-export function drawingBounds(layout: NetLayout, size: NetFace["size"]): Rect {
-  const faces = layout.faces.map(rectOf).filter((rect) => rect !== null);
-  const margin = Math.max(size.width, size.height);
-  const left = Math.min(...faces.map((face) => face.left)) - margin;
-  const top = Math.min(...faces.map((face) => face.top)) - margin;
-  const right = Math.max(...faces.map((face) => face.right)) + margin;
-  const bottom = Math.max(...faces.map((face) => face.bottom)) + margin;
-  return {
-    left,
-    top,
-    right,
-    bottom,
-    width: right - left,
-    height: bottom - top,
-  };
+export function drawingBounds(): Rect {
+  return { left: 0, top: 0, right: 5, bottom: 6, width: 5, height: 6 };
 }
 
 function units({ from, to }: Omit<DrawingStroke, "style">): string[] {
   const vertical = from.x === to.x;
-  if (!vertical && from.y !== to.y) return [];
+  if (
+    (!vertical && from.y !== to.y) ||
+    ![from.x, from.y, to.x, to.y].every(Number.isInteger)
+  )
+    return [];
   const start = vertical ? from.y : from.x;
   const end = vertical ? to.y : to.x;
   const fixed = vertical ? from.x : from.y;
+  if (start === end) return [];
   return Array.from(
     { length: Math.abs(end - start) },
     (_, i) =>
@@ -65,6 +57,34 @@ function attachedEdges(layout: NetLayout, faceId: string) {
   );
 }
 
+export function attachmentGuides(
+  layout: NetLayout,
+  missingFaces: readonly NetFace[],
+): readonly string[] {
+  if (missingFaces.length !== 2) return [];
+  const completed = { ...layout, faces: [...layout.faces, ...missingFaces] };
+  const missingIds = new Set(missingFaces.map(({ id }) => id));
+  const fixedIds = new Set(layout.faces.map(({ id }) => id));
+  return [
+    ...new Set(
+      validateNetLayout(completed, "partial").sharedEdges.flatMap(
+        ({ a, b }) => {
+          const fixed = missingIds.has(a.faceId)
+            ? missingIds.has(b.faceId)
+              ? undefined
+              : b
+            : missingIds.has(b.faceId)
+              ? a
+              : undefined;
+          return fixed && fixedIds.has(fixed.faceId)
+            ? [`${fixed.faceId}:edge:${fixed.edgeIndex}`]
+            : [];
+        },
+      ),
+    ),
+  ];
+}
+
 export function attachmentGuide(
   layout: NetLayout,
   missingFace: NetFace,
@@ -78,33 +98,59 @@ export function attachmentGuide(
 
 export function completeWorkshopDrawing(
   layout: NetLayout,
-  missingFace: NetFace,
+  missingFaces: readonly NetFace[],
   strokes: readonly DrawingStroke[],
 ): DrawingResult {
+  if (
+    missingFaces.length !== 2 ||
+    new Set(missingFaces.map(({ id }) => id)).size !== 2 ||
+    validateNetLayout(layout, "partial").issues.length > 0
+  )
+    return { ok: false, message: BAD_OUTLINE };
+  const completed = { ...layout, faces: [...layout.faces, ...missingFaces] };
+  if (!validateNetLayout(completed).ok) {
+    return { ok: false, message: BAD_OUTLINE };
+  }
   if (strokes.length === 0) return { ok: false, message: BAD_OUTLINE };
   const drawn = new Map<string, DrawingStyle>();
   for (const stroke of strokes) {
+    if (stroke.style !== "solid" && stroke.style !== "dashed") {
+      return { ok: false, message: BAD_OUTLINE };
+    }
     const segments = units(stroke);
     if (!segments.length) return { ok: false, message: BAD_OUTLINE };
-    segments.forEach((segment) => drawn.set(segment, stroke.style));
+    for (const segment of segments) {
+      if (drawn.has(segment) && drawn.get(segment) !== stroke.style) {
+        return { ok: false, message: BAD_OUTLINE };
+      }
+      drawn.set(segment, stroke.style);
+    }
   }
 
-  const rect = rectOf(missingFace);
-  if (!rect) return { ok: false, message: BAD_OUTLINE };
-  const corners = outline(rect);
-  const perimeter = corners.flatMap((from, i) =>
-    units({ from, to: corners[(i + 1) % 4] }),
+  const perimeter = new Set(
+    missingFaces.flatMap((face) => {
+      const rect = rectOf(face);
+      if (!rect) return [];
+      const corners = outline(rect);
+      return corners.flatMap((from, i) =>
+        units({ from, to: corners[(i + 1) % 4] }),
+      );
+    }),
   );
-  const completed = { ...layout, faces: [...layout.faces, missingFace] };
+  const missingIds = new Set(missingFaces.map(({ id }) => id));
   const hinges = new Set(
-    attachedEdges(completed, missingFace.id).flatMap(
-      ({ segment: [from, to] }) => units({ from, to }),
+    validateNetLayout(completed, "partial").sharedEdges.flatMap(
+      ({ a, b, segment: [from, to] }) =>
+        missingIds.has(a.faceId) || missingIds.has(b.faceId)
+          ? units({ from, to })
+          : [],
     ),
   );
-  const outlineSegments = new Set(perimeter);
+  const required = [...perimeter].filter((segment) => !hinges.has(segment));
   if (
-    [...drawn.keys()].some((segment) => !outlineSegments.has(segment)) ||
-    perimeter.some((segment) => !hinges.has(segment) && !drawn.has(segment))
+    [...drawn.keys()].some((segment) => !perimeter.has(segment)) ||
+    required.some((segment) => !drawn.has(segment)) ||
+    [...hinges].some((segment) => perimeter.has(segment) && !drawn.has(segment))
   ) {
     return { ok: false, message: BAD_OUTLINE };
   }
