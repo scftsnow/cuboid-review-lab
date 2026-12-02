@@ -47,18 +47,20 @@ async function readAcceptedClassroom(response: APIResponse | Response) {
 // prettier-ignore
 async function openStudentWorkshop(page: Page) {
   const presence = observeClassroomPresence(page);
+  const villagePosePromise = presence.waitForPose((pose) => pose.area === "village", 30_000);
   try {
     const joined = page.waitForResponse((response) =>
       response.url().includes("/api/classroom/join") && response.request().method() === "POST");
     const student = await createVillageTouchStudent(page);
     const { memberId, className } = await readAcceptedClassroom(await joined);
+    const villagePose = await villagePosePromise;
+    expect(villagePose).toMatchObject({ area: "village", x: 0, z: 20 });
+    const workshopPosePromise = presence.waitForPose((pose) => pose.area === "workshop", 30_000);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try { await student.openWorkshop("SOLID"); break; }
       catch (error) { if (attempt === 2) throw error; }
     }
-    const villagePose = await presence.waitForPose((pose) => pose.area === "village" && pose.x === 0 && pose.z === 20);
-    expect(villagePose).toMatchObject({ area: "village", x: 0, z: 20 });
-    const workshopPose = await presence.waitForPose((pose) => pose.area === "workshop" && pose.x === 0 && pose.z === 4.45);
+    const workshopPose = await workshopPosePromise;
     expect(workshopPose).toMatchObject({ area: "workshop", x: 0, z: 4.45 });
     return { memberId, className, student };
   } finally {
