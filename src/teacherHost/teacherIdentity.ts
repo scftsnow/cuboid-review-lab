@@ -46,11 +46,20 @@ type Identity = {
   sign(bytes: Uint8Array): Promise<Uint8Array>;
 };
 
-function protectionError(cause: string): Error & { code: string } {
+function protectionError(
+  cause: string,
+  code: string,
+): Error & { code: string } {
   return Object.assign(
     new Error("Teacher identity storage protection failed", { cause }),
-    { code: "TEACHER_IDENTITY_PROTECTION_FAILED" },
+    { code },
   );
+}
+
+function identityError(code: string): Error & { code: string } {
+  return Object.assign(new Error("Stored teacher identity is invalid"), {
+    code,
+  });
 }
 
 function publicKeyFor(privateKeyPem: string): {
@@ -62,12 +71,12 @@ function publicKeyFor(privateKeyPem: string): {
     privateKey.asymmetricKeyType !== "ec" ||
     privateKey.asymmetricKeyDetails?.namedCurve !== "prime256v1"
   ) {
-    throw new Error("Stored teacher identity is not a P-256 key");
+    throw identityError("ERR_TEACHER_IDENTITY_FORMAT_INVALID");
   }
 
   const jwk = createPublicKey(privateKey).export({ format: "jwk" });
   if (jwk.kty !== "EC" || jwk.crv !== "P-256" || !jwk.x || !jwk.y) {
-    throw new Error("Stored teacher identity has an invalid public key");
+    throw identityError("ERR_TEACHER_IDENTITY_FORMAT_INVALID");
   }
   return {
     privateKey,
@@ -95,16 +104,19 @@ function identityFrom(privateKeyPem: string): Identity {
 }
 
 async function readIdentity(path: string): Promise<Identity> {
-  const info = await lstat(path);
+  const info = await lstat(path).catch((error: unknown) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      throw error;
+    throw identityError("ERR_TEACHER_IDENTITY_READ_FAILED");
+  });
   if (!info.isFile() || info.isSymbolicLink())
-    throw new Error("Stored teacher identity is not a regular file");
+    throw identityError("ERR_TEACHER_IDENTITY_READ_FAILED");
   await protectPath(path, false);
-  let stored: unknown;
-  try {
-    stored = JSON.parse(await readFile(path, "utf8"));
-  } catch {
-    throw new Error("Stored teacher identity cannot be read");
-  }
+  const stored: unknown = await readFile(path, "utf8")
+    .then(JSON.parse)
+    .catch(() => {
+      throw identityError("ERR_TEACHER_IDENTITY_READ_FAILED");
+    });
   if (
     typeof stored !== "object" ||
     stored === null ||
@@ -115,8 +127,12 @@ async function readIdentity(path: string): Promise<Identity> {
     stored.version !== 1 ||
     typeof stored.privateKeyPem !== "string"
   )
-    throw new Error("Stored teacher identity has an invalid format");
-  return identityFrom(stored.privateKeyPem);
+    throw identityError("ERR_TEACHER_IDENTITY_FORMAT_INVALID");
+  try {
+    return identityFrom(stored.privateKeyPem);
+  } catch {
+    throw identityError("ERR_TEACHER_IDENTITY_FORMAT_INVALID");
+  }
 }
 
 async function protectPath(path: string, directory: boolean): Promise<void> {
@@ -128,16 +144,19 @@ async function protectPath(path: string, directory: boolean): Promise<void> {
   const directoryFlag = directory ? "true" : "false";
   const command = [
     "$ErrorActionPreference='Stop'",
-    `Add-Type -TypeDefinition @'\n${ACL_NATIVE_SOURCE}\n'@`,
     "Import-Module -Name (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop",
     "$currentSid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User",
     "if($null -eq $currentSid){throw 'Current Windows identity has no SID'}",
+    "$expectedInheritance=if($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'){[System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit}else{[System.Security.AccessControl.InheritanceFlags]::None}",
+    "$acl=Get-Acl -LiteralPath $env:BOXCRAFT_IDENTITY_ACL_TARGET",
+    "$rules=@($acl.Access);$valid=$acl.AreAccessRulesProtected -and $rules.Count -eq 1",
+    "if($valid){$rule=$rules[0];$valid=$rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -eq $currentSid.Value -and $rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and $rule.FileSystemRights -eq [System.Security.AccessControl.FileSystemRights]::FullControl -and -not $rule.IsInherited -and $rule.InheritanceFlags -eq $expectedInheritance -and $rule.PropagationFlags -eq [System.Security.AccessControl.PropagationFlags]::None}",
+    "if($valid){Write-Output 'ACL_PROTECTED';exit 0}",
+    `Add-Type -TypeDefinition @'\n${ACL_NATIVE_SOURCE}\n'@`,
     "[TeacherIdentityAcl]::Apply($env:BOXCRAFT_IDENTITY_ACL_TARGET,$currentSid.Value,($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'))",
     "$acl=Get-Acl -LiteralPath $env:BOXCRAFT_IDENTITY_ACL_TARGET",
-    "if(-not $acl.AreAccessRulesProtected){throw 'DACL is not protected'}",
-    "$expectedInheritance=if($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'){[System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit}else{[System.Security.AccessControl.InheritanceFlags]::None}",
     "$rules=@($acl.Access)",
-    "if($rules.Count -ne 1){throw 'DACL does not contain exactly one access rule'}",
+    "if(-not $acl.AreAccessRulesProtected -or $rules.Count -ne 1){throw 'DACL is not protected or has unexpected rules'}",
     "$rule=$rules[0]",
     "if($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -ne $currentSid.Value -or $rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow -or $rule.FileSystemRights -ne [System.Security.AccessControl.FileSystemRights]::FullControl -or $rule.IsInherited -or $rule.InheritanceFlags -ne $expectedInheritance -or $rule.PropagationFlags -ne [System.Security.AccessControl.PropagationFlags]::None){throw 'DACL access rule does not match protected owner-only permissions'}",
     "Write-Output 'ACL_PROTECTED'",
@@ -162,14 +181,24 @@ async function protectPath(path: string, directory: boolean): Promise<void> {
       typeof error === "object" && error !== null && "code" in error
         ? error.code
         : undefined;
+    const timedOut =
+      code === "ETIMEDOUT" ||
+      (typeof error === "object" &&
+        error !== null &&
+        "killed" in error &&
+        error.killed === true);
     throw protectionError(
-      code === "ETIMEDOUT"
-        ? "acl_operation_timeout"
-        : "acl_write_or_readback_failed",
+      timedOut ? "acl_operation_timeout" : "acl_write_failed",
+      timedOut
+        ? "ERR_TEACHER_IDENTITY_PROTECTION_TIMEOUT"
+        : "ERR_TEACHER_IDENTITY_PROTECTION_FAILED",
     );
   }
   if (result.stdout.trim() !== "ACL_PROTECTED")
-    throw protectionError("acl_readback_mismatch");
+    throw protectionError(
+      "acl_readback_mismatch",
+      "ERR_TEACHER_IDENTITY_PROTECTION_READBACK_FAILED",
+    );
 }
 
 export async function loadTeacherIdentity(
