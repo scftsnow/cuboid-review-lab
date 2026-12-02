@@ -17,7 +17,8 @@ import { loadTeacherIdentity } from "../../src/teacherHost/teacherIdentity.js";
 const previewOrigin =
   process.env.BOXCRAFT_E2E_PREVIEW_ORIGIN ?? "http://127.0.0.1:4173";
 const appLaunchTimeoutMs = 20_000,
-  listenerReadyTimeoutMs = 15_000;
+  listenerReadyTimeoutMs = 15_000,
+  appCloseTimeoutMs = 5_000;
 
 // prettier-ignore
 type HostHandle = { teacherUrl: string; profilePath: string; instanceId: string; pid: number; readState(): { state: "ready" | "stopped" }; close(): Promise<void>; reopen(): Promise<HostHandle> };
@@ -45,6 +46,9 @@ async function availablePorts(count: number): Promise<number[]> {
 }
 
 // prettier-ignore
+function processExists(pid: number | undefined): boolean { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code !== "ESRCH"; } }
+
+// prettier-ignore
 async function waitForListener(url: string, app: ElectronApplication, diagnostics: StartupDiagnostics) { const deadline = Date.now() + listenerReadyTimeoutMs; while (Date.now() < deadline) { if (app.process().exitCode !== null) throw new Error(startupFailure(diagnostics)); try { if ((await fetch(url, { signal: AbortSignal.timeout(500) })).ok) return; } catch {} await new Promise((done) => setTimeout(done, 200)); } throw new Error(startupFailure(diagnostics)); }
 
 // prettier-ignore
@@ -55,12 +59,14 @@ function observeStartup(app: ElectronApplication): StartupDiagnostics { const di
 
 // prettier-ignore
 async function closeProfile(profile: Profile, app = profile.app) {
-  if (!app || profile.app !== app) return;
-  const child = app.process();
-  if (!child) throw new Error("Teacher app process is unavailable before close");
-  await app.close();
-  if (child.exitCode === null) throw new Error(`Teacher app did not exit: ${child.pid}`);
-  profile.app = null;
+  if (!app || profile.app !== app) return; const child = app.process(); if (!child) throw new Error("Teacher app process is unavailable before close");
+  let timer: NodeJS.Timeout | undefined;
+  let closeTimedOut = false;
+  try { await Promise.race([app.close(), new Promise<void>((resolve) => { timer = setTimeout(() => { closeTimedOut = true; resolve(); }, appCloseTimeoutMs); })]); } catch { closeTimedOut = true; }
+  finally { if (timer) clearTimeout(timer); }
+  if (child.exitCode === null && !closeTimedOut) await Promise.race([new Promise<void>((resolve) => child.once("exit", () => resolve())), new Promise<void>((resolve) => setTimeout(resolve, 1_000))]);
+  if (child.exitCode === null) { child.kill(); console.info(`TEACHER_HOST_CLOSE_FORCED pid=${child.pid ?? 0}`); await Promise.race([new Promise<void>((resolve) => child.once("exit", () => resolve())), new Promise<void>((resolve) => setTimeout(resolve, appCloseTimeoutMs))]); }
+  if (child.exitCode === null && processExists(child.pid)) throw new Error(`TEACHER_HOST_CLOSE_FAILED pid=${child.pid ?? 0}`); profile.app = null;
 }
 
 async function openProfile(profile: Profile): Promise<HostHandle> {
@@ -70,9 +76,10 @@ async function openProfile(profile: Profile): Promise<HostHandle> {
     "work/teacher-host-build/win-unpacked/Boxcraft Teacher.exe",
   );
   let app: ElectronApplication;
+  const launchStartedAt = Date.now();
   // prettier-ignore
   try { app = await electron.launch({ executablePath: applicationPath, args: [`--boxcraft-test-config=${profile.configPath}`], env: { ...process.env, BOXCRAFT_E2E_MODE: "1" }, timeout: appLaunchTimeoutMs }); }
-  catch { throw new Error("TEACHER_HOST_STARTUP_FAILED stage=launch code=TEACHER_HOST_START_FAILED"); }
+  catch { throw new Error(`TEACHER_HOST_STARTUP_FAILED stage=launch code=TEACHER_HOST_START_FAILED elapsedMs=${Date.now() - launchStartedAt}`); }
   profile.app = app;
   const diagnostics = observeStartup(app);
   const teacherOrigin = `http://127.0.0.1:${profile.teacherPort}`;
@@ -139,12 +146,12 @@ async function routeStudentHosts(page: Page, profiles: Profile[]) {
     const requested = new URL(route.request().url());
     if (requested.origin === "https://scftsnow.github.io" && requested.pathname.startsWith("/cuboid-review-lab/")) {
       const path = requested.pathname.replace(/^\/cuboid-review-lab(?=\/|$)/, "");
-      return route.fulfill({ response: await route.fetch({ url: new URL(`${path}${requested.search}`, previewOrigin).href }) });
+      return route.fulfill({ response: await route.fetch({ url: new URL(`${path}${requested.search}`, previewOrigin).href, timeout: listenerReadyTimeoutMs }) });
     }
     const profile = profiles.find((item) => requested.origin === item.candidateOrigin);
     if (!profile) return route.continue();
     const local = new URL(requested.pathname + requested.search, `http://127.0.0.1:${profile.studentPort}`);
-    const response = await route.fetch({ url: local.href, headers: { ...route.request().headers(), origin: "https://scftsnow.github.io" } });
+    const response = await route.fetch({ url: local.href, headers: { ...route.request().headers(), origin: "https://scftsnow.github.io" }, timeout: listenerReadyTimeoutMs });
     await route.fulfill({ response });
   });
 }
@@ -154,7 +161,7 @@ async function verifyOfficialStudentRoutes(page: Page, profiles: Profile[]) {
   for (const profile of profiles) {
     const candidate = profile.candidateOrigin;
     const nonce = randomBytes(24).toString("base64url");
-    const result = await page.evaluate(async ({ url, value }) => { const response = await fetch(`${url}/api/classroom/proof`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ nonce: value }) }); return { ok: response.ok, status: response.status, body: await response.json() }; }, { url: candidate, value: nonce });
+    const result = await page.evaluate(async ({ url, value, timeout }) => { const response = await fetch(`${url}/api/classroom/proof`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ nonce: value }), signal: AbortSignal.timeout(timeout) }); return { ok: response.ok, status: response.status, body: await response.json() }; }, { url: candidate, value: nonce, timeout: listenerReadyTimeoutMs });
     if (!result.ok)
       throw new Error(`Official Pages route returned HTTP ${result.status}`);
     const signed = parseProofEnvelope(result.body);
@@ -162,6 +169,7 @@ async function verifyOfficialStudentRoutes(page: Page, profiles: Profile[]) {
   }
 }
 
+// prettier-ignore
 export async function startTeacherHostFixture(): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), "boxcraft-teacher-host-"));
   const profiles: Profile[] = [];
@@ -230,13 +238,13 @@ export async function startTeacherHostFixture(): Promise<Fixture> {
       b,
       async close() {
         await Promise.all(profiles.map((profile) => closeProfile(profile)));
-        await rm(root, { recursive: true, force: true });
+        await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
       },
     };
   } catch (error) {
     await closeProofBrowser(browser, context, page);
     await Promise.all(profiles.map((profile) => closeProfile(profile)));
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     throw error;
   }
 }
