@@ -31,21 +31,8 @@ function inviteFromUrl(url: string) {
     signature: envelope.signature,
   }).invite;
 }
-async function post(
-  url: string,
-  route: string,
-  body: unknown,
-  origin?: string,
-) {
-  return fetch(new URL(`/api/classroom/${route}`, url), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(origin ? { Origin: origin } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-}
+// prettier-ignore
+async function post(url: string, route: string, body: unknown, origin?: string) { return fetch(new URL(`/api/classroom/${route}`, url), { method: "POST", headers: { "Content-Type": "application/json", ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify(body) }); }
 async function launchPort(profile: string) {
   return (
     JSON.parse(await readFile(join(profile, "launch.json"), "utf8")) as {
@@ -247,4 +234,16 @@ test.describe("교사 PC 설치 학급", () => {
       } finally { await restarted.close(); }
     } finally { await hosts.close(); }
   });
+  // prettier-ignore
+  test("재시작 뒤 저장된 교사 인증으로 새 QR을 자동 표시한다", async ({ page }) => { const hosts = await startTeacherHostFixture(); try {
+    await page.goto(hosts.a.teacherUrl); await page.getByRole("button", { name: /시작|만들기/ }).click(); await page.getByLabel("학급 이름").fill("이어하기 교실"); await page.getByRole("button", { name: "다음" }).click();
+    await page.getByLabel("이름").fill("담임"); await page.getByRole("button", { name: "선택" }).click(); await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible();
+    const oldUrl = await page.getByRole("link").getAttribute("href"); expect(oldUrl).toBeTruthy(); const oldInvite = inviteFromUrl(oldUrl!); await hosts.a.close(); const restarted = await hosts.a.reopen();
+    try {
+      const [response] = await Promise.all([page.waitForResponse((item) => item.url().endsWith("/api/classroom/share") && item.request().method() === "POST"), page.reload()]);
+      expect(response.ok()).toBeTruthy(); const share = await response.json() as { state: string; studentUrl: string; qrDataUrl: string }, invite = inviteFromUrl(share.studentUrl);
+      expect(share.state).toBe("ready"); expect(invite.classroomId).toBe(oldInvite.classroomId); expect(invite.runId).not.toBe(oldInvite.runId); expect(share.studentUrl).not.toBe(oldUrl);
+      await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); await expect(page.getByRole("link")).toHaveAttribute("href", share.studentUrl); await expect(page.getByLabel("학급 이름")).toHaveCount(0); await expect(page.getByRole("button", { name: /시작|만들기/ })).toHaveCount(0);
+    } finally { await restarted.close(); }
+  } finally { await hosts.close(); } });
 });
