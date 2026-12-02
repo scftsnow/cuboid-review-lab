@@ -24,10 +24,8 @@ const ACL_NATIVE_SOURCE = [
   '  [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string value, uint revision, out IntPtr descriptor, out uint size);',
   '  [DllImport("advapi32.dll")] static extern bool GetSecurityDescriptorDacl(IntPtr descriptor, out bool present, out IntPtr dacl, out bool defaulted);',
   '  [DllImport("advapi32.dll", CharSet=CharSet.Unicode)] static extern uint SetNamedSecurityInfo(string path, int type, uint information, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);',
-  '  [DllImport("advapi32.dll", CharSet=CharSet.Unicode)] static extern uint GetNamedSecurityInfo(string path, int type, uint information, out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr descriptor);',
-  '  [DllImport("advapi32.dll", CharSet=CharSet.Unicode)] static extern bool ConvertSecurityDescriptorToStringSecurityDescriptor(IntPtr descriptor, uint revision, uint information, out IntPtr value, out uint size);',
   '  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr value);',
-  "  public static string ApplyAndReadback(string path, string sid, bool directory) {",
+  "  public static void Apply(string path, string sid, bool directory) {",
   '    string sddl = directory ? "D:P(A;OICI;FA;;;" + sid + ")" : "D:P(A;;FA;;;" + sid + ")";',
   "    IntPtr descriptor; uint size;",
   "    if (!ConvertStringSecurityDescriptorToSecurityDescriptor(sddl, 1, out descriptor, out size)) throw new Win32Exception(Marshal.GetLastWin32Error());",
@@ -37,14 +35,6 @@ const ACL_NATIVE_SOURCE = [
   "      uint error = SetNamedSecurityInfo(path, 1, 0x80000004, IntPtr.Zero, IntPtr.Zero, dacl, IntPtr.Zero);",
   "      if (error != 0) throw new Win32Exception((int)error);",
   "    } finally { LocalFree(descriptor); }",
-  "    IntPtr owner, group, readDacl, sacl, readDescriptor;",
-  "    uint readError = GetNamedSecurityInfo(path, 1, 4, out owner, out group, out readDacl, out sacl, out readDescriptor);",
-  "    if (readError != 0) throw new Win32Exception((int)readError);",
-  "    try {",
-  "      IntPtr value; uint valueSize;",
-  "      if (!ConvertSecurityDescriptorToStringSecurityDescriptor(readDescriptor, 1, 4, out value, out valueSize)) throw new Win32Exception(Marshal.GetLastWin32Error());",
-  "      try { return Marshal.PtrToStringUni(value); } finally { LocalFree(value); }",
-  "    } finally { LocalFree(readDescriptor); }",
   "  }",
   "}",
 ].join("\n");
@@ -55,6 +45,13 @@ type Identity = {
   publicKey: Key;
   sign(bytes: Uint8Array): Promise<Uint8Array>;
 };
+
+function protectionError(cause: string): Error & { code: string } {
+  return Object.assign(
+    new Error("Teacher identity storage protection failed", { cause }),
+    { code: "TEACHER_IDENTITY_PROTECTION_FAILED" },
+  );
+}
 
 function publicKeyFor(privateKeyPem: string): {
   privateKey: ReturnType<typeof createPrivateKey>;
@@ -128,36 +125,68 @@ async function protectPath(path: string, directory: boolean): Promise<void> {
     return;
   }
 
-  const { stdout } = await execFileAsync(
-    "whoami.exe",
-    ["/user", "/fo", "csv", "/nh"],
-    { windowsHide: true },
-  );
+  let stdout: string;
+  try {
+    ({ stdout } = await execFileAsync(
+      "whoami.exe",
+      ["/user", "/fo", "csv", "/nh"],
+      { windowsHide: true, timeout: 10000 },
+    ));
+  } catch (error) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? error.code
+        : undefined;
+    throw protectionError(
+      code === "ETIMEDOUT" ? "sid_lookup_timeout" : "sid_lookup_failed",
+    );
+  }
   const sid = stdout.match(/\bS-1-5-(?:\d+-)*\d+\b/)?.[0];
-  if (!sid) throw new Error("Cannot identify teacher identity owner");
+  if (!sid) throw protectionError("sid_lookup_failed");
   const directoryFlag = directory ? "true" : "false";
   const command = [
     "$ErrorActionPreference='Stop'",
     `Add-Type -TypeDefinition @'\n${ACL_NATIVE_SOURCE}\n'@`,
-    "$actual=[TeacherIdentityAcl]::ApplyAndReadback($env:BOXCRAFT_IDENTITY_ACL_TARGET,$env:BOXCRAFT_IDENTITY_ACL_SID,($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'))",
-    "$inheritance=if($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'){'OICI'}else{''}",
-    "$expected='D:PAI(A;' + $inheritance + ';FA;;;' + $env:BOXCRAFT_IDENTITY_ACL_SID + ')'",
-    "if($actual -ne $expected){throw 'Protected owner-only ACL readback failed'}",
+    "Import-Module -Name (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop",
+    "[TeacherIdentityAcl]::Apply($env:BOXCRAFT_IDENTITY_ACL_TARGET,$env:BOXCRAFT_IDENTITY_ACL_SID,($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'))",
+    "$acl=Get-Acl -LiteralPath $env:BOXCRAFT_IDENTITY_ACL_TARGET",
+    "if(-not $acl.AreAccessRulesProtected){throw 'DACL is not protected'}",
+    "$expectedInheritance=if($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'){[System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit}else{[System.Security.AccessControl.InheritanceFlags]::None}",
+    "$rules=@($acl.Access)",
+    "if($rules.Count -ne 1){throw 'DACL does not contain exactly one access rule'}",
+    "$rule=$rules[0]",
+    "if($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -ne $env:BOXCRAFT_IDENTITY_ACL_SID -or $rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow -or $rule.FileSystemRights -ne [System.Security.AccessControl.FileSystemRights]::FullControl -or $rule.IsInherited -or $rule.InheritanceFlags -ne $expectedInheritance -or $rule.PropagationFlags -ne [System.Security.AccessControl.PropagationFlags]::None){throw 'DACL access rule does not match protected owner-only permissions'}",
     "Write-Output 'ACL_PROTECTED'",
   ].join("\n");
-  await execFileAsync(
-    "powershell.exe",
-    ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command],
-    {
-      windowsHide: true,
-      env: {
-        ...process.env,
-        BOXCRAFT_IDENTITY_ACL_TARGET: path,
-        BOXCRAFT_IDENTITY_ACL_SID: sid,
-        BOXCRAFT_IDENTITY_ACL_DIRECTORY: directoryFlag,
+  let result: { stdout: string };
+  try {
+    result = await execFileAsync(
+      "powershell.exe",
+      ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command],
+      {
+        windowsHide: true,
+        timeout: 10000,
+        env: {
+          ...process.env,
+          BOXCRAFT_IDENTITY_ACL_TARGET: path,
+          BOXCRAFT_IDENTITY_ACL_SID: sid,
+          BOXCRAFT_IDENTITY_ACL_DIRECTORY: directoryFlag,
+        },
       },
-    },
-  );
+    );
+  } catch (error) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? error.code
+        : undefined;
+    throw protectionError(
+      code === "ETIMEDOUT"
+        ? "acl_operation_timeout"
+        : "acl_write_or_readback_failed",
+    );
+  }
+  if (result.stdout.trim() !== "ACL_PROTECTED")
+    throw protectionError("acl_readback_mismatch");
 }
 
 export async function loadTeacherIdentity(
