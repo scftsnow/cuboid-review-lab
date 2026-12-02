@@ -10,7 +10,6 @@ type ProgressRow = {
   name: string;
   workshops: Array<{ topicId: string; confirmedQuizIds: string[] }>;
 };
-
 const SAMPLE_MS = 260;
 const SOLID_DOOR = "1번 · 직육면체와 정육면체";
 const TOPIC_TITLES = [
@@ -20,26 +19,19 @@ const TOPIC_TITLES = [
   "정육면체 전개도",
   "직육면체 전개도",
 ];
-async function readDoor(page: Page): Promise<string | null> {
-  return await page
-    .locator(".village-action span")
-    .evaluateAll(
-      (nodes) =>
-        nodes.map((node) => node.textContent?.trim()).find(Boolean) ?? null,
-    );
-}
-
+// prettier-ignore
+const readDoor = (page: Page) => page.locator(".village-action span").evaluateAll(nodes => nodes.map(node => node.textContent?.trim()).find(Boolean) ?? null);
 async function touch(
   page: Page,
   cdp: CDPSession,
-  joystick: Locator,
+  center: { x: number; y: number },
   dx: number,
   dy: number,
   wait: number,
+  pose?: { current: Pose | null },
+  observation?: ReturnType<typeof observeClassroomPresence>,
 ): Promise<void> {
-  const box = await joystick.boundingBox();
-  if (!box) throw new Error("이동 조이스틱을 찾지 못했어요.");
-  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const before = pose?.current;
   try {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
@@ -56,9 +48,16 @@ async function touch(
       touchPoints: [],
     });
   }
-  await page.waitForTimeout(SAMPLE_MS);
+  if (pose && observation && before) {
+    const frame = await observation.waitForPose(
+      (next) =>
+        next.area === "village" &&
+        (Math.hypot(next.x - before.x, next.z - before.z) > 0.001 ||
+          Math.abs(next.yaw - before.yaw) > 0.001),
+    );
+    pose.current = { x: frame.x, z: frame.z, yaw: frame.yaw };
+  } else await page.waitForTimeout(SAMPLE_MS);
 }
-
 async function enterSolidWorkshop(
   page: Page,
   pose: { current: Pose | null },
@@ -66,6 +65,9 @@ async function enterSolidWorkshop(
 ): Promise<Locator> {
   const joystick = page.getByRole("group", { name: "이동 조이스틱" });
   const cdp = await page.context().newCDPSession(page);
+  const box = await joystick.boundingBox();
+  if (!box) throw new Error("이동 조이스틱을 찾지 못했어요.");
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const door = { title: SOLID_DOOR, x: 0, z: -11.85 };
   for (const [x, z] of workshopWaypoints(pose.current!, door)) {
     for (let i = 0; i < 38; i += 1) {
@@ -88,19 +90,19 @@ async function enterSolidWorkshop(
         await touch(
           page,
           cdp,
-          joystick,
+          center,
           error > 0 ? -strength : strength,
           0,
           wait,
+          pose,
+          observation,
         );
-        pose.current = observation.lastPose("village");
       } else {
         const wait = Math.min(
           1050,
           Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45),
         );
-        await touch(page, cdp, joystick, 0, -42, wait);
-        pose.current = observation.lastPose("village");
+        await touch(page, cdp, center, 0, -42, wait, pose, observation);
       }
     }
   }
@@ -108,7 +110,7 @@ async function enterSolidWorkshop(
   await page.getByRole("button", { name: "들어가기" }).tap();
   const bench = page.getByRole("button", { name: "작업대 열기" });
   for (let i = 0; i < 16 && !(await bench.isVisible()); i += 1)
-    await touch(page, cdp, joystick, 0, -42, 560);
+    await touch(page, cdp, center, 0, -42, 560);
   await bench.tap();
   const panel = page.locator("aside.workbench-panel");
   return panel;
