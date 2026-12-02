@@ -38,21 +38,25 @@ test.describe("교사 학급 관리", () => {
     const suffix = Date.now().toString(36);
     const className = `반${suffix.slice(-5)}`;
     const renamed = `별${suffix.slice(-5)}`;
+    await teacher.goto("/teacher/");
+    await teacher.getByRole("button", { name: "시작하기" }).tap();
+    await teacher.getByLabel("학급 이름", { exact: true }).fill(className);
+    await teacher.getByRole("button", { name: "다음", exact: true }).tap();
+    await teacher.getByLabel("이름", { exact: true }).fill("담임 선생님");
+    const selectTeacherAvatar = teacher.getByRole("button", {
+      name: "선택",
+      exact: true,
+    });
+    await expect(selectTeacherAvatar).toBeEnabled();
     const [teacherSessionResponse] = await Promise.all([
       teacher.waitForResponse(
         (response) =>
           response.url().endsWith("/api/classroom/create") &&
           response.request().method() === "POST",
       ),
-      (async () => {
-        await teacher.goto("/teacher/");
-        await teacher.getByRole("button", { name: "시작하기" }).tap();
-        await teacher.getByLabel("학급 이름", { exact: true }).fill(className);
-        await teacher.getByRole("button", { name: "다음", exact: true }).tap();
-        await teacher.getByLabel("이름", { exact: true }).fill("담임 선생님");
-        await teacher.getByRole("button", { name: "선택", exact: true }).tap();
-      })(),
+      selectTeacherAvatar.tap(),
     ]);
+    expect(teacherSessionResponse.ok()).toBeTruthy();
     const teacherSession = (await teacherSessionResponse.json()) as Session;
     const sameRoomStudent = await post<Session>(teacher, "join", {
       className,
