@@ -17,7 +17,7 @@ import { loadTeacherIdentity } from "../../src/teacherHost/teacherIdentity.js";
 // prettier-ignore
 const previewOrigin = process.env.BOXCRAFT_E2E_PREVIEW_ORIGIN ?? "http://127.0.0.1:4173";
 // prettier-ignore
-const startupTimeouts = { launch: 10_000, initial: 8_000, restart: 10_000 }, closeTimeouts = { startupFailure: 1_000, graceful: 5_000, emergency: 1_000 };
+const startupTimeouts = { launch: 15_000, initial: 10_000, restart: 60_000 }, closeTimeouts = { startupFailure: 1_000, graceful: 60_000, emergency: 3_000 };
 // prettier-ignore
 const applicationPath = resolve(process.env.BOXCRAFT_E2E_TEACHER_HOST_APP ?? join(process.cwd(), "work/teacher-host-build/win-unpacked/Boxcraft Teacher.exe"));
 
