@@ -130,10 +130,9 @@ function errorCode(error: unknown, stage: StartupStage) {
 
 function showStartupFailure(stage: StartupStage, code: string) {
   console.error(`TEACHER_HOST_STARTUP_FAILED stage=${stage} code=${code}`);
-  dialog.showErrorBox(
-    "박스크래프트 교사 호스트",
-    `${STAGE_LABELS[stage]} 단계에서 시작하지 못했습니다. 오류 코드: ${code}`,
-  );
+  const message = `${STAGE_LABELS[stage]} 단계에서 시작하지 못했습니다. 오류 코드: ${code}`;
+  if (process.env.BOXCRAFT_E2E_MODE !== "1")
+    dialog.showErrorBox("박스크래프트 교사 호스트", message);
 }
 function focusTeacherWindow() {
   if (!teacherWindow || teacherWindow.isDestroyed()) return;
