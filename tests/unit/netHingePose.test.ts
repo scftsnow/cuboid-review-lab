@@ -187,16 +187,28 @@ function expectPose(layout: NetLayout, amount: number, label: string): void {
 
 function expectClassification(kind: WorkshopNetKind): void {
   const cases = workshopNetCases(kind);
-  expect(cases.classify).toHaveLength(3);
-  cases.classify.forEach((layout, index) => {
+  expect(cases.classify).toHaveLength(4);
+  const classifications = cases.classify.map((layout) => {
     const folded = foldNetLayout(layout);
-    const closed =
-      folded.ok && validateNetLayout(layout).ok && folded.faces.length === 6;
-    expect(closed, `${kind} classify ${index}`).toBe(index < 2);
+    return (
+      folded.ok && validateNetLayout(layout).ok && folded.faces.length === 6
+    );
   });
+  expect(classifications).toEqual([true, true, false, false]);
+
+  const overlap = cases.classify[2];
+  cases.classify.forEach((layout, index) => {
+    expect(classifications[index], `${kind} classify ${index}`).toBe(index < 2);
+  });
+  expect(foldNetLayout(overlap).reasons.map((reason) => reason.code)).toContain(
+    "FACE_OVERLAP_3D",
+  );
+
+  const detached = cases.classify.at(3);
+  if (!detached) throw new Error(`${kind} missing detached classification`);
   expect(
-    foldNetLayout(cases.classify[2]).reasons.map((reason) => reason.code),
-  ).toContain("FACE_OVERLAP_3D");
+    foldNetLayout(detached).reasons.map((reason) => reason.code),
+  ).toContain("DISCONNECTED_FACE");
 }
 
 describe("evaluateNetHinges", () => {
