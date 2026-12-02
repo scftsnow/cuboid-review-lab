@@ -129,14 +129,9 @@ export function createWorkshopModel(
     display.position.copy(home);
     display.rotation.set(0, yaw, 0);
     display.scale.setScalar(scale);
-    const fit = frameCanvas(
-      display,
-      source,
-      camera,
-      scale,
-      benchMounted,
-      canvas,
-    );
+    const fit = fixedCenter
+      ? null
+      : frameCanvas(display, source, camera, scale, benchMounted, canvas);
     if (fit) {
       canvasTransform = canvas.style.transform;
       canvasOrigin = canvas.style.transformOrigin;
@@ -145,6 +140,11 @@ export function createWorkshopModel(
     }
     for (const part of [...source.children]) display.add(part);
     refreshBounds(true);
+    if (benchMounted && fixedCenter) {
+      camera.updateMatrixWorld(true);
+      const center = display.position.clone().project(camera).setY(0.27);
+      display.position.copy(center.unproject(camera));
+    }
     for (const part of pickables) {
       if (part instanceof Mesh && part.material instanceof MeshBasicMaterial) {
         original.set(part.material, {
