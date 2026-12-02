@@ -5,6 +5,7 @@ import type { NetLayout } from "../../src/geometry/netLayout";
 import { rectOf } from "../../src/geometry/netLayoutGeometry";
 import { workshopNetCases } from "../../src/lesson/workshopNetCases";
 import { buildNetMatchChallenges } from "../../src/lesson/workshopNetMatch";
+import { workshopNetDrawingCases } from "../../src/lesson/workshopNetDrawingCases";
 import { foldPoseCenter } from "../../src/scene/foldPoseCenter";
 
 function footprint(layout: NetLayout): string {
@@ -49,7 +50,13 @@ for (const kind of ["cube", "cuboid"] as const) {
           : face,
       ),
     };
-    const classification = [...classify, subtlyMisaligned].map((layout) =>
+    const classificationCases = [
+      classify[0],
+      classify[1],
+      classify[2],
+      subtlyMisaligned,
+    ];
+    const classification = classificationCases.map((layout) =>
       foldNetLayout(layout),
     );
 
@@ -66,12 +73,25 @@ for (const kind of ["cube", "cuboid"] as const) {
     expect(foldNetLayout(completed).ok).toBe(true);
     expect(
       new Set([...observe, ...classify, completed].map(footprint)).size,
-    ).toBe(7);
+    ).toBe(8);
+  });
+
+  it(`${kind} drawing prompts complete to two distinct nets`, () => {
+    const drawingCompletions = workshopNetDrawingCases(kind).map(
+      ({ layout, missingFaces }) => ({
+        ...layout,
+        faces: [...layout.faces, ...missingFaces],
+      }),
+    );
+    expect(
+      drawingCompletions.map((layout) => foldNetLayout(layout).ok),
+    ).toEqual([true, true]);
+    expect(new Set(drawingCompletions.map(footprint)).size).toBe(2);
   });
 
   it(`${kind} provides four distinct correspondence nets with valid answers`, () => {
-    const { observe, classify, match } = workshopNetCases(kind);
-    const nets = [observe[0], observe[1], classify[0], classify[1]];
+    const { match, correspond } = workshopNetCases(kind);
+    const nets = correspond.map(({ layout }) => layout);
     expect(new Set(nets.map(footprint)).size).toBe(4);
     for (const layout of nets) {
       const fold = foldNetLayout(layout);
@@ -79,6 +99,12 @@ for (const kind of ["cube", "cuboid"] as const) {
       expect(fold.correspondence.edges.length).toBeGreaterThan(0);
       expect(fold.correspondence.vertices.length).toBeGreaterThan(0);
     }
+    expect(correspond.map(({ kind: matchKind }) => matchKind)).toEqual([
+      "edge",
+      "edge",
+      "vertex",
+      "vertex",
+    ]);
     const matchFold = foldNetLayout(match);
     const challenges = buildNetMatchChallenges(match, matchFold);
     expect(
