@@ -23,13 +23,11 @@ type TestLaunchConfig = {
   studentPageUrl: string;
   candidateOrigin: string;
 };
-
 type TestTransport = {
   candidateOrigin: string;
   closed: Promise<void>;
   close(): Promise<void>;
 };
-
 function readTestLaunchConfig(): TestLaunchConfig | null {
   const argument = process.argv.find((value) =>
     value.startsWith("--boxcraft-test-config="),
@@ -68,7 +66,6 @@ function readTestLaunchConfig(): TestLaunchConfig | null {
   }
   return value as TestLaunchConfig;
 }
-
 function createTestTransport(candidateOrigin: string): TestTransport {
   let finish!: () => void;
   const closed = new Promise<void>((resolve) => {
@@ -85,7 +82,6 @@ function createTestTransport(candidateOrigin: string): TestTransport {
     },
   };
 }
-
 function createLocalProofFetch(studentOrigin: string): typeof fetch {
   return async (input, init) => {
     const requested = new URL(
@@ -116,6 +112,8 @@ const ownsInstance = app.requestSingleInstanceLock();
 let teacherWindow: BrowserWindow | null = null;
 let host: Awaited<ReturnType<typeof startTeacherHost>> | null = null;
 let closingHost = false;
+// prettier-ignore
+const logTestLifecycle = (phase: string, elapsedMs: number) => testLaunch && console.info("TH_LIFECYCLE", phase, elapsedMs.toFixed(1));
 function errorCode(error: unknown, stage: StartupStage) {
   const issue = error as NodeJS.ErrnoException;
   if (stage === "configuration" && issue.code) return String(issue.code);
@@ -137,13 +135,11 @@ function showStartupFailure(stage: StartupStage, code: string) {
     `${STAGE_LABELS[stage]} 단계에서 시작하지 못했습니다. 오류 코드: ${code}`,
   );
 }
-
 function focusTeacherWindow() {
   if (!teacherWindow || teacherWindow.isDestroyed()) return;
   if (teacherWindow.isMinimized()) teacherWindow.restore();
   teacherWindow.focus();
 }
-
 async function openTeacherWindow() {
   let stage: StartupStage = "configuration";
   try {
@@ -206,12 +202,15 @@ async function openTeacherWindow() {
     throw error;
   }
 }
-
 async function closeOwnedHost() {
   if (!host || closingHost) return;
   closingHost = true;
+  const closeStartedAt = performance.now();
+  logTestLifecycle("host-close-start", closeStartedAt);
   try {
     await host.close();
+    // prettier-ignore
+    logTestLifecycle("host-close-complete-ms", performance.now() - closeStartedAt);
   } catch {
     console.error("TEACHER_HOST_CLOSE_FAILED");
   } finally {
@@ -240,11 +239,12 @@ if (!ownsInstance) {
 
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {
-    if (testLaunch) console.info("pre", process.pid, Date.now());
+    logTestLifecycle("before-quit-ms", performance.now());
     if (!host) return;
     event.preventDefault();
     if (closingHost) return;
     void closeOwnedHost().finally(() => app.quit());
   });
-  app.on("will-quit", () => testLaunch && console.log(process.pid, Date.now()));
+  // prettier-ignore
+  app.on("will-quit", () => logTestLifecycle("will-quit-ms", performance.now()));
 }
