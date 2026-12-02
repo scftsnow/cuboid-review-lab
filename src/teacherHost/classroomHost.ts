@@ -41,6 +41,7 @@ function listen(server: Server, port: number): Promise<number> {
 async function closeServer(server: Server | null) { if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve())); }
 
 const localOrigin = (port: number) => `http://${TEACHER_LOOPBACK_HOST}:${port}`;
+const candidateProofWindowMs = 15_000;
 
 function handler(
   routes: ReturnType<typeof createClassroomRoutes>,
@@ -72,14 +73,15 @@ async function proveCandidate(
 ) {
   const nonce = randomBytes(32).toString("base64url");
   const proofUrl = new URL("/api/classroom/proof", origin).href;
-  const response = await fetcher(proofUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Origin: allowedOrigin },
-    body: JSON.stringify({ nonce }),
-    credentials: "omit",
-    redirect: "error",
-    cache: "no-store",
-  });
+  const deadline = Date.now() + candidateProofWindowMs;
+  let response: Response;
+  // prettier-ignore
+  for (;;) { try { response = await fetcher(proofUrl, { method: "POST", headers: { "Content-Type": "application/json", Origin: allowedOrigin }, body: JSON.stringify({ nonce }), credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) }); break; } catch (error) {
+    let cause: unknown = error; while (typeof cause === "object" && cause !== null && "cause" in cause) cause = (cause as { cause?: unknown }).cause;
+    const code = typeof cause === "object" && cause !== null && "code" in cause ? (cause as { code?: unknown }).code : null;
+    const remaining = deadline - Date.now(); if ((code !== "ENOTFOUND" && code !== "EAI_AGAIN") || remaining <= 0) throw error;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(500, remaining)));
+  } }
   if (
     !response.ok ||
     response.redirected ||
