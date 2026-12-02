@@ -174,9 +174,16 @@ export async function verifySketchWorkshopFlow(
     });
   }
   async function style(value: string) {
-    await activity
-      .locator(`[data-testid="sketch-line-style"][data-style="${value}"]`)
-      .tap();
+    const control = activity.locator(
+      `[data-testid="sketch-line-style"][data-style="${value}"]`,
+    );
+    await expect(async () => {
+      if ((await control.getAttribute("aria-pressed")) !== "true")
+        await control.tap();
+      await expect(control).toHaveAttribute("aria-pressed", "true", {
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 7000 });
   }
   try {
     for (const [index, [view, ...segments]] of draw.entries()) {
