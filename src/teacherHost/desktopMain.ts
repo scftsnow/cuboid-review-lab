@@ -113,7 +113,7 @@ let teacherWindow: BrowserWindow | null = null;
 let host: Awaited<ReturnType<typeof startTeacherHost>> | null = null;
 let closingHost = false;
 // prettier-ignore
-const logTestLifecycle = (phase: string, elapsedMs: number) => testLaunch && console.info("TH_LIFECYCLE", phase, elapsedMs.toFixed(1));
+const logTestLifecycle = (phase: string, elapsedMs: number) => testLaunch && console.error("TH_LIFECYCLE", phase, elapsedMs.toFixed(1));
 function errorCode(error: unknown, stage: StartupStage) {
   const issue = error as NodeJS.ErrnoException;
   if (stage === "configuration" && issue.code) return String(issue.code);
