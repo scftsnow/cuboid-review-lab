@@ -22,7 +22,6 @@ export function WorkshopNetIntroduction({
           foldResult={foldNetLayout(example)}
           foldProgress={0}
           studyScale={WORKSHOP_NET_STUDY_SCALE}
-          fixedView
           readOnly
         />,
         visualTarget,
