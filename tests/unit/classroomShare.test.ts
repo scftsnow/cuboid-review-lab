@@ -130,7 +130,7 @@ async function statusOf(...args: Parameters<typeof request>) {
 }
 
 describe("classroom sharing", () => {
-  it("signs a ready-run QR, expires it after 15 minutes, and refuses the previous run", async () => {
+  it("signs a ready-run QR, expires it after 24 hours, and refuses the previous run", async () => {
     const { publicKey, share, advance } = fixture();
     share.setRun({ runId: "run-1", origin: tunnelOrigin, state: "candidate" });
     expect(await share.issue("teacher-a")).toEqual({ state: "starting" });
@@ -140,7 +140,7 @@ describe("classroom sharing", () => {
     });
     const first = await share.issue("teacher-a");
     if (first.state !== "ready") throw new Error("invite setup failed");
-    expect(first.expiresAt).toBe(1_900_000);
+    expect(first.expiresAt).toBe(87_400_000);
     const qr = new URL(first.studentUrl);
     expect(`${qr.origin}${qr.pathname}`).toBe(studentPage);
     const envelope = JSON.parse(
@@ -160,7 +160,7 @@ describe("classroom sharing", () => {
     const second = await share.issue("teacher-a");
     expect(second.state).toBe("ready");
     const secondCode = inviteCodeOf(second.studentUrl as string);
-    advance(899_999);
+    advance(86_399_999);
     expect(share.requireInvite(secondCode).classroomId).toBe(roomId("room-a"));
     advance(1);
     expect(() => share.requireInvite(secondCode)).toThrow();
