@@ -192,6 +192,7 @@ export function TeacherProgress({ session }: { session: ClassroomSession }) {
           session={session}
           students={students}
           onStudentKicked={handleStudentKicked}
+          open={open}
         />
         {loading && !loaded ? (
           <p role="status">학생 진행도를 불러오는 중이에요.</p>

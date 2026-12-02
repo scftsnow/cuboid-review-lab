@@ -13,6 +13,7 @@ type Props = {
   session: ClassroomSession;
   students: StudentProgressRow[];
   onStudentKicked: (memberId: string) => void;
+  open?: boolean;
 };
 
 async function postAdmin<T>(route: string, payload: object): Promise<T> {
@@ -61,6 +62,7 @@ export function TeacherClassroomAdmin({
   session,
   students,
   onStudentKicked,
+  open = true,
 }: Props) {
   const [className, setClassName] = useState(session.className);
   const [draftName, setDraftName] = useState(session.className);
@@ -74,8 +76,9 @@ export function TeacherClassroomAdmin({
   }, [session.id, session.className]);
 
   useEffect(() => {
-    if (session.role !== "teacher") return;
+    if (!open || session.role !== "teacher") return;
     let active = true;
+    setFeedback("");
     void listClassroomWorks(session.token)
       .then((result) => {
         const rows = (result as unknown as { works?: unknown }).works;
@@ -87,7 +90,7 @@ export function TeacherClassroomAdmin({
     return () => {
       active = false;
     };
-  }, [session.id, session.role, session.token]);
+  }, [open, session.id, session.role, session.token]);
 
   if (session.role !== "teacher") return null;
 
