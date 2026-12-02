@@ -10,6 +10,7 @@ export type NetFoldMotion = {
 };
 
 type Endpoint = 0 | 1;
+type NetFoldMotionOptions = { foldedHoldMs?: number };
 
 const FULL_TRAVEL_MS = 850;
 
@@ -19,10 +20,12 @@ function clamp(value: number): number {
 
 export function useNetFoldMotion(
   onMotionSettled?: (progress: 0 | 1) => void,
+  { foldedHoldMs = 0 }: NetFoldMotionOptions = {},
 ): NetFoldMotion {
   const [progress, setProgress] = useState(0);
   const progressRef = useRef(0);
   const frameRef = useRef<number | null>(null);
+  const holdRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const generationRef = useRef(0);
   const settledRef = useRef(onMotionSettled);
 
@@ -35,6 +38,10 @@ export function useNetFoldMotion(
     if (frameRef.current !== null) {
       cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
+    }
+    if (holdRef.current !== null) {
+      clearTimeout(holdRef.current);
+      holdRef.current = null;
     }
   }, []);
 
@@ -77,12 +84,24 @@ export function useNetFoldMotion(
         }
         frameRef.current = null;
         commit(target);
+        const holdMs = Number.isFinite(foldedHoldMs)
+          ? Math.max(0, foldedHoldMs)
+          : 0;
+        if (target === 1 && holdMs > 0) {
+          holdRef.current = setTimeout(() => {
+            holdRef.current = null;
+            if (generationRef.current === generation) {
+              settledRef.current?.(target);
+            }
+          }, holdMs);
+          return;
+        }
         settledRef.current?.(target);
       };
 
       frameRef.current = requestAnimationFrame(step);
     },
-    [cancelMotion, commit],
+    [cancelMotion, commit, foldedHoldMs],
   );
 
   const fold = useCallback(() => animateTo(1), [animateTo]);
@@ -99,6 +118,10 @@ export function useNetFoldMotion(
       if (frameRef.current !== null) {
         cancelAnimationFrame(frameRef.current);
         frameRef.current = null;
+      }
+      if (holdRef.current !== null) {
+        clearTimeout(holdRef.current);
+        holdRef.current = null;
       }
     },
     [],
