@@ -72,9 +72,7 @@ async function joinPresenceStudent(
   pose: PlayerPose,
 ) {
   const presence = watchPresence(page);
-  await page.goto("/student/");
-  expect(new URL(page.url()).origin).toBe("http://127.0.0.1:4173");
-  await page.setContent("<!doctype html><title>Classroom peer</title>");
+  await usePreviewPresencePage(page);
   const response = await page.request.post("/api/classroom/join", {
     data: { className, name, avatarId: "robot" },
   });
@@ -94,15 +92,17 @@ async function sendPresencePose(page: Page, token: string, pose: PlayerPose) {
   await page.evaluate(
     ({ token, pose }) => new Promise<void>((resolve, reject) => {
       const socket = new WebSocket(`ws://${location.host}/api/classroom/presence`);
+      let poseSent = false;
+      const timer = window.setTimeout(() => reject(new Error("presence pose was not observed")), 10_000);
+      const finish = (error?: Error) => { window.clearTimeout(timer); if (error) reject(error); else resolve(); };
       socket.onopen = () => socket.send(JSON.stringify({ type: "auth", token }));
       socket.onmessage = ({ data }) => {
         const frame = JSON.parse(String(data)) as { type: string };
-        if (frame.type === "ready") {
-          socket.send(JSON.stringify({ type: "pose", ...pose }));
-          resolve();
-        } else if (frame.type === "error") reject(new Error("presence authentication failed"));
+        if (frame.type === "ready") { socket.send(JSON.stringify({ type: "pose", ...pose })); poseSent = true; }
+        else if (frame.type === "peers" && poseSent) finish();
+        else if (frame.type === "error") finish(new Error("presence authentication failed"));
       };
-      socket.onerror = () => reject(new Error("presence connection failed"));
+      socket.onerror = () => finish(new Error("presence connection failed"));
     }),
     { token, pose },
   );
@@ -127,7 +127,6 @@ async function nudge(page: Page) {
 
 test.describe("교실 presence", () => {
   test.skip(({ browserName }) => browserName !== "chromium");
-
   test("same-room peers use authenticated sockets, isolate other rooms, and reconnect", async ({
     browser,
   }) => {
@@ -193,7 +192,6 @@ test.describe("교실 presence", () => {
       await expect.poll(() => other.presence.memberId()).toBeTruthy();
       const studentAId = first.presence.memberId()!;
       const studentA2Id = second.presence.memberId()!;
-
       await sendPresencePose(teacherA, sessionA.token, {
         area: "village",
         x: -2,
@@ -221,7 +219,6 @@ test.describe("교실 presence", () => {
         second.presence.httpPosts(),
         other.presence.httpPosts(),
       ]).toEqual([0, 0, 0, 0, 0]);
-
       const previousReadyCount = first.presence.readyMembers().length;
       const disconnect = disconnectStudentSocket;
       expect(disconnect).toBeDefined();
