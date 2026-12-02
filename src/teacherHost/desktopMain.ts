@@ -204,7 +204,7 @@ async function closeOwnedHost() {
   if (!host || closingHost) return;
   closingHost = true;
   const closeStartedAt = performance.now();
-  logTestLifecycle("host-close-start", closeStartedAt);
+  logTestLifecycle("host-close-start-ms", 0);
   try {
     await host.close();
     // prettier-ignore
