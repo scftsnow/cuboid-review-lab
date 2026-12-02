@@ -39,19 +39,14 @@ function frameCanvas(
   benchMounted: boolean,
   canvas: HTMLCanvasElement,
 ): string | null {
-  if (
-    !benchMounted ||
-    !(camera instanceof PerspectiveCamera) ||
-    camera.aspect > NARROW_VIEW_ASPECT_MAX
-  )
-    return null;
+  if (!benchMounted || !(camera instanceof PerspectiveCamera)) return null;
+  if (camera.aspect > NARROW_VIEW_ASPECT_MAX) return null;
   camera.updateMatrixWorld();
   source.updateMatrixWorld(true);
   const bounds = new Box3().setFromObject(source);
-  if (bounds.isEmpty()) return null;
   const width = canvas.clientWidth || canvas.width;
   const height = canvas.clientHeight || canvas.height;
-  if (width <= 0 || height <= 0) return null;
+  if (bounds.isEmpty() || width <= 0 || height <= 0) return null;
   const center = bounds
     .getCenter(new Vector3())
     .multiplyScalar(scale)
@@ -99,17 +94,19 @@ export function createWorkshopModel(
     MeshBasicMaterial,
     { color: number; opacity: number }
   >();
-  let canvasTransform: string | null = null;
-  let canvasOrigin: string | null = null;
-  let detach: (() => void) | undefined;
-  let currentSource: Scene | undefined;
+  let canvasTransform: string | null = null,
+    canvasOrigin: string | null = null;
+  let detach: (() => void) | undefined, currentSource: Scene | undefined;
+  let rotationOptions = { fixedCenter: false, allowed: true };
 
-  function refreshBounds() {
+  function refreshBounds(force = false) {
     if (!benchMounted || !currentSource) return;
+    if (rotationOptions.fixedCenter && !force) return;
     display.position.y = workshopModelHeight(display, home.y);
   }
 
   function rotate(deltaX: number, deltaY: number) {
+    if (!rotationOptions.allowed) return;
     display.rotation.y += deltaX * 0.008;
     display.rotation.x += deltaY * 0.008;
     refreshBounds();
@@ -123,8 +120,11 @@ export function createWorkshopModel(
     attachPointer,
     scale = 1,
     yaw = -0.54,
+    fixedRotationCenter: fixedCenter = false,
+    allowRotation: canRotate = true,
   }: StudyModel) {
     clear();
+    rotationOptions = { fixedCenter, allowed: canRotate };
     currentSource = source;
     display.position.copy(home);
     display.rotation.set(0, yaw, 0);
@@ -144,7 +144,7 @@ export function createWorkshopModel(
       canvas.style.transform = fit;
     }
     for (const part of [...source.children]) display.add(part);
-    refreshBounds();
+    refreshBounds(true);
     for (const part of pickables) {
       if (part instanceof Mesh && part.material instanceof MeshBasicMaterial) {
         original.set(part.material, {
