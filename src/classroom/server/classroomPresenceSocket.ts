@@ -9,7 +9,10 @@ import {
 import type { createClassroomDirectory } from "./classroomDirectory";
 
 type Directory = ReturnType<typeof createClassroomDirectory>;
-type PresenceDirectory = Pick<Directory, "authenticate" | "present">;
+type PresenceDirectory = Pick<
+  Directory,
+  "authenticate" | "present" | "onStudentKicked"
+>;
 type Session = {
   token: string;
   memberId: string;
@@ -89,6 +92,15 @@ export function attachClassroomPresenceSocket(
   const sockets = new Map<WebSocket, Session>();
   const activeSockets = new Map<string, WebSocket>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const unsubscribeFromStudentKicks = directory.onStudentKicked((memberId) => {
+    for (const [client, session] of sockets) {
+      if (session.memberId !== memberId) continue;
+      fail(client, "CLASSROOM_FORBIDDEN");
+      sockets.delete(client);
+      if (activeSockets.get(memberId) === client)
+        activeSockets.delete(memberId);
+    }
+  });
 
   function reject(socket: import("node:stream").Duplex, status: number) {
     socket.write(
@@ -222,6 +234,7 @@ export function attachClassroomPresenceSocket(
   return {
     async close() {
       server.off("upgrade", handleUpgrade);
+      unsubscribeFromStudentKicks();
       for (const client of wss.clients) client.terminate();
       sockets.clear();
       activeSockets.clear();
