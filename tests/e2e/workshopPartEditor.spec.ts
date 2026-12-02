@@ -94,8 +94,8 @@ async function openPartEditor(page: Page) {
   );
   const cdp = await page.context().newCDPSession(page);
   try {
-    await walkFountain(page, cdp, pose, "명예의 전당 열기");
-    await button(page, "명예의 전당 열기").tap();
+    await walkFountain(page, cdp, pose, "작품 전시장 열기");
+    await button(page, "작품 전시장 열기").tap();
   } finally {
     await cdp.detach();
   }
@@ -103,7 +103,7 @@ async function openPartEditor(page: Page) {
   return member;
 }
 
-test("명예의 전당에서 받은 박스를 꾸미고 다시 열어 수정한다", async ({
+test("작품 전시장에서 받은 박스를 꾸미고 다시 열어 수정한다", async ({
   page,
 }) => {
   test.setTimeout(900_000);
