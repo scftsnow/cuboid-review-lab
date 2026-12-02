@@ -35,30 +35,64 @@ function footprint(layout: NetLayout): string {
 }
 
 for (const kind of ["cube", "cuboid"] as const) {
-  it(`${kind} uses distinct examples across observation, classification and drawing`, () => {
+  it(`${kind} classifies valid, overlapping and subtly misaligned nets`, () => {
     const { observe, classify, draw } = workshopNetCases(kind);
     const completed = {
       ...draw.layout,
       faces: [...draw.layout.faces, draw.missingFace],
     };
+    const subtlyMisaligned = {
+      ...classify[1],
+      faces: classify[1].faces.map((face, index) =>
+        index === 0
+          ? { ...face, origin: { ...face.origin, x: face.origin.x + 0.01 } }
+          : face,
+      ),
+    };
+    const classification = [...classify, subtlyMisaligned].map((layout) =>
+      foldNetLayout(layout),
+    );
+
+    expect(classification.map(({ ok }) => ok)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(classification[2].reasons.map(({ code }) => code)).toContain(
+      "FACE_OVERLAP_3D",
+    );
+    expect(classification[3].reasons).not.toHaveLength(0);
+    expect(foldNetLayout(completed).ok).toBe(true);
     expect(
       new Set([...observe, ...classify, completed].map(footprint)).size,
     ).toBe(7);
   });
 
-  it(`${kind} asks for one segment and two points that coincide`, () => {
-    const { match } = workshopNetCases(kind);
-    const fold = foldNetLayout(match);
-    const challenges = buildNetMatchChallenges(match, fold);
+  it(`${kind} provides four distinct correspondence nets with valid answers`, () => {
+    const { observe, classify, match } = workshopNetCases(kind);
+    const nets = [observe[0], observe[1], classify[0], classify[1]];
+    expect(new Set(nets.map(footprint)).size).toBe(4);
+    for (const layout of nets) {
+      const fold = foldNetLayout(layout);
+      expect(fold.ok).toBe(true);
+      expect(fold.correspondence.edges.length).toBeGreaterThan(0);
+      expect(fold.correspondence.vertices.length).toBeGreaterThan(0);
+    }
+    const matchFold = foldNetLayout(match);
+    const challenges = buildNetMatchChallenges(match, matchFold);
     expect(
-      challenges.map(({ kind, answerIds }) => [kind, answerIds.length]),
+      challenges.map(({ kind: challengeKind, answerIds }) => [
+        challengeKind,
+        answerIds.length,
+      ]),
     ).toEqual([
       ["edge", 1],
       ["vertex", 2],
     ]);
     const [edge, vertex] = challenges;
     expect(
-      fold.correspondence.edges.some(({ positions2d }) => {
+      matchFold.correspondence.edges.some(({ positions2d }) => {
         const ids = positions2d.map(
           ({ faceId, edgeIndex }) => `${faceId}:edge:${edgeIndex}`,
         );
@@ -66,7 +100,7 @@ for (const kind of ["cube", "cuboid"] as const) {
       }),
     ).toBe(true);
     expect(
-      fold.correspondence.vertices.some(({ positions2d }) => {
+      matchFold.correspondence.vertices.some(({ positions2d }) => {
         const ids = positions2d.map(
           ({ faceId, vertexIndex }) => `${faceId}:vertex:${vertexIndex}`,
         );
