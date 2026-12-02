@@ -10,6 +10,7 @@ type ProgressRow = {
   name: string;
   workshops: Array<{ topicId: string; confirmedQuizIds: string[] }>;
 };
+const SAMPLE_MS = 260;
 const SOLID_DOOR = "1번 · 직육면체와 정육면체";
 const TOPIC_TITLES = [
   "직육면체와 정육면체",
@@ -29,37 +30,33 @@ async function touch(
   wait: number,
   pose?: { current: Pose | null },
   observation?: ReturnType<typeof observeClassroomPresence>,
-  touchActive?: { current: boolean },
 ): Promise<void> {
   const before = pose?.current;
-  if (!touchActive || !touchActive.current) {
+  try {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
       touchPoints: [center],
     });
-    if (touchActive) touchActive.current = true;
-  }
-  try {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchMove",
       touchPoints: [{ x: center.x + dx, y: center.y + dy }],
     });
     await page.waitForTimeout(wait);
   } finally {
-    if (!touchActive)
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchEnd",
-        touchPoints: [],
-      });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
   }
   if (pose && observation && before) {
-    pose.current = await observation.waitForPose(
+    const frame = await observation.waitForPose(
       (next) =>
         next.area === "village" &&
         (Math.hypot(next.x - before.x, next.z - before.z) > 0.001 ||
           Math.abs(next.yaw - before.yaw) > 0.001),
     );
-  }
+    pose.current = { x: frame.x, z: frame.z, yaw: frame.yaw };
+  } else await page.waitForTimeout(SAMPLE_MS);
 }
 async function enterSolidWorkshop(
   page: Page,
@@ -72,44 +69,41 @@ async function enterSolidWorkshop(
   if (!box) throw new Error("이동 조이스틱을 찾지 못했어요.");
   const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const door = { title: SOLID_DOOR, x: 0, z: -11.85 };
-  const touchActive = { current: false };
-  const move = (dx: number, dy: number, wait: number) =>
-    touch(page, cdp, center, dx, dy, wait, pose, observation, touchActive);
-  try {
-    for (const [x, z] of workshopWaypoints(pose.current!, door)) {
-      for (let i = 0; i < 38; i += 1) {
-        if ((await readDoor(page)) === SOLID_DOOR) break;
-        const here = pose.current!;
-        const [dx, dz] = [x - here.x, z - here.z];
-        const distance = Math.hypot(dx, dz);
-        if (distance < 1.35) break;
-        const heading = Math.atan2(dx, dz);
-        const error = Math.atan2(
-          Math.sin(heading - here.yaw),
-          Math.cos(heading - here.yaw),
+  for (const [x, z] of workshopWaypoints(pose.current!, door)) {
+    for (let i = 0; i < 38; i += 1) {
+      if ((await readDoor(page)) === SOLID_DOOR) break;
+      const here = pose.current!;
+      const [dx, dz] = [x - here.x, z - here.z];
+      const distance = Math.hypot(dx, dz);
+      if (distance < 1.35) break;
+      const heading = Math.atan2(dx, dz);
+      const error = Math.atan2(
+        Math.sin(heading - here.yaw),
+        Math.cos(heading - here.yaw),
+      );
+      if (Math.abs(error) > 0.15) {
+        const strength = Math.abs(error) < 0.35 ? 16 : 37;
+        const wait = Math.min(
+          630,
+          Math.max(100, (Math.abs(error) / 2.7) * 1000 + 65),
         );
-        if (Math.abs(error) > 0.6) {
-          const strength = Math.min(
-            37,
-            Math.max(12, Math.round(Math.abs(error) * 44)),
-          );
-          await move(error > 0 ? -strength : strength, 0, 260);
-        } else {
-          const steer = -Math.max(-18, Math.min(18, error * 30));
-          const wait = Math.min(
-            1050,
-            Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45),
-          );
-          await move(steer, -42, wait);
-        }
+        await touch(
+          page,
+          cdp,
+          center,
+          error > 0 ? -strength : strength,
+          0,
+          wait,
+          pose,
+          observation,
+        );
+      } else {
+        const wait = Math.min(
+          1050,
+          Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45),
+        );
+        await touch(page, cdp, center, 0, -42, wait, pose, observation);
       }
-    }
-  } finally {
-    if (touchActive.current) {
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchEnd",
-        touchPoints: [],
-      });
     }
   }
   await expect(page.locator(".village-action span")).toContainText(SOLID_DOOR);
@@ -117,9 +111,9 @@ async function enterSolidWorkshop(
   const bench = page.getByRole("button", { name: "작업대 열기" });
   for (let i = 0; i < 16 && !(await bench.isVisible()); i += 1)
     await touch(page, cdp, center, 0, -42, 560);
-  await cdp.detach();
   await bench.tap();
-  return page.locator("aside.workbench-panel");
+  const panel = page.locator("aside.workbench-panel");
+  return panel;
 }
 
 test.use({ screenshot: "only-on-failure", trace: "off", video: "off" });
@@ -168,8 +162,9 @@ test.describe("교사 진행도 팝업", () => {
     ).toBeVisible();
     const observation = observeClassroomPresence(studentPage);
     studentPage.once("close", () => observation.dispose());
-    const pose = { current: null as Pose | null, touchActive: false };
+    const pose = { current: null as Pose | null };
     await studentPage.goto("/student/");
+    await studentPage.bringToFront();
     await studentPage.getByRole("button", { name: "시작하기" }).tap();
     await studentPage.getByLabel("학급 이름", { exact: true }).fill(className);
     await studentPage.getByRole("button", { name: "다음", exact: true }).tap();
