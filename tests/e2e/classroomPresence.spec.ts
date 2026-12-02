@@ -82,8 +82,8 @@ async function joinPresenceStudent(
   return { presence, session };
 }
 async function usePreviewPresencePage(page: Page) {
-  const response = await page.goto("/api/classroom/find");
-  expect(response?.status()).toBe(404);
+  const response = await page.goto("/village-assets/credits.md");
+  expect(response?.status()).toBe(200);
   expect(new URL(page.url()).origin).toBe("http://127.0.0.1:4173");
 }
 
