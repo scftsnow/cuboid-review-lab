@@ -149,16 +149,16 @@ async function protectPath(path: string, directory: boolean): Promise<void> {
     "if($null -eq $currentSid){throw 'Current Windows identity has no SID'}",
     "$expectedInheritance=if($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'){[System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit}else{[System.Security.AccessControl.InheritanceFlags]::None}",
     "$acl=Get-Acl -LiteralPath $env:BOXCRAFT_IDENTITY_ACL_TARGET",
-    "$rules=@($acl.Access);$valid=$acl.AreAccessRulesProtected -and $rules.Count -eq 1",
-    "if($valid){$rule=$rules[0];$valid=$rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -eq $currentSid.Value -and $rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and $rule.FileSystemRights -eq [System.Security.AccessControl.FileSystemRights]::FullControl -and -not $rule.IsInherited -and $rule.InheritanceFlags -eq $expectedInheritance -and $rule.PropagationFlags -eq [System.Security.AccessControl.PropagationFlags]::None}",
+    "$rules=@($acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]));$valid=$acl.AreAccessRulesProtected -and $rules.Count -eq 1",
+    "if($valid){$rule=$rules[0];$valid=$rule.IdentityReference.Value -eq $currentSid.Value -and $rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and $rule.FileSystemRights -eq [System.Security.AccessControl.FileSystemRights]::FullControl -and -not $rule.IsInherited -and $rule.InheritanceFlags -eq $expectedInheritance -and $rule.PropagationFlags -eq [System.Security.AccessControl.PropagationFlags]::None}",
     "if($valid){Write-Output 'ACL_PROTECTED';exit 0}",
     `Add-Type -TypeDefinition @'\n${ACL_NATIVE_SOURCE}\n'@`,
     "[TeacherIdentityAcl]::Apply($env:BOXCRAFT_IDENTITY_ACL_TARGET,$currentSid.Value,($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'))",
     "$acl=Get-Acl -LiteralPath $env:BOXCRAFT_IDENTITY_ACL_TARGET",
-    "$rules=@($acl.Access)",
+    "$rules=@($acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))",
     "if(-not $acl.AreAccessRulesProtected -or $rules.Count -ne 1){throw 'DACL is not protected or has unexpected rules'}",
     "$rule=$rules[0]",
-    "if($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -ne $currentSid.Value -or $rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow -or $rule.FileSystemRights -ne [System.Security.AccessControl.FileSystemRights]::FullControl -or $rule.IsInherited -or $rule.InheritanceFlags -ne $expectedInheritance -or $rule.PropagationFlags -ne [System.Security.AccessControl.PropagationFlags]::None){throw 'DACL access rule does not match protected owner-only permissions'}",
+    "if($rule.IdentityReference.Value -ne $currentSid.Value -or $rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow -or $rule.FileSystemRights -ne [System.Security.AccessControl.FileSystemRights]::FullControl -or $rule.IsInherited -or $rule.InheritanceFlags -ne $expectedInheritance -or $rule.PropagationFlags -ne [System.Security.AccessControl.PropagationFlags]::None){throw 'DACL access rule does not match protected owner-only permissions'}",
     "Write-Output 'ACL_PROTECTED'",
   ].join("\n");
   let result: { stdout: string };
@@ -168,7 +168,7 @@ async function protectPath(path: string, directory: boolean): Promise<void> {
       ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command],
       {
         windowsHide: true,
-        timeout: 10000,
+        timeout: 30000,
         env: {
           ...process.env,
           BOXCRAFT_IDENTITY_ACL_TARGET: path,
