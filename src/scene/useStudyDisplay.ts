@@ -9,11 +9,15 @@ export function useStudyDisplay(
   {
     yaw,
     scale,
+    fixedRotationCenter,
+    allowRotation,
     onPick,
     reset,
   }: {
     yaw?: number;
     scale?: number;
+    fixedRotationCenter?: boolean;
+    allowRotation?: boolean;
     onPick?: (id: string | null) => void;
     reset?: number;
   } = {},
@@ -29,7 +33,18 @@ export function useStudyDisplay(
       pickables,
       yaw,
       scale,
+      fixedRotationCenter,
+      allowRotation,
       onPick: (id) => pickRef.current?.(id),
     });
-  }, [display, source, pickables, yaw, scale, reset]);
+  }, [
+    display,
+    source,
+    pickables,
+    yaw,
+    scale,
+    fixedRotationCenter,
+    allowRotation,
+    reset,
+  ]);
 }
