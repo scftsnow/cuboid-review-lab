@@ -29,7 +29,7 @@
   white-space: nowrap;
 }
 
-.workbench-panel .workbench-dimension > button {
+#root .workbench-panel .workbench-dimension > button {
   grid-row: 2;
   width: 100%;
   min-width: 1.5rem;
