@@ -7,6 +7,8 @@ export type StudyModel = {
   onPick: (id: string | null) => void;
   scale?: number;
   yaw?: number;
+  fixedRotationCenter?: boolean;
+  allowRotation?: boolean;
   attachPointer?: (surface: {
     element: HTMLCanvasElement;
     camera: Camera;
