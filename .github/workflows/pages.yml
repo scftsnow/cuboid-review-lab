@@ -92,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/4", "2/4", "3/4", "4/4"]
+        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -112,7 +112,7 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
 
       - name: Run Linux browser scenarios
-        run: npm run test:e2e -- --workers=1 --shard=${{ matrix.shard }} --grep-invert "교사 PC 설치 학급"
+        run: npm run test:e2e -- --fully-parallel --workers=1 --shard=${{ matrix.shard }} --grep-invert "교사 PC 설치 학급"
 
   teacher-host:
     runs-on: windows-latest
