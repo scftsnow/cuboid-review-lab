@@ -74,6 +74,8 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
+  // prettier-ignore
+  const teacherShareToken = session?.role === "teacher" ? session.token : !session && teacher ? saved?.token : undefined;
   const choosing = step === "avatar";
 
   useEffect(() => {
@@ -122,16 +124,16 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   }, [step]);
 
   useEffect(() => {
-    if (session?.role !== "teacher") return;
+    if (!teacherShareToken) return;
     let cancelled = false;
     setTeacherShare(STARTING_SHARE);
-    void requestTeacherShare(session.token).then(
+    void requestTeacherShare(teacherShareToken).then(
       (response) => !cancelled && setTeacherShare(response),
     );
     return () => {
       cancelled = true;
     };
-  }, [session]);
+  }, [teacherShareToken]);
 
   function back() {
     if (busy) return;
@@ -221,7 +223,7 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   return <>
     {(!publicStudent || session?.role === "student") && <VillageScreen session={session} onRequestStart={() => setStep(publicStudent ? "avatar" : "classroom")} />}
     {session?.role === "teacher" ? <TeacherProgress session={session} /> : null}
-    {session?.role === "teacher" ? <TeacherSharePanel response={teacherShare} /> : null}
+    {teacherShareToken ? <TeacherSharePanel response={teacherShare} /> : null}
     {session?.role === "student" ? <StudentProgressPublisher session={session} /> : null}
     {saveFailed && <p className="classroom-storage-notice" role="status">입장 정보를 브라우저에 저장하지 못했어요.</p>}
     {progressNotice && <p className="classroom-storage-notice" role="status">{progressNotice}</p>}
