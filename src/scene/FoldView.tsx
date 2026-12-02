@@ -24,7 +24,6 @@ export type FoldViewProps = Model["Props"] & {
   visible?: boolean;
 };
 const emptyPickables: readonly THREE.Object3D[] = [];
-const WORKBENCH_CLEARANCE = 0.4;
 const FOLD_SAMPLES = [
   0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1,
 ] as const;
@@ -137,7 +136,7 @@ function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['
     parts.push({ kind: "vertex", alias: info.target, testId: member.faceId + ":vertex:" + member.index, foldedId: info.target, faceId: member.faceId, indices: [member.index], object: item });
   }
   for (const part of parts) { const points = pointsFor(part, endpoint, shift); if (part.kind === "face") setFace(part.object, points); else if (part.kind === "edge") place(part.object, points[0], points[1]); else part.object.position.set(...points[0]); }
-  if (!lit) { group.scale.setScalar(1 / largest); group.position.y = WORKBENCH_CLEARANCE; }
+  if (!lit) group.scale.setScalar(1 / largest);
   return { scene, parts, pickables: parts.map((part) => part.object), hasFold: foldOk && endpoint.size > 0, workbenchScale };
 }
 
