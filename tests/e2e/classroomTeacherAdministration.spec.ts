@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { finishStudentWelcome } from "./villageTouchStudent";
+import { once } from "node:events";
+import WebSocket from "ws";
 
 type Session = { id: string; token: string; className: string };
 type WorkSummary = { workId: string; title: string };
@@ -33,9 +34,7 @@ test.describe("교사 학급 관리", () => {
       viewport: { width: 1180, height: 820 },
     });
     const teacher = await context.newPage();
-    const student = await context.newPage();
     teacher.setDefaultTimeout(10_000);
-    student.setDefaultTimeout(10_000);
     const suffix = Date.now().toString(36);
     const className = `반${suffix.slice(-5)}`;
     const renamed = `별${suffix.slice(-5)}`;
@@ -89,162 +88,153 @@ test.describe("교사 학급 관리", () => {
     expect(foreignTeacher.response.ok()).toBeTruthy();
     expect(foreignStudent.response.ok()).toBeTruthy();
     expect(foreignWork.response.ok()).toBeTruthy();
-    await student.addInitScript(() => {
-      const NativeWebSocket = window.WebSocket;
-      class ObservedWebSocket extends NativeWebSocket {
-        constructor(url: string | URL, protocols?: string | string[]) {
-          super(url, protocols);
-          this.addEventListener("close", (event) => {
-            const close = event as CloseEvent;
-            window.dispatchEvent(
-              new CustomEvent("boxcraft-socket-close", {
-                detail: { code: close.code, reason: close.reason },
-              }),
-            );
-          });
-        }
-      }
-      Object.defineProperty(window, "WebSocket", { value: ObservedWebSocket });
-    });
     const liveStudent = `강퇴 학생${suffix.slice(-3)}`;
+    const liveSession = await post<Session>(teacher, "join", {
+      className,
+      name: liveStudent,
+      avatarId: "hero",
+    });
+    expect(liveSession.response.ok()).toBeTruthy();
     const pose = { area: "village", x: 0, z: 0, yaw: 0 };
-    const socketOpened = student.waitForEvent("websocket", (socket) =>
-      socket.url().includes("/api/classroom/"),
+    const origin = new URL(teacher.url()).origin;
+    const socket = new WebSocket(
+      new URL("/api/classroom/presence", origin.replace(/^http/, "ws")),
+      { origin },
     );
-    await student.goto("/student/");
-    await student.getByRole("button", { name: "시작하기" }).tap();
-    await student.getByLabel("학급 이름", { exact: true }).fill(className);
-    await student.getByRole("button", { name: "다음", exact: true }).tap();
-    await student.getByLabel("이름", { exact: true }).fill(liveStudent);
-    const [studentJoinResponse] = await Promise.all([
-      student.waitForResponse(
+    await once(socket, "open");
+    const ready = once(socket, "message");
+    socket.send(
+      JSON.stringify({ type: "auth", token: liveSession.body.token }),
+    );
+    const [readyMessage] = await ready;
+    expect(JSON.parse(readyMessage.toString())).toEqual({
+      type: "ready",
+      memberId: liveSession.body.id,
+    });
+    try {
+      const before = await post<StudentList>(teacher, "progress-read", {
+        token: teacherSession.token,
+      });
+      expect(before.response.ok()).toBeTruthy();
+      const memberIds = before.body.students.map(({ id }) => id).sort();
+      expect(memberIds).toContain(sameRoomStudent.body.id);
+      expect(memberIds).toContain(liveSession.body.id);
+
+      const teacherProgress = teacher.getByRole("button", {
+        name: "학생 진행도",
+      });
+      await teacherProgress.tap();
+      const dialog = teacher.getByRole("dialog");
+      await expect(
+        dialog.getByRole("heading", { name: "학급 관리" }),
+      ).toBeVisible();
+      const management = dialog.getByRole("region", { name: "학급 관리" });
+      await management.getByLabel("학급 이름", { exact: true }).fill(renamed);
+      const renameRequest = teacher.waitForResponse(
         (response) =>
-          response.url().endsWith("/api/classroom/join") &&
+          response.url().endsWith("/api/classroom/classroom-rename") &&
           response.request().method() === "POST",
-      ),
-      student.getByRole("button", { name: "선택", exact: true }).tap(),
-    ]);
-    const studentSession = (await studentJoinResponse.json()) as Session;
-    await finishStudentWelcome(student);
-    const presenceSocket = await socketOpened;
-    expect(new URL(presenceSocket.url()).hostname).toBe("127.0.0.1");
+      );
+      await management.getByRole("button", { name: "이름 변경" }).tap();
+      const renameResponse = await renameRequest;
+      expect(renameResponse.status()).toBe(200);
+      expect(await renameResponse.json()).toEqual({ className: renamed });
+      const renamedClass = await post<{ className: string }>(teacher, "find", {
+        className: renamed,
+      });
+      expect(renamedClass.body.className).toBe(renamed);
+      const sameTeacher = await post<Session>(teacher, "create", {
+        token: teacherSession.token,
+        className: renamed,
+        name: "담임 선생님",
+        avatarId: "hero",
+      });
+      expect(sameTeacher.response.ok()).toBeTruthy();
+      expect(sameTeacher.body.id).toBe(teacherSession.id);
+      expect(sameTeacher.body.token).toBe(teacherSession.token);
+      const afterRename = await post<StudentList>(teacher, "progress-read", {
+        token: teacherSession.token,
+      });
+      expect(afterRename.body.students.map(({ id }) => id).sort()).toEqual(
+        memberIds,
+      );
+      const deniedRename = await post(teacher, "classroom-rename", {
+        token: liveSession.body.token,
+        className: `무단${suffix.slice(-4)}`,
+      });
+      expect(deniedRename.response.status()).toBe(403);
+      const foreignDelete = await post(teacher, "work-delete", {
+        token: teacherSession.token,
+        workId: foreignWork.body.workId,
+      });
+      expect(foreignDelete.response.status()).toBe(404);
+      const foreignKick = await post(teacher, "student-kick", {
+        token: teacherSession.token,
+        memberId: foreignStudent.body.id,
+      });
+      expect(foreignKick.response.status()).toBe(404);
 
-    const before = await post<StudentList>(teacher, "progress-read", {
-      token: teacherSession.token,
-    });
-    expect(before.response.ok()).toBeTruthy();
-    const memberIds = before.body.students.map(({ id }) => id).sort();
-    expect(memberIds).toContain(sameRoomStudent.body.id);
-    expect(memberIds).toContain(studentSession.id);
+      const deleteButton = management.getByRole("button", {
+        name: "작품 삭제 삭제할 작품",
+      });
+      teacher.once("dialog", (confirmation) => confirmation.accept());
+      const deleteRequest = teacher.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/classroom/work-delete") &&
+          response.request().method() === "POST",
+      );
+      await deleteButton.tap();
+      const deleteResponse = await deleteRequest;
+      expect(deleteResponse.status()).toBe(200);
+      expect(await deleteResponse.json()).toEqual({ deleted: true });
+      const remainingWorks = await post<WorkList>(teacher, "work-list", {
+        token: teacherSession.token,
+      });
+      expect(remainingWorks.body.works.map(({ workId }) => workId)).toEqual([
+        keptWork.body.workId,
+      ]);
+      const foreignWorks = await post<WorkList>(teacher, "work-list", {
+        token: foreignTeacher.body.token,
+      });
+      expect(foreignWorks.body.works.map(({ workId }) => workId)).toContain(
+        foreignWork.body.workId,
+      );
 
-    const teacherProgress = teacher.getByRole("button", {
-      name: "학생 진행도",
-    });
-    await teacherProgress.tap();
-    const dialog = teacher.getByRole("dialog");
-    await expect(
-      dialog.getByRole("heading", { name: "학급 관리" }),
-    ).toBeVisible();
-    const management = dialog.locator("section").filter({
-      has: dialog.getByRole("heading", { name: "학급 관리" }),
-    });
-    await management.getByLabel("학급 이름", { exact: true }).fill(renamed);
-    const renameRequest = teacher.waitForResponse(
-      (response) =>
-        response.url().endsWith("/api/classroom/classroom-rename") &&
-        response.request().method() === "POST",
-    );
-    await management.getByRole("button", { name: "이름 변경" }).tap();
-    const renameResponse = await renameRequest;
-    expect(renameResponse.status()).toBe(200);
-    expect(await renameResponse.json()).toEqual({ className: renamed });
-    const renamedClass = await post<{ className: string }>(teacher, "find", {
-      className: renamed,
-    });
-    expect(renamedClass.body.className).toBe(renamed);
-    const afterRename = await post<StudentList>(teacher, "progress-read", {
-      token: teacherSession.token,
-    });
-    expect(afterRename.body.students.map(({ id }) => id).sort()).toEqual(
-      memberIds,
-    );
-    const deniedRename = await post(teacher, "classroom-rename", {
-      token: studentSession.token,
-      className: `무단${suffix.slice(-4)}`,
-    });
-    expect(deniedRename.response.status()).toBe(403);
-    const foreignDelete = await post(teacher, "work-delete", {
-      token: teacherSession.token,
-      workId: foreignWork.body.workId,
-    });
-    expect(foreignDelete.response.status()).toBe(404);
-    const foreignKick = await post(teacher, "student-kick", {
-      token: teacherSession.token,
-      memberId: foreignStudent.body.id,
-    });
-    expect(foreignKick.response.status()).toBe(404);
-
-    const deleteButton = management.getByRole("button", {
-      name: /삭제할 작품.*작품 삭제/,
-    });
-    teacher.once("dialog", (confirmation) => confirmation.accept());
-    const deleteRequest = teacher.waitForResponse(
-      (response) =>
-        response.url().endsWith("/api/classroom/work-delete") &&
-        response.request().method() === "POST",
-    );
-    await deleteButton.tap();
-    const deleteResponse = await deleteRequest;
-    expect(deleteResponse.status()).toBe(200);
-    expect(await deleteResponse.json()).toEqual({ deleted: true });
-    const remainingWorks = await post<WorkList>(teacher, "work-list", {
-      token: teacherSession.token,
-    });
-    expect(remainingWorks.body.works.map(({ workId }) => workId)).toEqual([
-      keptWork.body.workId,
-    ]);
-    const foreignWorks = await post<WorkList>(teacher, "work-list", {
-      token: foreignTeacher.body.token,
-    });
-    expect(foreignWorks.body.works.map(({ workId }) => workId)).toContain(
-      foreignWork.body.workId,
-    );
-
-    const closeEvent = student.evaluate(
-      () =>
-        new Promise<{ reason: string }>((resolve) => {
-          window.addEventListener(
-            "boxcraft-socket-close",
-            (event) => resolve((event as CustomEvent).detail),
-            { once: true },
-          );
-        }),
-    );
-    const kickButton = management.getByRole("button", {
-      name: new RegExp(`${liveStudent}.*강퇴`),
-    });
-    teacher.once("dialog", (confirmation) => confirmation.accept());
-    const kickRequest = teacher.waitForResponse(
-      (response) =>
-        response.url().endsWith("/api/classroom/student-kick") &&
-        response.request().method() === "POST",
-    );
-    await kickButton.tap();
-    const kickResponse = await kickRequest;
-    expect(kickResponse.status()).toBe(200);
-    expect(await kickResponse.json()).toEqual({ kicked: true });
-    const closure = await closeEvent;
-    expect(closure.reason.toLowerCase()).toContain("forbidden");
-    const revokedPresence = await post(student, "presence", {
-      token: studentSession.token,
-      ...pose,
-    });
-    expect([401, 403]).toContain(revokedPresence.response.status());
-    const survivingPresence = await post(teacher, "presence", {
-      token: foreignStudent.body.token,
-      ...pose,
-    });
-    expect(survivingPresence.response.ok()).toBeTruthy();
-    await context.close();
+      const kickButton = management.getByRole("button", {
+        name: `강퇴 ${liveStudent}`,
+      });
+      const kickedMessage = once(socket, "message");
+      const socketClosed = once(socket, "close");
+      teacher.once("dialog", (confirmation) => confirmation.accept());
+      const kickRequest = teacher.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/classroom/student-kick") &&
+          response.request().method() === "POST",
+      );
+      await kickButton.tap();
+      const kickResponse = await kickRequest;
+      expect(kickResponse.status()).toBe(200);
+      expect(await kickResponse.json()).toEqual({ kicked: true });
+      const [errorMessage] = await kickedMessage;
+      expect(JSON.parse(errorMessage.toString())).toMatchObject({
+        type: "error",
+        code: "CLASSROOM_FORBIDDEN",
+      });
+      const [closeCode] = await socketClosed;
+      expect(closeCode).toBe(1008);
+      const revokedPresence = await post(teacher, "presence", {
+        token: liveSession.body.token,
+        ...pose,
+      });
+      expect([401, 403]).toContain(revokedPresence.response.status());
+      const survivingPresence = await post(teacher, "presence", {
+        token: sameRoomStudent.body.token,
+        ...pose,
+      });
+      expect(survivingPresence.response.ok()).toBeTruthy();
+    } finally {
+      socket.close();
+      await context.close();
+    }
   });
 });
