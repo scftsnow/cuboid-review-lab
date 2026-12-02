@@ -181,6 +181,7 @@ describe("classroom sharing", () => {
     };
     expect(await statusOf(dependencies, "join", learner)).toBe(200);
     expect(dependencies.directory.join).toHaveBeenCalledWith({
+      className: "A",
       name: "Learner",
       avatarId: "avatar-a",
       roomKey: "room-a",
