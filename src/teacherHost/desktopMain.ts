@@ -239,12 +239,12 @@ if (!ownsInstance) {
 
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {
-    logTestLifecycle("before-quit-ms", performance.now());
+    logTestLifecycle("before-quit-ms", process.uptime() * 1000);
     if (!host) return;
     event.preventDefault();
     if (closingHost) return;
     void closeOwnedHost().finally(() => app.quit());
   });
   // prettier-ignore
-  app.on("will-quit", () => logTestLifecycle("will-quit-ms", performance.now()));
+  app.on("will-quit", () => logTestLifecycle("will-quit-ms", process.uptime() * 1000));
 }
