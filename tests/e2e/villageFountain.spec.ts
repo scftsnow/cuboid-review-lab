@@ -173,7 +173,7 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
  const soloRewards=await page.evaluate(()=>{const raw=localStorage.getItem("boxcraft.workshop.rewards.v1");if(raw===null)return true;const value=JSON.parse(raw) as {rewardIds?:unknown[]};return Array.isArray(value.rewardIds)&&value.rewardIds.length===0;});expect(soloRewards).toBe(true);
  const guide=page.getByTestId("fountain-guide");await expect(guide).toContainText("박스 10개를 모두 모았어요. 분수대로 가 보세요.");
  await walkFountain(page,cdp,poseRef,"조립 시작");await expect(guide).toContainText("분수대에서 조립을 시작할 수 있어요.");
- await button(page,"명예의 전당 열기").tap();await button(page,"내 박스 꾸미기").tap();
+ await button(page,"작품 전시장 열기").tap();await button(page,"내 박스 꾸미기").tap();
  const part=findRewardPartSeed("boxcraft-fountain-part-7");if(!part)throw new Error("FOUNTAIN_PART_MISSING");
  const picker=page.getByRole("group",{name:"꾸밀 박스 선택"});await expect(picker.getByRole("button")).toHaveCount(10);
  await picker.locator(`[data-reward-part-id="${part.id}"]`).tap();await button(page,"면 색칠").tap();await page.getByLabel("색상",{exact:true}).fill("#d1495b");
@@ -228,11 +228,11 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
  poseRef.current=null;await enterSaved(page,poseRef);expect(await activeMemberId(page)).toBe(second.member);await walkFountain(page,cdp,poseRef,"조립 시작");await button(page,"조립 시작").tap();await placePart(page,part.id,4,4);await page.getByTestId("fountain-title").fill("분수대 둘째 작품");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-assembly")).toHaveCount(0);
  await button(page,"내 작품 보기").tap();await expect(page.getByTestId("fountain-work-title")).toHaveText("분수대 둘째 작품");await button(page,"닫기").tap();
  const viewer=await joinStudent(page,saved.className,"구름");expect((await ledger(page,viewer.member)).count).toBe(0);await page.evaluate((entry)=>localStorage.setItem("boxcraft.classroom.student.v1",JSON.stringify(entry)),viewer.entry);
- poseRef.current=null;await enterSaved(page,poseRef);await walkFountain(page,cdp,poseRef,"명예의 전당 열기");await button(page,"명예의 전당 열기").tap();
+ poseRef.current=null;await enterSaved(page,poseRef);await walkFountain(page,cdp,poseRef,"작품 전시장 열기");await button(page,"작품 전시장 열기").tap();
  const hall=page.getByTestId("fountain-hall");const scene=page.getByTestId("fountain-readonly-scene");
  const workTitle=page.getByTestId("fountain-work-title");const workAuthor=page.getByTestId("fountain-work-author");
  const next=page.getByTestId("fountain-next-work");const previous=page.getByTestId("fountain-prev-work");
- await expect(hall).toBeVisible();await expect(scene).toHaveAttribute("data-mode","hall");await expect(scene).toHaveAttribute("data-state","ready");expect(await scene.count()).toBe(1);
+ await expect(hall).toBeVisible();await expect(heading(page,"작품 전시장")).toBeVisible();await expect(scene).toHaveAttribute("data-mode","hall");await expect(scene).toHaveAttribute("data-state","ready");expect(await scene.count()).toBe(1);
  const sceneBox=(await scene.boundingBox())!;const stageBox=(await page.locator(".fountain-hall__stage").boundingBox())!;expect(sceneBox.width).toBeGreaterThan(stageBox.width*0.5);expect(Math.abs((sceneBox.x+sceneBox.width/2)-(stageBox.x+stageBox.width/2))).toBeLessThan(40);
  const titleBox=(await workTitle.boundingBox())!;const authorBox=(await workAuthor.boundingBox())!;expect(Math.abs((titleBox.y+titleBox.height/2)-(authorBox.y+authorBox.height/2))).toBeLessThan(4);expect(titleBox.y+titleBox.height).toBeLessThan(sceneBox.y);
  const pixels=await scene.screenshot();await page.waitForTimeout(800);expect((await scene.screenshot()).equals(pixels)).toBe(false);
