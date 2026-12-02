@@ -46,6 +46,8 @@ export function openClassroomStore(path: string) {
   const findRoom = db.prepare(
     "SELECT key, name, generation FROM rooms WHERE key = ?",
   );
+  const findRoomsByName = db.prepare("SELECT key, name, generation FROM rooms");
+  const renameRoomRow = db.prepare("UPDATE rooms SET name = ? WHERE key = ?");
   const insertRoom = db.prepare(
     "INSERT INTO rooms (key, name, generation) VALUES (?, ?, ?)",
   );
@@ -53,11 +55,19 @@ export function openClassroomStore(path: string) {
   const findName = db.prepare(
     "SELECT id FROM members WHERE room_key = ? AND name_key = ?",
   );
-  const members = db.prepare(`${memberFields} WHERE m.room_key = ?`);
+  const members = db.prepare(
+    `${memberFields} WHERE m.room_key = ? AND m.token_hash NOT GLOB 'revoked:*'`,
+  );
   const insertMember = db.prepare(
     "INSERT INTO members VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const deleteMember = db.prepare("DELETE FROM members WHERE id = ?");
+  const kickStudentRow = db.prepare(`
+    UPDATE members
+    SET token_hash = ?, name_key = ?
+    WHERE id = ? AND room_key = ? AND role = 'student'
+      AND token_hash NOT GLOB 'revoked:*'
+  `);
   const countMembers = db.prepare(
     "SELECT COUNT(*) AS size FROM members WHERE room_key = ?",
   );
@@ -81,6 +91,25 @@ export function openClassroomStore(path: string) {
     progress,
     close: () => db.close(),
     findRoom: (key: string) => findRoom.get(key) as ClassroomRoom | undefined,
+    findRoomByNameKey: (nameKey: string) =>
+      (findRoomsByName.all() as ClassroomRoom[]).find(
+        (room) =>
+          room.name.normalize("NFKC").toLocaleLowerCase("ko") === nameKey,
+      ),
+    renameRoom: (roomKey: string, name: string) =>
+      Number(renameRoomRow.run(name, roomKey).changes) > 0,
+    kickStudent: (roomKey: string, memberId: string) =>
+      transact(
+        () =>
+          Number(
+            kickStudentRow.run(
+              `revoked:${memberId}`,
+              `\u0000inactive:${memberId}`,
+              memberId,
+              roomKey,
+            ).changes,
+          ) > 0,
+      ),
     createRoom: ({ key, name, generation }: ClassroomRoom) =>
       insertRoom.run(key, name, generation),
     findToken: (token: string) =>
