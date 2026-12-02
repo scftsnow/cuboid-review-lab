@@ -33,6 +33,8 @@ function inviteFromUrl(url: string) {
 }
 // prettier-ignore
 async function post(url: string, route: string, body: unknown, origin?: string) { return fetch(new URL(`/api/classroom/${route}`, url), { method: "POST", headers: { "Content-Type": "application/json", ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify(body) }); }
+// prettier-ignore
+async function previewAsset(url: string) { const response = await fetch(url, { signal: AbortSignal.timeout(10_000) }), body = Buffer.from(await response.arrayBuffer()), headers = Object.fromEntries([...response.headers].filter(([name]) => !["content-encoding", "content-length", "transfer-encoding"].includes(name))); return { status: response.status, headers, body }; }
 async function launchPort(profile: string) {
   return (
     JSON.parse(await readFile(join(profile, "launch.json"), "utf8")) as {
@@ -126,7 +128,7 @@ test.describe("교사 PC 설치 학급", () => {
     } finally { await hosts.close(); }
   });
   // prettier-ignore
-  test("QR 이어하기, 학급별 진도·작품·presence 격리", async ({ page }) => {
+  test("QR 이어하기, 학급별 진도·작품·presence 격리", async ({ page, context }) => {
     const hosts = await startTeacherHostFixture();
     try {
       const className = "같은이름";
@@ -144,11 +146,12 @@ test.describe("교사 PC 설치 학급", () => {
       const invite = [signedA, signedB];
       const studentOrigins = new Map([[signedA.origin, ports[0]], [signedB.origin, ports[1]]]);
       let denyProbe = false, attemptedAdmissions = 0;
-      await page.context().route("**/*", async (route) => {
+      await context.route("**/*", async (route) => {
         const requested = new URL(route.request().url());
         if (requested.origin === "https://scftsnow.github.io") {
           const path = requested.pathname.replace(/^\/cuboid-review-lab(?=\/|$)/, "");
-          return route.fulfill({ response: await route.fetch({ url: new URL(`${path}${requested.search}`, "http://127.0.0.1:4173").href }) });
+          const routedPage = route.request().frame().page();
+          try { return await route.fulfill(await previewAsset(new URL(`${path}${requested.search}`, "http://127.0.0.1:4173").href)); } catch (error) { if (!routedPage.isClosed()) throw error; return; }
         }
         const port = studentOrigins.get(requested.origin);
         if (!port) return route.continue();
@@ -172,6 +175,8 @@ test.describe("교사 PC 설치 학급", () => {
       expect(joinResponse.ok()).toBeTruthy();
       await expect(page.locator('[role="alert"], [role="status"]')).toHaveText(`${className} 학급 초대를 확인했어요.`);
       const first = await joinResponse.json() as { id: string; token: string; role: string; className: string };
+      const savedStudent = await page.evaluate(({ installationId, classroomId }) => JSON.parse(localStorage.getItem(`boxcraft.classroom.student.scope.v1.${installationId}.${classroomId}`) ?? "null") as { memberId?: string } | null, { installationId: signedA.installationId, classroomId: signedA.classroomId });
+      expect(savedStudent?.memberId).toBe(first.id); await page.close();
       const studentShare = await post(hosts.a.teacherUrl, "share", { token: first.token }); expect(studentShare.status).toBe(200); expect(await studentShare.json()).toMatchObject({ state: "unavailable", code: "CLASSROOM_FORBIDDEN" });
       const join = (index: number, name: string) => post(`http://127.0.0.1:${ports[index]}`, "join", { inviteCode: invite[index].inviteCode, name, avatarId: "hero" }, "https://scftsnow.github.io");
       const secondResponse = await join(0, "학생A2"), otherResponse = await join(1, "학생B");
@@ -201,7 +206,7 @@ test.describe("교사 PC 설치 학급", () => {
         await expect.poll(() => sockets[2].frames.filter((frame) => frame.type === "peers").at(-1)?.peers?.map(({ id }) => id)).not.toContain(first.id);
       } finally { sockets.forEach((socket) => socket.close()); }
 
-      const teacherPage = await page.context().newPage(); await teacherPage.goto(hosts.a.teacherUrl);
+      const teacherPage = await context.newPage(); await teacherPage.goto(hosts.a.teacherUrl);
       await teacherPage.evaluate((entry) => localStorage.setItem("boxcraft.classroom.teacher.v1", JSON.stringify(entry)), {
         className: teachers[0].className,
         token: teachers[0].token,
@@ -209,7 +214,7 @@ test.describe("교사 PC 설치 학급", () => {
       });
       await teacherPage.close(); await hosts.a.close(); const restarted = await hosts.a.reopen();
       try {
-        const restartedTeacher = await page.context().newPage();
+        const restartedTeacher = await context.newPage();
         const [response] = await Promise.all([
           restartedTeacher.waitForResponse((item) => item.url().endsWith("/api/classroom/share") && item.request().method() === "POST"),
           restartedTeacher.goto(restarted.teacherUrl),
@@ -220,7 +225,7 @@ test.describe("교사 PC 설치 학급", () => {
         expect(hosts.b.readState().state).toBe("ready");
         await expect(restartedTeacher.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); await expect(restartedTeacher.getByRole("link")).toHaveAttribute("href", nextInvite.studentUrl);
         await expect(restartedTeacher.getByLabel("학급 이름")).toHaveCount(0);
-        const resumePage = await page.context().newPage(); await resumePage.goto(nextInvite.studentUrl); await expect(resumePage.getByRole("button", { name: "이어하기" })).toBeVisible();
+        const resumePage = await context.newPage(); await resumePage.goto(nextInvite.studentUrl); await expect(resumePage.getByRole("button", { name: "이어하기" })).toBeVisible();
         const [resumeResponse] = await Promise.all([
           resumePage.waitForResponse((item) => item.url().endsWith("/api/classroom/resume") && item.request().method() === "POST"),
           resumePage.getByRole("button", { name: "이어하기" }).click(),
@@ -234,7 +239,7 @@ test.describe("교사 PC 설치 학급", () => {
         const badResponse = await post(restarted.teacherUrl, "share", { token: teachers[0].token });
         expect(badResponse.ok).toBeTruthy(); const badInvite = await badResponse.json() as { studentUrl: string };
         const before = attemptedAdmissions; denyProbe = true;
-        const badPage = await page.context().newPage(); await badPage.goto(badInvite.studentUrl);
+        const badPage = await context.newPage(); await badPage.goto(badInvite.studentUrl);
         await expect(badPage.getByRole("alert")).toBeVisible(); expect(attemptedAdmissions).toBe(before);
         await badPage.close();
         await restartedTeacher.close();
