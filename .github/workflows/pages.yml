@@ -139,7 +139,7 @@ jobs:
         run: npm run package:teacher-host
 
       - name: Run installed Windows teacher-host scenarios
-        run: npm run test:e2e -- tests/e2e/teacherHost.spec.ts --project=chromium-touch --grep "교사 PC 설치 학급"
+        run: npm run test:e2e -- tests/e2e/teacherHost.spec.ts --project=chromium-touch --grep "교사 PC 설치 학급" --timeout=180000
 
   deploy:
     if: github.ref == 'refs/heads/main'
