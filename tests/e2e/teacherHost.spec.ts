@@ -100,6 +100,8 @@ async function connectPresence(port: number, token: string) {
     close: () => socket.close(),
   };
 }
+test.use({ trace: "off", video: "off" });
+
 test.describe("교사 PC 설치 학급", () => {
   test.skip(({ browserName }) => browserName !== "chromium");
   // prettier-ignore
