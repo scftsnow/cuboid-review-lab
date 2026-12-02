@@ -208,7 +208,7 @@ export function readClassroomProgress(
   );
 }
 
-export function listClassroomWorks(
+export async function listClassroomWorks(
   token: string,
   signal?: AbortSignal,
 ): Promise<ClassroomWorkListResponse> {
@@ -235,7 +235,7 @@ export function registerClassroomWork(
   );
 }
 
-export function getClassroomWork(
+export async function getClassroomWork(
   token: string,
   workId: string,
   signal?: AbortSignal,
