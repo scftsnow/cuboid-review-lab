@@ -11,7 +11,7 @@ import {
 } from "../classroomInviteContract.js";
 import { classroomError } from "./classroomErrors.js";
 
-const INVITE_LIFETIME_MS = 15 * 60 * 1000;
+const INVITE_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 type Run = { runId: string; origin: string; state: "candidate" | "ready" };
 type Identity = {
