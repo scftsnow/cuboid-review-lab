@@ -208,12 +208,24 @@ test.describe("교사 PC 설치 학급", () => {
         await expect.poll(() => sockets[2].frames.filter((frame) => frame.type === "peers").at(-1)?.peers?.map(({ id }) => id)).not.toContain(first.id);
       } finally { sockets.forEach((socket) => socket.close()); }
 
-      await hosts.a.close(); const restarted = await hosts.a.reopen();
+      const teacherPage = await page.context().newPage(); await teacherPage.goto(hosts.a.teacherUrl);
+      await teacherPage.evaluate((entry) => localStorage.setItem("boxcraft.classroom.teacher.v1", JSON.stringify(entry)), {
+        className: teachers[0].className,
+        token: teachers[0].token,
+        ...teachers[0].profile,
+      });
+      await teacherPage.close(); await hosts.a.close(); const restarted = await hosts.a.reopen();
       try {
-        const response = await post(restarted.teacherUrl, "share", { token: teachers[0].token });
-        expect(response.ok).toBeTruthy(); const nextInvite = await response.json() as { studentUrl: string };
+        const restartedTeacher = await page.context().newPage();
+        const [response] = await Promise.all([
+          restartedTeacher.waitForResponse((item) => item.url().endsWith("/api/classroom/share") && item.request().method() === "POST"),
+          restartedTeacher.goto(restarted.teacherUrl),
+        ]);
+        expect(response.ok()).toBeTruthy(); const nextInvite = await response.json() as { state: string; studentUrl: string; qrDataUrl: string };
         const next = inviteFromUrl(nextInvite.studentUrl);
-        expect(next.classroomId).toBe(signedA.classroomId); expect(next.runId).not.toBe(signedA.runId);
+        expect(nextInvite.state).toBe("ready"); expect(next.classroomId).toBe(signedA.classroomId); expect(next.installationId).toBe(signedA.installationId); expect(next.runId).not.toBe(signedA.runId); expect(nextInvite.studentUrl).not.toBe(invites[0].studentUrl);
+        await expect(restartedTeacher.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); await expect(restartedTeacher.getByRole("link")).toHaveAttribute("href", nextInvite.studentUrl);
+        await expect(restartedTeacher.getByLabel("학급 이름")).toHaveCount(0);
         const resumePage = await page.context().newPage(); await resumePage.goto(nextInvite.studentUrl); await expect(resumePage.getByRole("button", { name: "이어하기" })).toBeVisible();
         const [resumeResponse] = await Promise.all([
           resumePage.waitForResponse((item) => item.url().endsWith("/api/classroom/resume") && item.request().method() === "POST"),
@@ -231,19 +243,8 @@ test.describe("교사 PC 설치 학급", () => {
         const badPage = await page.context().newPage(); await badPage.goto(badInvite.studentUrl);
         await expect(badPage.getByRole("alert")).toBeVisible(); expect(attemptedAdmissions).toBe(before);
         await badPage.close();
+        await restartedTeacher.close();
       } finally { await restarted.close(); }
     } finally { await hosts.close(); }
   });
-  // prettier-ignore
-  test("재시작 뒤 저장된 교사 인증으로 새 QR을 자동 표시한다", async ({ page }) => { const hosts = await startTeacherHostFixture(); try {
-    await page.goto(hosts.a.teacherUrl); await page.getByRole("button", { name: /시작|만들기/ }).click(); await page.getByLabel("학급 이름").fill("이어하기 교실"); await page.getByRole("button", { name: "다음" }).click();
-    await page.getByLabel("이름").fill("담임"); await page.getByRole("button", { name: "선택" }).click(); await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible();
-    const oldUrl = await page.getByRole("link").getAttribute("href"); expect(oldUrl).toBeTruthy(); const oldInvite = inviteFromUrl(oldUrl!); await hosts.a.close(); const restarted = await hosts.a.reopen();
-    try {
-      const [response] = await Promise.all([page.waitForResponse((item) => item.url().endsWith("/api/classroom/share") && item.request().method() === "POST"), page.reload()]);
-      expect(response.ok()).toBeTruthy(); const share = await response.json() as { state: string; studentUrl: string; qrDataUrl: string }, invite = inviteFromUrl(share.studentUrl);
-      expect(share.state).toBe("ready"); expect(invite.classroomId).toBe(oldInvite.classroomId); expect(invite.runId).not.toBe(oldInvite.runId); expect(share.studentUrl).not.toBe(oldUrl);
-      await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); await expect(page.getByRole("link")).toHaveAttribute("href", share.studentUrl); await expect(page.getByLabel("학급 이름")).toHaveCount(0);
-    } finally { await restarted.close(); }
-  } finally { await hosts.close(); } });
 });
