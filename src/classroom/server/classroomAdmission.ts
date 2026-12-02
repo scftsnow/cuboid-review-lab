@@ -37,14 +37,6 @@ function classroomId(room: ClassroomRoom) {
     .digest("base64url");
 }
 
-function findRoomByNameKey(store: ClassroomStore, key: string) {
-  return (
-    store.connection
-      .prepare("SELECT key, name, generation FROM rooms")
-      .all() as ClassroomRoom[]
-  ).find((room) => nameKey(room.name) === key);
-}
-
 function profileOf(form: Form): Profile {
   const name = readName(form.name, "사용자 이름");
   const avatar = getAvatar(form.avatarId);
@@ -91,7 +83,7 @@ export function createClassroomAdmission(
 
   function find(nameValue: unknown) {
     const name = readName(nameValue, "학급 이름");
-    const room = findRoomByNameKey(store, nameKey(name));
+    const room = store.findRoomByNameKey(nameKey(name));
     if (!room)
       throw new ClassroomError(404, "그 이름의 학급을 찾을 수 없어요.");
     return {
@@ -137,7 +129,7 @@ export function createClassroomAdmission(
     const key = nameKey(name);
     const profile = profileOf(form);
     return store.transact(() => {
-      const existing = findRoomByNameKey(store, key);
+      const existing = store.findRoomByNameKey(key);
       if (existing) {
         const token = typeof form.token === "string" ? form.token : "";
         const member = store.findToken(token);
@@ -166,12 +158,11 @@ export function createClassroomAdmission(
         typeof roomKey === "string" ? store.findRoom(roomKey) : undefined;
       if (!room)
         throw new ClassroomError(404, "그 이름의 학급을 찾을 수 없어요.");
-      const existing = findRoomByNameKey(store, nameKey(name));
+      const existing = store.findRoomByNameKey(nameKey(name));
       if (existing && existing.key !== room.key)
         throw new ClassroomError(409, "같은 이름의 학급이 이미 열려 있어요.");
-      store.connection
-        .prepare("UPDATE rooms SET name = ? WHERE key = ?")
-        .run(name, room.key);
+      if (!store.renameRoom(room.key, name))
+        throw new ClassroomError(404, "그 이름의 학급을 찾을 수 없어요.");
       return { className: name };
     });
   }
