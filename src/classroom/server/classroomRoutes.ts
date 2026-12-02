@@ -3,6 +3,7 @@ import {
   CLASSROOM_WORK_BODY_LIMIT,
   CLASSROOM_WORK_ROUTES,
 } from "../classroomWorkContract";
+import { CLASSROOM_ADMIN_ROUTES } from "../classroomAdminContract";
 import {
   ClassroomError as HttpClassroomError,
   classroomError,
@@ -15,6 +16,8 @@ const PUBLIC_ORIGIN = "https://scftsnow.github.io";
 type Form = Record<string, unknown>;
 type Directory = ReturnType<typeof createClassroomDirectory>;
 type Share = ReturnType<typeof createClassroomShare>;
+// prettier-ignore
+type Route = { limit?: number; allow: readonly string[]; run: (form: Form) => unknown };
 function send(response: ServerResponse, status: number, payload?: unknown) {
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -53,11 +56,7 @@ async function readForm(
   return value as Form;
 }
 function pathOf(request: IncomingMessage) {
-  try {
-    return new URL(request.url ?? "/", "http://localhost");
-  } catch {
-    return null;
-  }
+  return URL.parse(request.url ?? "/", "http://localhost");
 }
 function errorPayload(error: unknown) {
   const payload = classroomErrorPayload(error);
@@ -85,14 +84,7 @@ export function createClassroomRoutes({
     mode === "public" ? (allowedOrigin ?? PUBLIC_ORIGIN) : undefined;
   if (mode === "public" && origin !== PUBLIC_ORIGIN)
     throw new Error("Public classroom origin must use the fixed student site.");
-  const routes: Record<
-    string,
-    {
-      limit?: number;
-      allow: readonly ("vite" | "teacher" | "public")[];
-      run: (form: Form) => unknown;
-    }
-  > = {
+  const routes: Record<string, Route> = {
     find: { allow: ["vite"], run: (form) => directory.list(form.className) },
     create: {
       allow: ["vite", "teacher"],
@@ -129,6 +121,14 @@ export function createClassroomRoutes({
       run: directory.getClassroomWork,
     },
   };
+  const adminRoutes = [
+    [CLASSROOM_ADMIN_ROUTES.rename, directory.renameClassroom],
+    [CLASSROOM_ADMIN_ROUTES.deleteWork, directory.deleteClassroomWork],
+    [CLASSROOM_ADMIN_ROUTES.kickStudent, directory.kickStudent],
+  ] as const;
+  if (mode !== "public")
+    for (const [name, run] of adminRoutes)
+      routes[name] = { allow: ["vite", "teacher"], run };
   if (mode === "teacher") {
     routes.share = {
       allow: ["teacher"],
