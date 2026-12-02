@@ -86,7 +86,13 @@ jobs:
           path: pages-artifact
 
   student-browser:
+    name: Linux browser shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/4", "2/4", "3/4", "4/4"]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -106,10 +112,11 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
 
       - name: Run Linux browser scenarios
-        run: npm run test:e2e -- --grep-invert "교사 PC 설치 학급"
+        run: npm run test:e2e -- --workers=1 --shard=${{ matrix.shard }} --grep-invert "교사 PC 설치 학급"
 
   teacher-host:
     runs-on: windows-latest
+    timeout-minutes: 90
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
