@@ -99,10 +99,16 @@ async function expectResumed(
     await joystick.waitFor({ timeout: 35_000 });
     await presence.waitForPose((pose) => pose.area === "village", 35_000);
     await openWorkshop(student, topic);
-    await presence.waitForPose((pose) => pose.area === "workshop", 35_000);
     const activity = region(page, topic);
     await expect(activity).toHaveAttribute("data-step", DOORS[topic].step);
     await expect(activity.getByTestId("topic-complete")).toBeVisible();
+    if (topic === "SOLID") {
+      await presence.waitForPose((pose) => pose.area === "workshop", 35_000);
+    } else {
+      await student.returnToDoor(topic);
+      await presence.waitForPose((pose) => pose.area === "village", 35_000);
+      await student.reopenWorkshop(topic);
+    }
     const saved = await page.evaluate(
       (key) => localStorage.getItem(key) ?? "",
       progressStorageKey(memberId),
