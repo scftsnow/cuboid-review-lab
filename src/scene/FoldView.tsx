@@ -3,7 +3,6 @@ import * as THREE from "three";
 import { evaluateNetHinges } from "../geometry/netHingePose";
 import { validateNetLayout } from "../geometry/netLayout";
 import Viewport from "./Viewport";
-import { foldPoseCenter } from "./foldPoseCenter";
 import { SOLID_PART_COLORS } from "./solidScene";
 import type { StudyDisplay } from "./studyDisplay";
 import { useStudyDisplay } from "./useStudyDisplay";
@@ -16,10 +15,12 @@ type FoldArg = Parameters<typeof evaluateNetHinges>[1];
 type Model = { P2:[number,number]; P3:[number,number,number]; Face:{id:string;corners:Model['P3'][]}; Member:{faceId:string;index:number}; Group:{target:string;aliases:string[];members:Model['Member'][]}; Groups:{groups:Model['Group'][];byMember:Map<string,Model['Group']>;byAlias:Map<string,Model['Group']>}; Part:{kind:'face'|'edge'|'vertex';alias:string;testId:string;foldedId:string;faceId:string;indices:readonly number[];dash?:number;object:THREE.Mesh}; Scene:{scene:THREE.Scene;parts:Model['Part'][];pickables:readonly THREE.Object3D[];hasFold:boolean;workbenchScale:number}; Corr:{face:Map<string,string>;edge:Map<string,string>;vertex:Map<string,string>}; Layout:{faces?:unknown;kind?:unknown;sideLengths?:unknown}; FoldResult:{ok?:unknown;reasons?:unknown;faces?:unknown;correspondence?:unknown;correspondences?:unknown}; Props:{layout:Model['Layout']|null|undefined;foldResult?:Model['FoldResult']|null;foldProgress?:number|null;selectedPartId?:string|null;onSelectPart?:((partId:string|null)=>void)|null;readOnly?:boolean|null} };
 export type FoldViewLayout = Model["Layout"];
 export type FoldViewFoldResult = Model["FoldResult"];
+export const WORKSHOP_NET_STUDY_SCALE = 2.3;
 export type FoldViewProps = Model["Props"] & {
   highlightedPartIds?: readonly string[];
   studyDisplay?: StudyDisplay;
   studyScale?: number;
+  fixedView?: boolean;
   visible?: boolean;
 };
 const emptyPickables: readonly THREE.Object3D[] = [];
@@ -27,6 +28,7 @@ const WORKBENCH_CLEARANCE = 0.4;
 const FOLD_SAMPLES = [
   0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1,
 ] as const;
+const FACE_COLOR = 0x74c7ff;
 // prettier-ignore
 const CAMERA = { position: [7, 5, 9] as const, target: [0, 0, 0] as const, fov: 50 }, UP = new THREE.Vector3(0, 1, 0), HIGHLIGHT = 0xff7a3d;
 // prettier-ignore
@@ -102,11 +104,19 @@ function setFace(mesh: THREE.Mesh, points: Model['P3'][]): void { const attribut
 // prettier-ignore
 function place(mesh: THREE.Mesh, from: Model['P3'], to: Model['P3']): void { const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), direction = b.clone().sub(a); mesh.position.copy(a.add(b).multiplyScalar(0.5)); mesh.scale.set(1, Math.max(direction.length(), 0.0001), 1); mesh.quaternion.setFromUnitVectors(UP, direction.normalize()); }
 
+function centerOfTravel(points: readonly Model["P3"][]): Model["P3"] {
+  if (points.length === 0) return [0, 0, 0];
+  const bounds = new THREE.Box3().setFromPoints(
+    points.map((point) => new THREE.Vector3(...point)),
+  );
+  const center = bounds.getCenter(new THREE.Vector3());
+  return [center.x, center.y, center.z];
+}
+
 // prettier-ignore
-function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['Groups'], corr: Model['Corr'], endpoint: Hinges, travel: readonly Model['P3'][], foldLines: ReadonlySet<string>, lit: boolean, foldOk: boolean): Model['Scene'] {
+function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['Groups'], corr: Model['Corr'], endpoint: Hinges, travel: readonly Model['P3'][], center: Model['P3'], foldLines: ReadonlySet<string>, lit: boolean, foldOk: boolean): Model['Scene'] {
   const all = travel.length > 0 ? travel : [...faces.flatMap((face) => face.corners.map(flatCornerOf)), ...[...endpoint.values()].flatMap((corners) => corners.map(cornerOf))];
   const bounds = new THREE.Box3().setFromPoints(all.map((point) => new THREE.Vector3(...point)));
-  const center = foldPoseCenter(endpoint);
   const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]];
   const size = bounds.getSize(new THREE.Vector3()), largest = Math.max(size.x, size.y, size.z, 1);
   const workbenchScale = lit ? Math.min(0.82, 1.3 / largest) : 0.82, edgeRadius = Math.max(0.02, Math.min(0.075, largest * 0.006)), vertexRadius = edgeRadius * 1.65;
@@ -114,7 +124,7 @@ function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['
   scene.add(group);
   if (lit) { const light = new THREE.DirectionalLight(0xffffff, 2); light.position.set(3, 7, 4); scene.add(light, new THREE.HemisphereLight(0xffffff, 0xa2b5cf, 1.45)); }
   const mesh = (geometry: THREE.BufferGeometry, color: number | string, pickId: string, basic = false): THREE.Mesh => { const item = new THREE.Mesh(geometry, basic ? new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide })); item.userData.pickId = pickId; group.add(item); return item; };
-  for (const face of faces) { const foldedId = corr.face.get(face.id) ?? face.id, item = mesh(new THREE.BufferGeometry(), 0x8ecae6, foldedId); item.geometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(18), 3)); parts.push({ kind: "face", alias: foldedId, testId: face.id, foldedId, faceId: face.id, indices: [0, 1, 2, 3], object: item }); }
+  for (const face of faces) { const foldedId = corr.face.get(face.id) ?? face.id, item = mesh(new THREE.BufferGeometry(), FACE_COLOR, foldedId); item.geometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(18), 3)); parts.push({ kind: "face", alias: foldedId, testId: face.id, foldedId, faceId: face.id, indices: [0, 1, 2, 3], object: item }); }
   for (const info of edges.groups) for (const member of info.members) {
     const testId = member.faceId + ":edge:" + member.index, dashed = foldLines.has(testId), indices = [member.index, (member.index + 1) % 4] as const, radius = edgeRadius * (dashed ? 0.9 : 1);
     for (const dash of dashed ? DASHES : [undefined]) {
@@ -137,7 +147,7 @@ const project = (point: Model['P3']): Model['P2'] => [(point[0] - point[2]) * 0.
 function overlayOf(parts: Model['Part'][], poses: Hinges, center: Model['P3'], solidFold = false) { const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]]; const raw = parts.map((part) => ({ part, points: pointsFor(part, poses, shift, solidFold).map(project) })), all = raw.flatMap((item) => item.points); if (all.length === 0) return []; const xs = all.map((point) => point[0]), ys = all.map((point) => point[1]); const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys); const scale = Math.min(320 / Math.max(maxX - minX, 1), 200 / Math.max(maxY - minY, 1)), dx = 200 - ((minX + maxX) / 2) * scale, dy = 140 - ((minY + maxY) / 2) * scale; return raw.map((item) => ({ part: item.part, points: item.points.map(([x, y]) => [x * scale + dx, y * scale + dy] as Model['P2']) })); }
 
 // prettier-ignore
-export default function FoldView({ layout, foldResult, foldProgress, selectedPartId, highlightedPartIds, onSelectPart, readOnly, studyDisplay, studyScale = 1, visible = true }: FoldViewProps): ReactElement {
+export default function FoldView({ layout, foldResult, foldProgress, selectedPartId, highlightedPartIds, onSelectPart, readOnly, studyDisplay, studyScale = WORKSHOP_NET_STUDY_SCALE, fixedView = false, visible = true }: FoldViewProps): ReactElement {
   const [retry, setRetry] = useState(0), [buildFailed, setBuildFailed] = useState(false);
   const faces = useMemo(() => facesOf(layout), [layout]);
   const root = rec(foldResult), ok = root ? root.ok !== false : false, progress = Math.min(1, Math.max(0, num(foldProgress)));
@@ -152,19 +162,19 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
       return [...poses.values()].flatMap((corners) => corners.map(cornerOf));
     });
   }, [layoutArg, foldArg, endpoint]);
+  const center = useMemo(() => centerOfTravel(travel), [travel]);
   const edges = useMemo(() => (faces ? groupsOf(faces, root, "edge") : EMPTY_GROUPS), [faces, root]);
   const vertices = useMemo(() => (faces ? groupsOf(faces, root, "vertex") : EMPTY_GROUPS), [faces, root]);
   const corr = useMemo(() => (faces ? corrOf(root, faces, edges, vertices) : emptyCorr()), [root, faces, edges, vertices]);
   const foldLines = useMemo(() => { const lines = new Set<string>(); if (layoutArg) for (const edge of validateNetLayout(layoutArg, "partial").sharedEdges) { lines.add(edge.a.faceId + ":edge:" + edge.a.edgeIndex); lines.add(edge.b.faceId + ":edge:" + edge.b.edgeIndex); } return lines; }, [layoutArg]);
-  const scene = useMemo(() => { if (!faces) return null; try { return build(faces, edges, vertices, corr, endpoint, travel, foldLines, !studyDisplay, ok); } catch { return null; } }, [faces, edges, vertices, corr, endpoint, travel, foldLines, retry, studyDisplay, ok]);
+  const scene = useMemo(() => { if (!faces) return null; try { return build(faces, edges, vertices, corr, endpoint, travel, center, foldLines, !studyDisplay, ok); } catch { return null; } }, [faces, edges, vertices, corr, endpoint, travel, center, foldLines, retry, studyDisplay, ok]);
   useEffect(() => { setBuildFailed(scene === null); }, [scene]);
   const poses = useMemo(() => (layoutArg ? evaluateNetHinges(layoutArg, foldArg, progress) : endpoint), [layoutArg, foldArg, progress, endpoint]);
-  const center = useMemo(() => foldPoseCenter(poses), [poses]);
   const solidFold = ok && progress === 1;
   const highlighted = useMemo(() => {
-    if (!ok || !scene || buildFailed) return new Set<string>();
+    if (!scene || buildFailed) return new Set<string>();
     return new Set([selected, ...(highlightedPartIds ?? [])].flatMap((id) => [...highlightedOf(id, corr)]));
-  }, [ok, scene, buildFailed, selected, highlightedPartIds, corr]);
+  }, [scene, buildFailed, selected, highlightedPartIds, corr]);
   useEffect(() => {
     if (!scene) return;
     const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]];
@@ -174,23 +184,24 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
       else if (part.kind === "edge") place(part.object, points[0], points[1]);
       else part.object.position.set(...points[0]);
       const marked = highlighted.has(part.alias) || highlighted.has(part.foldedId);
-      const color = marked ? HIGHLIGHT : part.kind === "face" ? (ok ? 0x8ecae6 : 0xb8b8b8) : SOLID_PART_COLORS[part.kind];
+      const color = marked ? HIGHLIGHT : part.kind === "face" ? FACE_COLOR : SOLID_PART_COLORS[part.kind];
       (part.object.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial).color.set(color);
     }
     if (visible) studyDisplay?.refreshBounds?.();
-  }, [scene, poses, center, highlighted, ok, solidFold, studyDisplay, visible]);
+  }, [scene, poses, center, highlighted, solidFold, studyDisplay, visible]);
   const overlay = useMemo(() => (scene ? overlayOf(scene.parts, poses, center, solidFold) : []), [scene, poses, center, solidFold]);
   const reasons = root && Array.isArray(root.reasons) ? root.reasons : [];
+  const previewFeedbackHidden = Boolean(studyDisplay && readOnly);
   const state = !ok ? (progress >= 0.95 ? "unclosed" : "flat") : progress <= 0.05 ? "flat" : progress >= 0.95 ? "closed" : "folding";
   const foldLabel = studyDisplay ? "접는 중" : "접는 중 " + Math.round(progress * 100) + "%";
   const stateText = state === "closed" ? "상자 모양" : state === "folding" ? foldLabel : state === "unclosed" ? "아직 상자로 접히지 않아요" : "펼친 모습";
   const select = (id: string) => onSelectPart?.(id);
-  useStudyDisplay(visible ? studyDisplay : undefined, scene?.scene ?? null, scene?.pickables ?? emptyPickables, { scale: (scene?.workbenchScale ?? 1) * studyScale, onPick: (id) => { if (id) select(id); } });
+  useStudyDisplay(visible ? studyDisplay : undefined, scene?.scene ?? null, scene?.pickables ?? emptyPickables, { scale: (scene?.workbenchScale ?? 1) * (studyDisplay ? WORKSHOP_NET_STUDY_SCALE : studyScale), fixedRotationCenter: Boolean(studyDisplay), allowRotation: fixedView ? false : undefined, onPick: (id) => { if (id) select(id); } });
   if (!faces) return <section hidden={!visible} className="fold-view" data-error="INVALID_LAYOUT"><p role="alert">전개도 배치가 올바르지 않아 장면을 표시할 수 없습니다.</p></section>;
   if (buildFailed || !scene) return <section hidden={!visible} className="fold-view" data-error="SCENE_INIT_FAILED"><p role="alert">3D 장면을 열지 못했습니다. 창을 다시 열어 주세요.</p><button type="button" onClick={() => setRetry((value) => value + 1)}>다시 열기</button></section>;
   return (
-    <section hidden={!visible} className="fold-view" data-on-workbench={studyDisplay ? "" : undefined} data-fold-progress={progress} data-fold-state={state} data-fold-ok={String(ok)} data-readonly={String(Boolean(readOnly))} data-selected-part-id={selected ?? ""} aria-label="전개도 접기 보기">
-      <div className="fold-view__status" data-testid="fold-state">{stateText}</div>
+    <section hidden={!visible} className="fold-view" data-on-workbench={studyDisplay ? "" : undefined} data-fold-progress={progress} data-fold-state={previewFeedbackHidden ? "preview" : state} data-fold-ok={previewFeedbackHidden ? undefined : String(ok)} data-readonly={String(Boolean(readOnly))} data-selected-part-id={selected ?? ""} aria-label="전개도 접기 보기">
+      <div className="fold-view__status" data-testid="fold-state">{previewFeedbackHidden ? "전개도 접기 보기" : stateText}</div>
       <div className="fold-view__stage" hidden={!!studyDisplay} style={{ position: "relative", height: 260 }}>
         {!studyDisplay && visible && <Viewport sceneId="fold-view" scene={scene.scene} camera={CAMERA} pickables={scene.pickables} onPick={(id) => { if (id) select(id); }} ariaLabelKo="전개도 접기 3D 장면" />}
         <svg className="fold-view__overlay" viewBox="0 0 400 280" role="group" aria-label="접힌 전개도와 대응 부분" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
@@ -202,11 +213,11 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
             if (part.kind === "edge") return <line key={part.testId} {...common} x1={points[0][0]} y1={points[0][1]} x2={points[1][0]} y2={points[1][1]} className={marked ? "is-highlighted" : undefined} data-testid={"fold-edge-" + part.testId} onClick={() => select(part.alias)} />;
             return <circle key={part.testId} {...common} cx={points[0][0]} cy={points[0][1]} r={2.5} className={marked ? "is-highlighted" : undefined} data-testid={"fold-vertex-" + part.testId} onClick={() => select(part.alias)} />;
           })}
-          {!ok && reasons.map((reason) => { const item = rec(reason); return vec2(item?.location ?? item?.at ?? item?.position ?? item); }).filter((point): point is Model['P2'] => point !== null).map(([x, y], index) => <circle key={index} cx={200 + x * 24} cy={140 + y * 24} r={6} className="fold-view__issue" data-testid={"fold-issue-" + index} />)}
+          {!previewFeedbackHidden && !ok && reasons.map((reason) => { const item = rec(reason); return vec2(item?.location ?? item?.at ?? item?.position ?? item); }).filter((point): point is Model['P2'] => point !== null).map(([x, y], index) => <circle key={index} cx={200 + x * 24} cy={140 + y * 24} r={6} className="fold-view__issue" data-testid={"fold-issue-" + index} />)}
         </svg>
       </div>
       {!scene.hasFold && <p data-testid="fold-unavailable">접기 결과가 없어 평면 전개도만 표시합니다.</p>}
-      {!ok && reasons.length > 0 && <ul className="fold-view__reasons" data-testid="fold-reasons">{[...new Set(reasons.map((reason) => REASONS[String(typeof reason === "string" ? reason : rec(reason)?.code ?? "")] ?? "면의 위치와 겹침을 확인해 보세요."))].map((message) => <li key={message}>{message}</li>)}</ul>}
+      {!previewFeedbackHidden && !ok && reasons.length > 0 && <ul className="fold-view__reasons" data-testid="fold-reasons">{[...new Set(reasons.map((reason) => REASONS[String(typeof reason === "string" ? reason : rec(reason)?.code ?? "")] ?? "면의 위치와 겹침을 확인해 보세요."))].map((message) => <li key={message}>{message}</li>)}</ul>}
     </section>
   );
 }
