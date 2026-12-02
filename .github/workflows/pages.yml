@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -29,9 +31,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Chromium and WebKit for Playwright
-        run: npx playwright install --with-deps chromium webkit
-
       - name: Run repository checks
         run: npm run check
 
@@ -40,9 +39,6 @@ jobs:
 
       - name: Build static site
         run: npm run build
-
-      - name: Run Chromium and WebKit integration tests
-        run: npm run test:e2e
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
@@ -89,9 +85,58 @@ jobs:
         with:
           path: pages-artifact
 
+  student-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium and WebKit for Playwright
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Run Linux browser scenarios
+        run: npm run test:e2e -- --grep-invert "교사 PC 설치 학급"
+
+  teacher-host:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install chromium
+
+      - name: Build the Windows x64 teacher host
+        run: npm run package:teacher-host
+
+      - name: Run installed Windows teacher-host scenarios
+        run: npm run test:e2e -- tests/e2e/teacherHost.spec.ts --project=chromium-touch --grep "교사 PC 설치 학급"
+
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, student-browser, teacher-host]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
