@@ -16,6 +16,8 @@ import { loadTeacherIdentity } from "../../src/teacherHost/teacherIdentity.js";
 
 const previewOrigin =
   process.env.BOXCRAFT_E2E_PREVIEW_ORIGIN ?? "http://127.0.0.1:4173";
+const appLaunchTimeoutMs = 20_000,
+  listenerReadyTimeoutMs = 15_000;
 
 // prettier-ignore
 type HostHandle = { teacherUrl: string; profilePath: string; instanceId: string; pid: number; readState(): { state: "ready" | "stopped" }; close(): Promise<void>; reopen(): Promise<HostHandle> };
@@ -23,6 +25,8 @@ type HostHandle = { teacherUrl: string; profilePath: string; instanceId: string;
 type Fixture = { a: HostHandle; b: HostHandle; close(): Promise<void> };
 // prettier-ignore
 type Profile = { path: string; configPath: string; teacherPort: number; studentPort: number; candidateOrigin: string; instanceId: string; app: ElectronApplication | null };
+// prettier-ignore
+type StartupDiagnostics = { failure: string | null; lifecycle: string[] };
 
 // prettier-ignore
 async function availablePorts(count: number): Promise<number[]> {
@@ -41,15 +45,13 @@ async function availablePorts(count: number): Promise<number[]> {
 }
 
 // prettier-ignore
-async function waitForListener(url: string, app: ElectronApplication) {
- const deadline = Date.now() + 30_000;
- while (Date.now() < deadline) {
-  if (app.process().exitCode !== null) throw new Error("Teacher app exited before listener readiness");
-  try { if ((await fetch(url)).ok) return; } catch {}
-  await new Promise((done) => setTimeout(done, 250));
- }
- throw new Error(`Teacher app listener timed out: ${url}`);
-}
+async function waitForListener(url: string, app: ElectronApplication, diagnostics: StartupDiagnostics) { const deadline = Date.now() + listenerReadyTimeoutMs; while (Date.now() < deadline) { if (app.process().exitCode !== null) throw new Error(startupFailure(diagnostics)); try { if ((await fetch(url, { signal: AbortSignal.timeout(500) })).ok) return; } catch {} await new Promise((done) => setTimeout(done, 200)); } throw new Error(startupFailure(diagnostics)); }
+
+// prettier-ignore
+function startupFailure(diagnostics: StartupDiagnostics): string { const cause = diagnostics.failure ?? "TEACHER_HOST_STARTUP_FAILED stage=host code=TEACHER_HOST_START_FAILED"; const lifecycle = diagnostics.lifecycle.slice(-4).join(",") || "none"; return `${cause} lifecycle=${lifecycle}`; }
+
+// prettier-ignore
+function observeStartup(app: ElectronApplication): StartupDiagnostics { const diagnostics: StartupDiagnostics = { failure: null, lifecycle: [] }; app.on("console", (message) => { const value = message.text(); const failure = /^TEACHER_HOST_STARTUP_FAILED stage=(configuration|host|window) code=([A-Z0-9_]{1,64})$/.exec(value); if (failure) diagnostics.failure = value; const lifecycle = /^TH_LIFECYCLE ([a-z-]+) ([0-9]+(?:\.[0-9]+)?)$/.exec(value); if (lifecycle) diagnostics.lifecycle.push(`${lifecycle[1]}:${lifecycle[2]}`); }); return diagnostics; }
 
 // prettier-ignore
 async function closeProfile(profile: Profile, app = profile.app) {
@@ -67,19 +69,20 @@ async function openProfile(profile: Profile): Promise<HostHandle> {
     process.cwd(),
     "work/teacher-host-build/win-unpacked/Boxcraft Teacher.exe",
   );
-  profile.app = await electron.launch({
-    executablePath: applicationPath,
-    args: [`--boxcraft-test-config=${profile.configPath}`],
-    env: { ...process.env, BOXCRAFT_E2E_MODE: "1" },
-  });
-  const app = profile.app;
+  let app: ElectronApplication;
+  // prettier-ignore
+  try { app = await electron.launch({ executablePath: applicationPath, args: [`--boxcraft-test-config=${profile.configPath}`], env: { ...process.env, BOXCRAFT_E2E_MODE: "1" }, timeout: appLaunchTimeoutMs }); }
+  catch { throw new Error("TEACHER_HOST_STARTUP_FAILED stage=launch code=TEACHER_HOST_START_FAILED"); }
+  profile.app = app;
+  const diagnostics = observeStartup(app);
   const teacherOrigin = `http://127.0.0.1:${profile.teacherPort}`;
   const studentOrigin = `http://127.0.0.1:${profile.studentPort}`;
   try {
-    await waitForListener(`${teacherOrigin}/teacher/`, app);
+    await waitForListener(`${teacherOrigin}/teacher/`, app, diagnostics);
     const nonce = randomBytes(24).toString("base64url");
     const proof = await fetch(`${studentOrigin}/api/classroom/proof`, {
       method: "POST",
+      signal: AbortSignal.timeout(listenerReadyTimeoutMs),
       headers: {
         "Content-Type": "application/json",
         Origin: "https://scftsnow.github.io",
