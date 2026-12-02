@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog } from "electron";
-import { readFileSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { appendFileSync, readFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { startTeacherHost } from "./classroomHost.js";
 import {
   readTeacherHostConfig,
@@ -14,7 +14,6 @@ const STAGE_LABELS: Record<StartupStage, string> = {
   host: "교사 호스트 시작",
   window: "교사 창 열기",
 };
-
 type TestLaunchConfig = {
   userDataDir: string;
   resourcesPath: string;
@@ -33,7 +32,6 @@ function readTestLaunchConfig(): TestLaunchConfig | null {
     value.startsWith("--boxcraft-test-config="),
   );
   if (process.env.BOXCRAFT_E2E_MODE !== "1" || !argument) return null;
-
   const path = argument.slice("--boxcraft-test-config=".length);
   if (!isAbsolute(path)) throw new Error("Invalid test launch path");
   const value = JSON.parse(
@@ -98,7 +96,6 @@ function createLocalProofFetch(studentOrigin: string): typeof fetch {
     });
   };
 }
-
 let testLaunch: TestLaunchConfig | null = null,
   invalidTestLaunch = false;
 try {
@@ -107,29 +104,33 @@ try {
 } catch {
   invalidTestLaunch = true;
 }
-
 const ownsInstance = app.requestSingleInstanceLock();
 let teacherWindow: BrowserWindow | null = null;
 let host: Awaited<ReturnType<typeof startTeacherHost>> | null = null;
 let closingHost = false;
 // prettier-ignore
-const logTestLifecycle = (phase: string, elapsedMs: number) => testLaunch && console.error("TH_LIFECYCLE", phase, elapsedMs.toFixed(1));
+const writeTestLog = (line: string) => { const path = process.env.BOXCRAFT_TEST_LIFECYCLE_LOG; if (!testLaunch || !path || !isAbsolute(path) || resolve(path) !== path || dirname(path) !== resolve(testLaunch.userDataDir) || !/^lifecycle-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.log$/i.test(basename(path)) || !(/^(TEACHER_HOST_STARTUP_FAILED stage=(configuration|host|window) code=[A-Z0-9_]{1,64}|TH_LIFECYCLE [a-z-]{1,48} [0-9]+(?:\.[0-9])?)$/.test(line))) return; try { appendFileSync(path, `${line}\n`, { encoding: "utf8", flag: "a" }); } catch {} };
+// prettier-ignore
+const logTestLifecycle = (phase: string, elapsedMs: number) => { if (!testLaunch || !/^[a-z-]{1,48}$/.test(phase) || !Number.isFinite(elapsedMs) || elapsedMs < 0) return; const line = `TH_LIFECYCLE ${phase} ${elapsedMs.toFixed(1)}`; console.error(line); writeTestLog(line); };
 function errorCode(error: unknown, stage: StartupStage) {
   const issue = error as NodeJS.ErrnoException;
   if (stage === "configuration" && issue.code) return String(issue.code);
   if (issue.message?.startsWith("TUNNEL_NOT_READY")) return "TUNNEL_NOT_READY";
   const diagnostic = error as { diagnosticCode?: string; stage?: string };
-  if (diagnostic.diagnosticCode)
-    return `${diagnostic.stage ?? "UNKNOWN"}_${diagnostic.diagnosticCode}`;
+  if (diagnostic.diagnosticCode) {
+    // prettier-ignore
+    return `${String(diagnostic.stage ?? "UNKNOWN").toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_${String(diagnostic.diagnosticCode).toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`.slice(0, 64);
+  }
   const nested = issue.cause as NodeJS.ErrnoException | undefined;
   const cause = String(
     issue.code ?? nested?.code ?? issue.name ?? "",
   ).toUpperCase();
   return /^[A-Z0-9_]{1,64}$/.test(cause) ? cause : "TEACHER_HOST_START_FAILED";
 }
-
 function showStartupFailure(stage: StartupStage, code: string) {
-  console.error(`TEACHER_HOST_STARTUP_FAILED stage=${stage} code=${code}`);
+  const line = `TEACHER_HOST_STARTUP_FAILED stage=${stage} code=${code}`;
+  console.error(line);
+  writeTestLog(line);
   const message = `${STAGE_LABELS[stage]} 단계에서 시작하지 못했습니다. 오류 코드: ${code}`;
   if (process.env.BOXCRAFT_E2E_MODE !== "1")
     dialog.showErrorBox("박스크래프트 교사 호스트", message);
@@ -170,7 +171,6 @@ async function openTeacherWindow() {
     } else {
       host = await startTeacherHost(config);
     }
-
     stage = "window";
     teacherWindow = new BrowserWindow({
       width: 1280,
@@ -184,7 +184,6 @@ async function openTeacherWindow() {
         sandbox: true,
       },
     });
-
     const allowedOrigin = new URL(host.teacherUrl).origin;
     teacherWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     teacherWindow.webContents.on("will-navigate", (event, url) => {
@@ -217,8 +216,10 @@ async function closeOwnedHost() {
     closingHost = false;
   }
 }
-
 if (!ownsInstance) {
+  if (testLaunch) {
+    showStartupFailure("configuration", "SINGLE_INSTANCE_LOCK_BUSY");
+  }
   app.quit();
 } else {
   app.on("second-instance", focusTeacherWindow);
