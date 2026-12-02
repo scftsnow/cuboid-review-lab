@@ -141,9 +141,10 @@ async function drawStroke(
   to: Point,
   style: LineStyle,
 ) {
-  await page
-    .locator('aside.workbench-panel [data-net-tool="' + style + '"]')
-    .tap();
+  const tool = page.locator(`[data-net-tool="${style}"]`);
+  for (let attempt = 0; attempt < 3; attempt++)
+    if ((await tool.getAttribute("aria-pressed")) !== "true") await tool.tap();
+  await expect(tool).toHaveAttribute("aria-pressed", "true");
   const points = await page.locator("[data-net-draw-grid]").evaluate(
     (element, values) => {
       const matrix = (element as SVGSVGElement).getScreenCTM();
@@ -227,20 +228,23 @@ async function drawMissingFaces(
     for (const stroke of strokes.values()) {
       await drawStroke(page, cdp, stroke.from, stroke.to, stroke.style);
       await expect(grid.locator("[data-net-draw-stroke]")).toHaveCount(++index);
+      // prettier-ignore
+      await expect(grid.locator("[data-net-draw-stroke]").last()).toHaveAttribute("data-net-draw-stroke", stroke.style);
     }
   } finally {
     await cdp.detach();
   }
+  const confirm = page.locator('[data-net-draw-action="confirm"]');
   await Promise.all([
-    page.waitForSelector('.fold-view[data-fold-state="folding"]', {
-      state: "attached",
-    }),
-    page.locator('[data-net-draw-action="confirm"]').tap(),
+    // prettier-ignore
+    page.locator(".fold-view[data-fold-state=folding]").waitFor({ state: "attached" }),
+    expect(async () => {
+      if (await confirm.isVisible()) await confirm.tap();
+      await expect(confirm).toBeHidden({ timeout: 1000 });
+    }).toPass({ timeout: 7000 }),
   ]);
-  await expect(page.locator(".fold-view")).toHaveAttribute(
-    "data-fold-state",
-    "closed",
-  );
+  // prettier-ignore
+  await expect(page.locator(".fold-view[data-fold-state=closed]")).toHaveCount(1);
 }
 // prettier-ignore
 export async function verifyNetWorkshopFlow(page:Page,topic:Topic,memberId?:string):Promise<void> { await page.setViewportSize({width:1024,height:768}); const prefix=topic.toLowerCase(),activity=page.locator('section[aria-label="주제 학습"][data-topic="'+topic+'"]'),accepted=await activeMemberId(page); if(memberId!==undefined&&memberId!==accepted)throw new Error(NET_MEMBER_ID_INVALID); const exhibits=await readExhibits(page,accepted); await expect(activity).toHaveAttribute("data-step",prefix+"-intro"); await expect(page.locator(".fold-view")).toHaveAttribute("data-fold-state","flat"); await expect(activity.getByText(/점선은 접는 선/)).toBeVisible(); await expect(page.getByTestId("fold-slider")).toHaveCount(0); await activity.getByRole("button",{name:"다음 활동"}).tap(); await expect(activity).toHaveAttribute("data-step",prefix+"-observe"); await observeExamples(page); await classifyCandidates(page,prefix); await matchParts(page,topic); await expect(activity).toHaveAttribute("data-step",prefix+"-build"); const drawings=workshopNetCases(topic==="NET-C"?"cube":"cuboid").drawing; expect(drawings).toHaveLength(2); expect(new Set(drawings.map(({layout,missingFaces})=>JSON.stringify({layout,missingFaces}))).size).toBe(2); const drawnFolds:string[]=[]; for(let index=0;index<drawings.length;index++){const drawing=drawings[index]; await drawMissingFaces(page,drawing); const completed={...drawing.layout,faces:[...drawing.layout.faces,...drawing.missingFaces]},expected=foldNetLayout(completed); expect(expected.ok).toBe(true); const rendered=await page.locator('.fold-view [data-testid^="fold-face-"]').evaluateAll((nodes)=>nodes.map((node)=>`${node.getAttribute("data-testid")}=${node.getAttribute("data-correspondence-id")}`).sort()); expect(rendered).toEqual(expected.correspondence.faces.map(({faceId,foldedFaceId})=>`fold-face-${faceId}=${foldedFaceId}`).sort()); const folded=await foldSignature(page); expect(folded).not.toBe(""); drawnFolds.push(folded); if(index===0){await expect(workshopResult(page)).toHaveCount(0); await expect(page.getByRole("heading",{name:"박스 2개 획득"})).toHaveCount(0); const next=page.getByRole("dialog",{name:"문제 결과"}).filter({hasText:"다음 전개도도 그려 보세요."}); await expect(next).toBeVisible(); await next.getByRole("button",{name:"확인"}).tap(); await expect(page.locator("[data-net-draw-grid]")).toBeVisible();}} expect(new Set(drawnFolds).size).toBe(drawings.length); await expectCenteredCorrect(page); await acknowledge(page); await expect(page.getByRole("heading",{name:"박스 2개 획득"})).toBeVisible(); const saved=await readExhibits(page,accepted),other=topic==="NET-C"?"NET-R":"NET-C",last=drawings[1]; expect(saved[topic]).toEqual({...last.layout,faces:[...last.layout.faces,...last.missingFaces]}); expect(saved[other]).toEqual(exhibits[other]); }
