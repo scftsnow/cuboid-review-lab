@@ -214,7 +214,6 @@ test.describe("교사 PC 설치 학급", () => {
       expect(listed.works).toContainEqual(expect.objectContaining({ workId: work.workId, title: "첫 작품" }));
       const foreign = await post(`http://127.0.0.1:${ports[1]}`, "work-detail", { token: other.token, workId: work.workId }, "https://scftsnow.github.io");
       expect(foreign.status).toBe(401);
-
       const sockets = await Promise.all([connectPresence(ports[0], first.token), connectPresence(ports[0], second.token), connectPresence(ports[1], other.token)]);
       try {
         sockets.forEach((socket) => socket.pose());
