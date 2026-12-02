@@ -16,13 +16,13 @@ import { startTeacherHostFixture } from "./teacherHostFixture";
 
 function identityAcl(path: string) {
   const script =
-    "$target = $args[0]; $rules = (Get-Acl -LiteralPath $target).GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]); $rules | ForEach-Object { [pscustomobject]@{ sid = $_.IdentityReference.Value; inherited = $_.IsInherited; access = $_.AccessControlType.ToString() } } | ConvertTo-Json -Compress";
+    "$ErrorActionPreference = 'Stop'; $acl = Get-Acl -LiteralPath $env:BOXCRAFT_TEST_IDENTITY_PATH -ErrorAction Stop; $rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object { [pscustomobject]@{ sid = $_.IdentityReference.Value; inherited = $_.IsInherited; access = $_.AccessControlType.ToString() } }); [pscustomobject]@{ protected = $acl.AreAccessRulesProtected; rules = $rules } | ConvertTo-Json -Compress";
   // prettier-ignore
-  const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script, path], { encoding: "utf8", windowsHide: true }).trim();
-  const rules = JSON.parse(output) as
-    | { sid: string; inherited: boolean; access: string }
-    | { sid: string; inherited: boolean; access: string }[];
-  return Array.isArray(rules) ? rules : [rules];
+  const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", windowsHide: true, env: { ...process.env, BOXCRAFT_TEST_IDENTITY_PATH: path, PSModulePath: join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "Modules") } }).trim();
+  return JSON.parse(output) as {
+    protected: boolean;
+    rules: { sid: string; inherited: boolean; access: string }[];
+  };
 }
 function inviteFromUrl(url: string) {
   const { envelope } = parseInviteQrUrl(url);
@@ -129,11 +129,10 @@ test.describe("교사 PC 설치 학급", () => {
       expect(a.identityDir).toBe(join(hosts.a.profilePath, "identity")); expect(b.identityDir).toBe(join(hosts.b.profilePath, "identity"));
       const first = await loadTeacherIdentity(a.identityDir), other = await loadTeacherIdentity(b.identityDir);
       expect(first.installationId).not.toBe(other.installationId);
-      const sid = execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).match(/^"([^"]+)"/)?.[1];
+      const sid = execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).match(/,"([^"]+)"\s*$/)?.[1];
       expect(sid).toBeTruthy();
       for (const dir of [a.identityDir, b.identityDir]) for (const path of [dir, join(dir, "teacher-identity-v1.json")]) {
-        const entries = identityAcl(path); expect(entries).toHaveLength(1);
-        expect(entries[0]).toEqual({ sid, inherited: false, access: "Allow" });
+        const acl = identityAcl(path); expect(acl.protected).toBe(true); expect(acl.rules).toEqual([{ sid, inherited: false, access: "Allow" }]);
       }
       await hosts.a.close(); const restarted = await hosts.a.reopen();
       try {
