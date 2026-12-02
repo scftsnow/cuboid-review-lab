@@ -138,19 +138,26 @@ export function completeWorkshopDrawing(
     }),
   );
   const missingIds = new Set(missingFaces.map(({ id }) => id));
+  const sharedEdges = validateNetLayout(completed, "partial").sharedEdges;
   const hinges = new Set(
-    validateNetLayout(completed, "partial").sharedEdges.flatMap(
-      ({ a, b, segment: [from, to] }) =>
-        missingIds.has(a.faceId) || missingIds.has(b.faceId)
-          ? units({ from, to })
-          : [],
+    sharedEdges.flatMap(({ a, b, segment: [from, to] }) =>
+      missingIds.has(a.faceId) || missingIds.has(b.faceId)
+        ? units({ from, to })
+        : [],
+    ),
+  );
+  const missingSharedEdges = new Set(
+    sharedEdges.flatMap(({ a, b, segment: [from, to] }) =>
+      missingIds.has(a.faceId) && missingIds.has(b.faceId)
+        ? units({ from, to })
+        : [],
     ),
   );
   const required = [...perimeter].filter((segment) => !hinges.has(segment));
   if (
     [...drawn.keys()].some((segment) => !perimeter.has(segment)) ||
     required.some((segment) => !drawn.has(segment)) ||
-    [...hinges].some((segment) => perimeter.has(segment) && !drawn.has(segment))
+    [...missingSharedEdges].some((segment) => !drawn.has(segment))
   ) {
     return { ok: false, message: BAD_OUTLINE };
   }
