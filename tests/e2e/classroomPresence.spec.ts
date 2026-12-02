@@ -7,6 +7,8 @@ import type {
 import { observeClassroomPresence } from "./classroomPresenceFrames";
 import { finishStudentWelcome } from "./villageTouchStudent";
 
+const previewPort = process.env.BOXCRAFT_E2E_PREVIEW_PORT ?? "4173";
+const previewOrigin = `http://127.0.0.1:${previewPort}`;
 test.use({ screenshot: "only-on-failure", trace: "off", video: "off" });
 type PresenceEvent =
   | { type: "ready"; memberId: string }
@@ -84,7 +86,7 @@ async function joinPresenceStudent(
 async function usePreviewPresencePage(page: Page) {
   const response = await page.goto("/village-assets/credits.md");
   expect(response?.status()).toBe(200);
-  expect(new URL(page.url()).origin).toBe("http://127.0.0.1:4173");
+  expect(new URL(page.url()).origin).toBe(previewOrigin);
 }
 
 // prettier-ignore
@@ -134,7 +136,7 @@ test.describe("교실 presence", () => {
     const contexts = await Promise.all(
       Array.from({ length: 5 }, () =>
         browser.newContext({
-          baseURL: "http://127.0.0.1:4173",
+          baseURL: previewOrigin,
           hasTouch: true,
           deviceScaleFactor: 1,
           reducedMotion: "reduce",
