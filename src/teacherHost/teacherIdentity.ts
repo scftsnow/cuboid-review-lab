@@ -6,7 +6,7 @@ import {
   sign,
 } from "node:crypto";
 import { execFile } from "node:child_process";
-import { chmod, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -16,6 +16,38 @@ import {
 
 const IDENTITY_FILE = "teacher-identity-v1.json";
 const execFileAsync = promisify(execFile);
+const ACL_NATIVE_SOURCE = [
+  "using System;",
+  "using System.ComponentModel;",
+  "using System.Runtime.InteropServices;",
+  "public static class TeacherIdentityAcl {",
+  '  [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string value, uint revision, out IntPtr descriptor, out uint size);',
+  '  [DllImport("advapi32.dll")] static extern bool GetSecurityDescriptorDacl(IntPtr descriptor, out bool present, out IntPtr dacl, out bool defaulted);',
+  '  [DllImport("advapi32.dll", CharSet=CharSet.Unicode)] static extern uint SetNamedSecurityInfo(string path, int type, uint information, IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);',
+  '  [DllImport("advapi32.dll", CharSet=CharSet.Unicode)] static extern uint GetNamedSecurityInfo(string path, int type, uint information, out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr descriptor);',
+  '  [DllImport("advapi32.dll", CharSet=CharSet.Unicode)] static extern bool ConvertSecurityDescriptorToStringSecurityDescriptor(IntPtr descriptor, uint revision, uint information, out IntPtr value, out uint size);',
+  '  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr value);',
+  "  public static string ApplyAndReadback(string path, string sid, bool directory) {",
+  '    string sddl = directory ? "D:P(A;OICI;FA;;;" + sid + ")" : "D:P(A;;FA;;;" + sid + ")";',
+  "    IntPtr descriptor; uint size;",
+  "    if (!ConvertStringSecurityDescriptorToSecurityDescriptor(sddl, 1, out descriptor, out size)) throw new Win32Exception(Marshal.GetLastWin32Error());",
+  "    try {",
+  "      bool present, defaulted; IntPtr dacl;",
+  '      if (!GetSecurityDescriptorDacl(descriptor, out present, out dacl, out defaulted) || !present) throw new InvalidOperationException("Owner-only DACL is missing");',
+  "      uint error = SetNamedSecurityInfo(path, 1, 0x80000004, IntPtr.Zero, IntPtr.Zero, dacl, IntPtr.Zero);",
+  "      if (error != 0) throw new Win32Exception((int)error);",
+  "    } finally { LocalFree(descriptor); }",
+  "    IntPtr owner, group, readDacl, sacl, readDescriptor;",
+  "    uint readError = GetNamedSecurityInfo(path, 1, 4, out owner, out group, out readDacl, out sacl, out readDescriptor);",
+  "    if (readError != 0) throw new Win32Exception((int)readError);",
+  "    try {",
+  "      IntPtr value; uint valueSize;",
+  "      if (!ConvertSecurityDescriptorToStringSecurityDescriptor(readDescriptor, 1, 4, out value, out valueSize)) throw new Win32Exception(Marshal.GetLastWin32Error());",
+  "      try { return Marshal.PtrToStringUni(value); } finally { LocalFree(value); }",
+  "    } finally { LocalFree(readDescriptor); }",
+  "  }",
+  "}",
+].join("\n");
 
 type StoredIdentity = { version: 1; privateKeyPem: string };
 type Identity = {
@@ -103,11 +135,28 @@ async function protectPath(path: string, directory: boolean): Promise<void> {
   );
   const sid = stdout.match(/\bS-1-5-(?:\d+-)*\d+\b/)?.[0];
   if (!sid) throw new Error("Cannot identify teacher identity owner");
-  const permission = directory ? "(OI)(CI)F" : "F";
+  const directoryFlag = directory ? "true" : "false";
+  const command = [
+    "$ErrorActionPreference='Stop'",
+    `Add-Type -TypeDefinition @'\n${ACL_NATIVE_SOURCE}\n'@`,
+    "$actual=[TeacherIdentityAcl]::ApplyAndReadback($env:BOXCRAFT_IDENTITY_ACL_TARGET,$env:BOXCRAFT_IDENTITY_ACL_SID,($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'))",
+    "$inheritance=if($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'){'OICI'}else{''}",
+    "$expected='D:PAI(A;' + $inheritance + ';FA;;;' + $env:BOXCRAFT_IDENTITY_ACL_SID + ')'",
+    "if($actual -ne $expected){throw 'Protected owner-only ACL readback failed'}",
+    "Write-Output 'ACL_PROTECTED'",
+  ].join("\n");
   await execFileAsync(
-    "icacls.exe",
-    [path, "/inheritance:r", "/grant:r", `*${sid}:${permission}`],
-    { windowsHide: true },
+    "powershell.exe",
+    ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command],
+    {
+      windowsHide: true,
+      env: {
+        ...process.env,
+        BOXCRAFT_IDENTITY_ACL_TARGET: path,
+        BOXCRAFT_IDENTITY_ACL_SID: sid,
+        BOXCRAFT_IDENTITY_ACL_DIRECTORY: directoryFlag,
+      },
+    },
   );
 }
 
@@ -150,6 +199,11 @@ export async function loadTeacherIdentity(
       return readIdentity(path);
     throw error;
   }
-  await protectPath(path, false);
+  try {
+    await protectPath(path, false);
+  } catch (error) {
+    await rm(path, { force: true });
+    throw error;
+  }
   return identityFrom(privateKey);
 }
