@@ -131,9 +131,44 @@
 }
 
 .workshop-topic
+  .workshop-topic-visual
+  :is(.workshop-net-front, [data-workshop-net-parts])
+  .net-board:not([data-highlighted-2d])
+  .net-face-shape {
+  fill: #bfe6ff;
+  stroke: none;
+}
+
+.workshop-topic
+  .workshop-topic-visual
+  :is(.workshop-net-front, [data-workshop-net-parts])
+  .net-linework
+  line:not([data-highlighted-2d]) {
+  stroke: #163b57;
+  stroke-width: 2px;
+}
+
+.workshop-topic
+  .workshop-topic-visual
+  :is(.workshop-net-front, [data-workshop-net-parts])
+  .net-linework
+  [data-net-line="fold"]:not([data-highlighted-2d]) {
+  stroke-dasharray: 6 4;
+}
+
+.workshop-topic
+  .workshop-topic-visual
+  :is(.workshop-net-front, [data-workshop-net-parts])
+  g:not([data-highlighted-2d])
+  > .net-workshop-vertex {
+  fill: #ffd166;
+  stroke: #163b57;
+}
+
+.workshop-topic
   .workshop-topic-visual[data-net-workbench]:has([data-workshop-net-parts]) {
-  width: min(100%, 38rem);
-  height: min(78dvh, 38rem);
+  width: min(100%, 42rem);
+  height: min(82dvh, 42rem);
 }
 
 .workshop-topic
@@ -149,6 +184,6 @@
   }
   .workshop-topic
     .workshop-topic-visual[data-net-workbench]:has([data-workshop-net-parts]) {
-    height: min(48dvh, 32rem);
+    height: min(52dvh, 34rem);
   }
 }
