@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ComponentProps } from "react";
+import { useMemo, useRef, useState } from "react";
 import { foldNetLayout } from "../geometry/netFold";
 import type { NetLayout } from "../geometry/netLayout";
 import FoldView from "../scene/FoldView";
@@ -7,12 +7,8 @@ import type { LessonProps } from "./TopicPlayer";
 import { WorkshopNetDraw } from "./WorkshopNetDraw";
 import { renderLessonVisual } from "./lessonVisual";
 import { useNetFoldMotion } from "./useNetFoldMotion";
+import type { WorkshopDrawingCase } from "./workshopNetDrawingCases";
 import type { FoldableDrawing } from "./workshopNetDrawing";
-
-type WorkshopDrawingCase = Pick<
-  ComponentProps<typeof WorkshopNetDraw>,
-  "layout" | "missingFaces"
->;
 
 type Props = Pick<
   LessonProps,
