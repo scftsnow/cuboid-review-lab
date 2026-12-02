@@ -167,12 +167,12 @@ export function NetBoard(props:Props):ReactElement|null {
               return <rect key={partId} className="net-edge-hit" data-part-id={partId} {...highlight(partId)}
                 x={band.x} y={band.y} width={band.w} height={band.h} pointerEvents={!pickKind||pickKind==="edge"?"auto":"none"} onClick={event=>choose(partId,event)} />;
             })}
-            {(!workshopParts || pickKind==="vertex") && vertices(rect).map((point,index)=>{
+            {vertices(rect).map((point,index)=>{
               const partId=face.id+':vertex:'+index;
               return <g key={partId} {...highlight(partId)}>
                 {workshopParts?<circle className="net-workshop-vertex" cx={point[0]} cy={point[1]} r={0.07} pointerEvents="none"/>:null}
-                <circle className="net-vertex-hit" data-part-id={partId} {...highlight(partId)}
-                  cx={point[0]} cy={point[1]} r={0.18} pointerEvents={!pickKind||pickKind==="vertex"?"auto":"none"} onClick={event=>choose(partId,event)} />
+                {(!workshopParts || pickKind==="vertex")?<circle className="net-vertex-hit" data-part-id={partId} {...highlight(partId)}
+                  cx={point[0]} cy={point[1]} r={0.18} pointerEvents={!pickKind||pickKind==="vertex"?"auto":"none"} onClick={event=>choose(partId,event)} />:null}
               </g>;
             })}
           </g>;
