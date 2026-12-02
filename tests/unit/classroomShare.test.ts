@@ -128,7 +128,6 @@ async function request(
 async function statusOf(...args: Parameters<typeof request>) {
   return (await request(...args)).status;
 }
-
 describe("classroom sharing", () => {
   it("signs a ready-run QR, expires it after 24 hours, and refuses the previous run", async () => {
     const { publicKey, share, advance } = fixture();
@@ -147,14 +146,15 @@ describe("classroom sharing", () => {
       Buffer.from(qr.hash.slice(8), "base64url").toString(),
     ) as { payload: string; signature: string };
     const bytes = Buffer.from(envelope.payload, "base64url");
-    expect(
+    expect([
+      JSON.parse(bytes.toString("utf8")).expiresAt,
       verify(
         null,
         bytes,
         { key: publicKey, dsaEncoding: "ieee-p1363" },
         Buffer.from(envelope.signature, "base64url"),
       ),
-    ).toBe(true);
+    ]).toEqual([first.expiresAt, true]);
     ready(share, "run-2");
     expect(() => share.requireInvite(inviteCodeOf(first.studentUrl))).toThrow();
     const second = await share.issue("teacher-a");
