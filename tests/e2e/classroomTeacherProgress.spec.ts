@@ -88,19 +88,19 @@ async function enterSolidWorkshop(
           Math.sin(heading - here.yaw),
           Math.cos(heading - here.yaw),
         );
-        if (Math.abs(error) > 0.15) {
-          const strength = Math.abs(error) < 0.35 ? 16 : 37;
-          const wait = Math.min(
-            630,
-            Math.max(100, (Math.abs(error) / 2.7) * 1000 + 65),
+        if (Math.abs(error) > 0.6) {
+          const strength = Math.min(
+            37,
+            Math.max(12, Math.round(Math.abs(error) * 44)),
           );
-          await move(error > 0 ? -strength : strength, 0, wait);
+          await move(error > 0 ? -strength : strength, 0, 260);
         } else {
+          const steer = -Math.max(-18, Math.min(18, error * 30));
           const wait = Math.min(
             1050,
             Math.max(125, ((distance - 0.18) / VILLAGE_WALK_SPEED) * 1000 + 45),
           );
-          await move(0, -42, wait);
+          await move(steer, -42, wait);
         }
       }
     }
