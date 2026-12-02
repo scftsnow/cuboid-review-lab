@@ -6,12 +6,16 @@ import { join, resolve } from "node:path";
 import {
   _electron as electron,
   chromium,
+  type BrowserContext,
   type ElectronApplication,
   type Page,
 } from "playwright";
 import { parseProofEnvelope } from "../../src/classroom/classroomInviteContract";
 import { STUDENT_PAGE_URL } from "../../src/teacherHost/teacherHostConfig.js";
 import { loadTeacherIdentity } from "../../src/teacherHost/teacherIdentity.js";
+
+const previewOrigin =
+  process.env.BOXCRAFT_E2E_PREVIEW_ORIGIN ?? "http://127.0.0.1:4173";
 
 // prettier-ignore
 type HostHandle = { teacherUrl: string; profilePath: string; instanceId: string; pid: number; readState(): { state: "ready" | "stopped" }; close(): Promise<void>; reopen(): Promise<HostHandle> };
@@ -45,6 +49,16 @@ async function waitForListener(url: string, app: ElectronApplication) {
   await new Promise((done) => setTimeout(done, 250));
  }
  throw new Error(`Teacher app listener timed out: ${url}`);
+}
+
+// prettier-ignore
+async function closeProfile(profile: Profile, app = profile.app) {
+  if (!app || profile.app !== app) return;
+  const child = app.process();
+  if (!child) throw new Error("Teacher app process is unavailable before close");
+  await app.close();
+  if (child.exitCode === null) throw new Error(`Teacher app did not exit: ${child.pid}`);
+  profile.app = null;
 }
 
 async function openProfile(profile: Profile): Promise<HostHandle> {
@@ -99,67 +113,49 @@ async function openProfile(profile: Profile): Promise<HostHandle> {
       }),
       async close() {
         if (profile.app !== app) return;
-        profile.app = null;
-        await app.close();
+        await closeProfile(profile, app);
       },
       reopen: () => openProfile(profile),
     };
   } catch (error) {
-    profile.app = null;
-    await app.close().catch(() => undefined);
+    await closeProfile(profile, app);
     throw error;
   }
 }
 
-async function verifyOfficialStudentRoutes(page: Page, profiles: Profile[]) {
+// prettier-ignore
+async function closeProofBrowser(browser: Awaited<ReturnType<typeof chromium.launch>> | null, context: BrowserContext | null, page: Page | null) {
+  await page?.close();
+  await context?.close();
+  await browser?.close();
+}
+
+// prettier-ignore
+async function routeStudentHosts(page: Page, profiles: Profile[]) {
   await page.route("**/*", async (route) => {
-    const profile = profiles.find((item) =>
-      route.request().url().startsWith(item.candidateOrigin),
-    );
-    if (!profile) return route.continue();
     const requested = new URL(route.request().url());
-    const local = new URL(
-      requested.pathname + requested.search,
-      `http://127.0.0.1:${profile.studentPort}`,
-    );
-    const response = await route.fetch({
-      url: local.href,
-      headers: {
-        ...route.request().headers(),
-        origin: "https://scftsnow.github.io",
-      },
-    });
+    if (requested.origin === "https://scftsnow.github.io" && requested.pathname.startsWith("/cuboid-review-lab/")) {
+      const path = requested.pathname.replace(/^\/cuboid-review-lab(?=\/|$)/, "");
+      return route.fulfill({ response: await route.fetch({ url: new URL(`${path}${requested.search}`, previewOrigin).href }) });
+    }
+    const profile = profiles.find((item) => requested.origin === item.candidateOrigin);
+    if (!profile) return route.continue();
+    const local = new URL(requested.pathname + requested.search, `http://127.0.0.1:${profile.studentPort}`);
+    const response = await route.fetch({ url: local.href, headers: { ...route.request().headers(), origin: "https://scftsnow.github.io" } });
     await route.fulfill({ response });
   });
+}
+
+// prettier-ignore
+async function verifyOfficialStudentRoutes(page: Page, profiles: Profile[]) {
   for (const profile of profiles) {
     const candidate = profile.candidateOrigin;
     const nonce = randomBytes(24).toString("base64url");
-    const result = await page.evaluate(
-      async ({ url, value }) => {
-        const response = await fetch(`${url}/api/classroom/proof`, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain" },
-          body: JSON.stringify({ nonce: value }),
-        });
-        return {
-          ok: response.ok,
-          status: response.status,
-          body: await response.json(),
-        };
-      },
-      { url: candidate, value: nonce },
-    );
+    const result = await page.evaluate(async ({ url, value }) => { const response = await fetch(`${url}/api/classroom/proof`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ nonce: value }) }); return { ok: response.ok, status: response.status, body: await response.json() }; }, { url: candidate, value: nonce });
     if (!result.ok)
       throw new Error(`Official Pages route returned HTTP ${result.status}`);
     const signed = parseProofEnvelope(result.body);
-    if (
-      signed.proof.nonce !== nonce ||
-      signed.proof.origin !== candidate ||
-      signed.proof.installationId !== profile.instanceId
-    )
-      throw new Error(
-        "Official Pages route did not reach the matching student listener",
-      );
+    if (signed.proof.nonce !== nonce || signed.proof.origin !== candidate || signed.proof.installationId !== profile.instanceId) throw new Error("Official Pages route did not reach the matching student listener");
   }
 }
 
@@ -167,6 +163,8 @@ export async function startTeacherHostFixture(): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), "boxcraft-teacher-host-"));
   const profiles: Profile[] = [];
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+  let context: BrowserContext | null = null;
+  let page: Page | null = null;
   try {
     const [portA, portB, studentA, studentB] = await availablePorts(4);
     for (const [index, label, teacherPort, studentPort] of [
@@ -202,21 +200,15 @@ export async function startTeacherHostFixture(): Promise<Fixture> {
       });
     }
     const [a, b] = await Promise.all(profiles.map(openProfile));
-    console.info(
-      "installed teacher hosts",
-      a.pid,
-      b.pid,
-      a.profilePath,
-      b.profilePath,
-      a.instanceId,
-      b.instanceId,
-    );
+    // prettier-ignore
+    console.info("installed teacher hosts", a.pid, b.pid, a.profilePath, b.profilePath, a.instanceId, b.instanceId);
     browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({
+    context = await browser.newContext({
       serviceWorkers: "block",
       bypassCSP: true,
     });
-    const page = await context.newPage();
+    page = await context.newPage();
+    await routeStudentHosts(page, profiles);
     await page.goto(STUDENT_PAGE_URL, {
       waitUntil: "domcontentloaded",
       timeout: 30_000,
@@ -226,24 +218,21 @@ export async function startTeacherHostFixture(): Promise<Fixture> {
         "Student browser page did not retain the official Pages origin",
       );
     await verifyOfficialStudentRoutes(page, profiles);
+    await closeProofBrowser(browser, context, page);
+    browser = null;
+    context = null;
+    page = null;
     return {
       a,
       b,
       async close() {
-        await browser?.close();
-        browser = null;
-        await Promise.all(profiles.map((profile) => profile.app?.close()));
-        profiles.forEach((profile) => {
-          profile.app = null;
-        });
+        await Promise.all(profiles.map((profile) => closeProfile(profile)));
         await rm(root, { recursive: true, force: true });
       },
     };
   } catch (error) {
-    await browser?.close().catch(() => undefined);
-    await Promise.all(
-      profiles.map((profile) => profile.app?.close().catch(() => undefined)),
-    );
+    await closeProofBrowser(browser, context, page);
+    await Promise.all(profiles.map((profile) => closeProfile(profile)));
     await rm(root, { recursive: true, force: true });
     throw error;
   }
