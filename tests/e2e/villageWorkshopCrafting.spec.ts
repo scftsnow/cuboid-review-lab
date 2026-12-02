@@ -150,13 +150,13 @@ async function openBoxEditorFixture(page: Page) {
   const key = "boxcraft.workshop.rewards.v1.member." + member;
   await page.evaluate((storageKey) => localStorage.setItem(storageKey, JSON.stringify({ version: 1, parts: [], rewardIds: ["boxcraft-fountain-part-1"] })), key);
   const cdp = await page.context().newCDPSession(page);
-  try { await walkFountain(page, cdp, pose, "명예의 전당 열기"); } finally { await cdp.detach(); }
-  await btn(page, "명예의 전당 열기").tap(); await btn(page, "내 박스 꾸미기").tap();
+  try { await walkFountain(page, cdp, pose, "작품 전시장 열기"); } finally { await cdp.detach(); }
+  await btn(page, "작품 전시장 열기").tap(); await btn(page, "내 박스 꾸미기").tap();
   return () => page.evaluate((storageKey) => (JSON.parse(localStorage.getItem(storageKey) ?? "{}").parts ?? []) as Part[], key);
 }
 
 // prettier-ignore
-test("B2: 명예의 전당에서 색과 터치 획을 같은 박스로 저장하고 다시 편집한다", async ({ page }) => {
+test("B2: 작품 전시장에서 색과 터치 획을 같은 박스로 저장하고 다시 편집한다", async ({ page }) => {
   const readBoxes = await openBoxEditorFixture(page);
   await expect(page.getByRole("group", { name: "꾸밀 박스 선택" }).getByRole("button")).toHaveCount(2);
   await btn(page, "가로 늘리기").tap(); await btn(page, "가로 늘리기").tap();
@@ -201,7 +201,7 @@ test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async 
   await expectWorkshopRewardBoxes(page, "FACES");
   await student.returnToDoor("FACES"); await student.reopenWorkshop("FACES");
   await expect(workshopResult(page)).toHaveCount(0);
-  await expect(page.getByText("획득한 박스는 명예의 전당에서 꾸밀 수 있어요.")).toBeVisible();
+  await expect(page.getByText("획득한 박스는 작품 전시장에서 꾸밀 수 있어요.")).toBeVisible();
 });
 
 // prettier-ignore
@@ -215,7 +215,7 @@ test("B4: 완료한 작업대는 재방문해 복습과 박스 수정을 유지�
     if (topic !== "SOLID") {
       await expect(activity.getByTestId("topic-complete")).toBeVisible();
       await expect(activity.locator('[data-celebration="complete"]')).toHaveCount(0);
-      await expect(page.getByText("획득한 박스는 명예의 전당에서 꾸밀 수 있어요.")).toBeVisible();
+      await expect(page.getByText("획득한 박스는 작품 전시장에서 꾸밀 수 있어요.")).toBeVisible();
     }
     if (topic === "SOLID") await expect(page.getByRole("heading", { name: "박스 2개 획득" })).toBeVisible();
     await expect(page.getByText("자유 제작 박스 열기")).toHaveCount(0);
