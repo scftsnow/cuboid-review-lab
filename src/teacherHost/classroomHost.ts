@@ -13,21 +13,18 @@ import { createTeacherAssetHandler } from "./serveClassroomAssets.js";
 import { loadTeacherIdentity } from "./teacherIdentity.js";
 // prettier-ignore
 import { startQuickTunnel, type QuickTunnelRun, type StartQuickTunnelOptions } from "./tunnelProcess.js";
-
 // prettier-ignore
 type HostStartupStage = "identity" | "teacher-listener" | "student-listener" | "teacher-presence" | "student-presence" | "tunnel" | "candidate-proof";
 // prettier-ignore
 type TeacherHostState = { state: "starting" | "ready" | "error" | "stopped"; runId: string | null; origin: string | null; errorCode?: "TUNNEL_NOT_READY" | "TEACHER_HOST_START_FAILED" };
 // prettier-ignore
 type StartOptions = { startTunnel?: (options: StartQuickTunnelOptions) => Promise<QuickTunnelRun>; fetch?: typeof globalThis.fetch };
-
 // prettier-ignore
 function startupError(error: unknown, stage: HostStartupStage, code: "TUNNEL_NOT_READY" | "TEACHER_HOST_START_FAILED") {
   const value = typeof error === "object" && error !== null && "code" in error ? (error as { code?: unknown }).code : null;
   const diagnosticCode = typeof value === "string" && /^(?:E[A-Z0-9_]+|ERR_[A-Z0-9_]+|SQLITE_[A-Z0-9_]+|TUNNEL_NOT_READY)$/.test(value) ? value : "UNKNOWN";
   return Object.assign(new Error(`${code}: ${stage} (${diagnosticCode})`), { name: "TeacherHostStartError", code, stage, diagnosticCode });
 }
-
 // prettier-ignore
 function listen(server: Server, port: number): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -36,13 +33,10 @@ function listen(server: Server, port: number): Promise<number> {
     server.listen(port, TEACHER_LOOPBACK_HOST, () => { server.off("error", onError); const address = server.address(); if (!address || typeof address === "string") return reject(new Error("TEACHER_HOST_START_FAILED: invalid listener address")); resolve(address.port); });
   });
 }
-
 // prettier-ignore
 async function closeServer(server: Server | null) { if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve())); }
-
 const localOrigin = (port: number) => `http://${TEACHER_LOOPBACK_HOST}:${port}`;
 const candidateProofWindowMs = 15_000;
-
 function handler(
   routes: ReturnType<typeof createClassroomRoutes>,
   assets?: ReturnType<typeof createTeacherAssetHandler>,
@@ -73,7 +67,7 @@ async function proveCandidate(
 ) {
   const nonce = randomBytes(32).toString("base64url");
   const proofUrl = new URL("/api/classroom/proof", origin).href;
-  const deadline = Date.now() + candidateProofWindowMs;
+  const retrySignal = AbortSignal.timeout(candidateProofWindowMs);
   let response: Response;
   for (;;) {
     try {
@@ -84,17 +78,14 @@ async function proveCandidate(
         credentials: "omit",
         redirect: "error",
         cache: "no-store",
-        signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+        signal: retrySignal,
       });
       break;
     } catch (error) {
       const code = (error as { cause?: { code?: string } }).cause?.code;
-      const remaining = deadline - Date.now();
-      if ((code !== "ENOTFOUND" && code !== "EAI_AGAIN") || remaining <= 0)
+      if ((code !== "ENOTFOUND" && code !== "EAI_AGAIN") || retrySignal.aborted)
         throw error;
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(500, remaining)),
-      );
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
   if (
