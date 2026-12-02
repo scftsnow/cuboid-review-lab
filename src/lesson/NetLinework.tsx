@@ -40,15 +40,16 @@ function NetLineMask({ id, bounds, segments }: LineMask & { id: string }) {
 export function NetLinework({
   layout,
   highlighted,
-  attachmentGuide,
+  attachmentGuides,
   hideUnder,
 }: {
   layout: NetLayout;
   highlighted?: ReadonlySet<string>;
-  attachmentGuide?: string;
+  attachmentGuides?: readonly string[];
   hideUnder?: LineMask;
 }) {
   const maskId = useId();
+  const attachmentGuideIds = new Set(attachmentGuides ?? []);
   const hinges = validateNetLayout(layout, "partial").sharedEdges;
   const foldIds = new Set(hinges.map(({ a }) => edgeId(a.faceId, a.edgeIndex)));
   const mates = new Set(hinges.map(({ b }) => edgeId(b.faceId, b.edgeIndex)));
@@ -73,11 +74,12 @@ export function NetLinework({
             const id = edgeId(face.id, index);
             if (mates.has(id)) return null;
             const [nextX, nextY] = corners[(index + 1) % 4];
+            const isAttachmentGuide = attachmentGuideIds.has(id);
             return (
               <line
                 key={id}
                 data-net-line={
-                  attachmentGuide === id
+                  isAttachmentGuide
                     ? "attachment"
                     : foldIds.has(id)
                       ? "fold"
@@ -88,6 +90,7 @@ export function NetLinework({
                 y1={y}
                 x2={nextX}
                 y2={nextY}
+                strokeDasharray={isAttachmentGuide ? "5 3" : undefined}
                 vectorEffect="non-scaling-stroke"
               />
             );
