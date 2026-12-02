@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   _electron as electron,
   chromium,
@@ -14,11 +14,12 @@ import { parseProofEnvelope } from "../../src/classroom/classroomInviteContract"
 import { STUDENT_PAGE_URL } from "../../src/teacherHost/teacherHostConfig.js";
 import { loadTeacherIdentity } from "../../src/teacherHost/teacherIdentity.js";
 
-const previewOrigin =
-  process.env.BOXCRAFT_E2E_PREVIEW_ORIGIN ?? "http://127.0.0.1:4173";
-const appLaunchTimeoutMs = 20_000,
-  listenerReadyTimeoutMs = 15_000,
-  appCloseTimeoutMs = 5_000;
+// prettier-ignore
+const previewOrigin = process.env.BOXCRAFT_E2E_PREVIEW_ORIGIN ?? "http://127.0.0.1:4173";
+const startupTimeouts = { launch: 20_000, initial: 15_000, restart: 60_000 };
+const closeTimeouts = { graceful: 60_000, emergency: 3_000 };
+// prettier-ignore
+const applicationPath = resolve(process.env.BOXCRAFT_E2E_TEACHER_HOST_APP ?? join(process.cwd(), "work/teacher-host-build/win-unpacked/Boxcraft Teacher.exe"));
 
 // prettier-ignore
 type HostHandle = { teacherUrl: string; profilePath: string; instanceId: string; pid: number; readState(): { state: "ready" | "stopped" }; close(): Promise<void>; reopen(): Promise<HostHandle> };
@@ -29,11 +30,13 @@ type Profile = { path: string; configPath: string; teacherPort: number; studentP
 // prettier-ignore
 type StartupDiagnostics = { failure: string | null; lifecycle: string[] };
 
+const forcedCloseProfiles = new WeakSet<Profile>();
+
 // prettier-ignore
-async function availablePorts(count: number): Promise<number[]> {
+async function availablePorts(count: number, ports?: number[]): Promise<number[]> {
   const servers = Array.from({ length: count }, () => createServer());
   try {
-    await Promise.all(servers.map((server) => new Promise<void>((ok, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", ok); })));
+    await Promise.all(servers.map((server, index) => new Promise<void>((ok, fail) => { server.once("error", fail); server.listen(ports?.[index] ?? 0, "127.0.0.1", ok); })));
     return servers.map((server) => {
       const address = server.address();
       if (!address || typeof address === "string")
@@ -49,10 +52,13 @@ async function availablePorts(count: number): Promise<number[]> {
 function processExists(pid: number | undefined): boolean { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code !== "ESRCH"; } }
 
 // prettier-ignore
-async function waitForListener(url: string, app: ElectronApplication, diagnostics: StartupDiagnostics) { const deadline = Date.now() + listenerReadyTimeoutMs; while (Date.now() < deadline) { if (app.process().exitCode !== null) throw new Error(startupFailure(diagnostics)); try { if ((await fetch(url, { signal: AbortSignal.timeout(500) })).ok) return; } catch {} await new Promise((done) => setTimeout(done, 200)); } throw new Error(startupFailure(diagnostics)); }
+async function waitForListener(url: string, app: ElectronApplication, diagnostics: StartupDiagnostics, timeoutMs = startupTimeouts.initial, lifecyclePath?: string) { const deadline = Date.now() + timeoutMs; while (Date.now() < deadline) { if (app.process().exitCode !== null) { if (lifecyclePath) await readLifecycle(lifecyclePath, diagnostics); throw new Error(startupFailure(diagnostics, app.process().exitCode)); } try { if ((await fetch(url, { signal: AbortSignal.timeout(500) })).ok) return; } catch {} await new Promise((done) => setTimeout(done, 200)); } if (lifecyclePath) await readLifecycle(lifecyclePath, diagnostics); throw new Error(startupFailure(diagnostics, app.process().exitCode)); }
 
 // prettier-ignore
-function startupFailure(diagnostics: StartupDiagnostics): string { const cause = diagnostics.failure ?? "TEACHER_HOST_STARTUP_FAILED stage=host code=TEACHER_HOST_START_FAILED"; const lifecycle = diagnostics.lifecycle.slice(-4).join(",") || "none"; return `${cause} lifecycle=${lifecycle}`; }
+function startupFailure(diagnostics: StartupDiagnostics, exitCode?: number | null): string { const cause = diagnostics.failure ?? "TEACHER_HOST_STARTUP_FAILED stage=host code=TEACHER_HOST_START_FAILED"; const exit = exitCode === undefined ? "" : ` processExitCode=${exitCode ?? "running"}`; const lifecycle = diagnostics.lifecycle.slice(-4).join(",") || "none"; return `${cause}${exit} lifecycle=${lifecycle}`; }
+
+// prettier-ignore
+async function readLifecycle(path: string, diagnostics: StartupDiagnostics) { try { diagnostics.lifecycle.push(...(await readFile(path, "utf8")).split(/\r?\n/).flatMap((line) => { const match = /^TH_LIFECYCLE ([a-z-]+) ([0-9]+(?:\.[0-9]+)?)$/.exec(line); return match ? [`${match[1]}:${match[2]}`] : []; })); } catch {} }
 
 // prettier-ignore
 function observeStartup(app: ElectronApplication): StartupDiagnostics { const diagnostics: StartupDiagnostics = { failure: null, lifecycle: [] }; app.on("console", (message) => { const value = message.text(); const failure = /^TEACHER_HOST_STARTUP_FAILED stage=(configuration|host|window) code=([A-Z0-9_]{1,64})$/.exec(value); if (failure) diagnostics.failure = value; const lifecycle = /^TH_LIFECYCLE ([a-z-]+) ([0-9]+(?:\.[0-9]+)?)$/.exec(value); if (lifecycle) diagnostics.lifecycle.push(`${lifecycle[1]}:${lifecycle[2]}`); }); return diagnostics; }
@@ -62,34 +68,30 @@ async function closeProfile(profile: Profile, app = profile.app) {
   if (!app || profile.app !== app) return; const child = app.process(); if (!child) throw new Error("Teacher app process is unavailable before close");
   let timer: NodeJS.Timeout | undefined;
   let closeTimedOut = false;
-  try { await Promise.race([app.close(), new Promise<void>((resolve) => { timer = setTimeout(() => { closeTimedOut = true; resolve(); }, appCloseTimeoutMs); })]); } catch { closeTimedOut = true; }
+  try { await Promise.race([app.close(), new Promise<void>((resolve) => { timer = setTimeout(() => { closeTimedOut = true; resolve(); }, closeTimeouts.graceful); })]); } catch { closeTimedOut = true; }
   finally { if (timer) clearTimeout(timer); }
   if (child.exitCode === null && !closeTimedOut) await Promise.race([new Promise<void>((resolve) => child.once("exit", () => resolve())), new Promise<void>((resolve) => setTimeout(resolve, 1_000))]);
-  if (child.exitCode === null) { child.kill(); console.info(`TEACHER_HOST_CLOSE_FORCED pid=${child.pid ?? 0}`); await Promise.race([new Promise<void>((resolve) => child.once("exit", () => resolve())), new Promise<void>((resolve) => setTimeout(resolve, appCloseTimeoutMs))]); }
+  if (child.exitCode === null && processExists(child.pid)) { forcedCloseProfiles.add(profile); child.kill(); console.info(`TEACHER_HOST_CLOSE_EMERGENCY pid=${child.pid ?? 0}`); await Promise.race([new Promise<void>((resolve) => child.once("exit", () => resolve())), new Promise<void>((resolve) => setTimeout(resolve, closeTimeouts.emergency))]); }
   if (child.exitCode === null && processExists(child.pid)) throw new Error(`TEACHER_HOST_CLOSE_FAILED pid=${child.pid ?? 0}`); profile.app = null;
 }
 
-async function openProfile(profile: Profile): Promise<HostHandle> {
+// prettier-ignore
+async function openProfile(profile: Profile, readinessTimeoutMs = startupTimeouts.initial): Promise<HostHandle> {
   if (profile.app) throw new Error("Teacher app profile is already open");
-  const applicationPath = resolve(
-    process.cwd(),
-    "work/teacher-host-build/win-unpacked/Boxcraft Teacher.exe",
-  );
   let app: ElectronApplication;
-  const launchStartedAt = Date.now();
   // prettier-ignore
-  try { app = await electron.launch({ executablePath: applicationPath, args: [`--boxcraft-test-config=${profile.configPath}`], env: { ...process.env, BOXCRAFT_E2E_MODE: "1" }, timeout: appLaunchTimeoutMs }); }
-  catch { throw new Error(`TEACHER_HOST_STARTUP_FAILED stage=launch code=TEACHER_HOST_START_FAILED elapsedMs=${Date.now() - launchStartedAt}`); }
+  try { app = await electron.launch({ executablePath: applicationPath, args: [`--boxcraft-test-config=${profile.configPath}`], env: { ...process.env, BOXCRAFT_E2E_MODE: "1", BOXCRAFT_TEST_LIFECYCLE_LOG: join(profile.path, "lifecycle.log") }, timeout: startupTimeouts.launch }); }
+  catch (error) { let lifecycle: string[] = []; try { lifecycle = (await readFile(join(profile.path, "lifecycle.log"), "utf8")).split(/\r?\n/).flatMap((line) => { const match = /^TH_LIFECYCLE ([a-z-]+) ([0-9]+(?:\.[0-9]+)?)$/.exec(line); return match ? [`${match[1]}:${match[2]}`] : []; }); } catch {} const startup = error instanceof Error ? /TEACHER_HOST_STARTUP_FAILED stage=(configuration|host|window) code=([A-Z0-9_]{1,64})/.exec(error.message)?.[0] : null; throw new Error(`${startup ?? "TEACHER_HOST_STARTUP_FAILED stage=launch code=TEACHER_HOST_START_FAILED"} lifecycle=${lifecycle.slice(-4).join(",") || "none"}`); }
   profile.app = app;
   const diagnostics = observeStartup(app);
   const teacherOrigin = `http://127.0.0.1:${profile.teacherPort}`;
-  const studentOrigin = `http://127.0.0.1:${profile.studentPort}`;
   try {
-    await waitForListener(`${teacherOrigin}/teacher/`, app, diagnostics);
+    // prettier-ignore
+    await waitForListener(`${teacherOrigin}/teacher/`, app, diagnostics, readinessTimeoutMs, join(profile.path, "lifecycle.log"));
     const nonce = randomBytes(24).toString("base64url");
-    const proof = await fetch(`${studentOrigin}/api/classroom/proof`, {
+    const proof = await fetch(`http://127.0.0.1:${profile.studentPort}/api/classroom/proof`, {
       method: "POST",
-      signal: AbortSignal.timeout(listenerReadyTimeoutMs),
+      signal: AbortSignal.timeout(readinessTimeoutMs),
       headers: {
         "Content-Type": "application/json",
         Origin: "https://scftsnow.github.io",
@@ -125,7 +127,8 @@ async function openProfile(profile: Profile): Promise<HostHandle> {
         if (profile.app !== app) return;
         await closeProfile(profile, app);
       },
-      reopen: () => openProfile(profile),
+      // prettier-ignore
+      reopen: async () => { if (forcedCloseProfiles.has(profile)) throw new Error("TEACHER_HOST_REOPEN_REQUIRES_GRACEFUL_CLOSE"); await availablePorts(2, [profile.teacherPort, profile.studentPort]); return openProfile(profile, startupTimeouts.restart); },
     };
   } catch (error) {
     await closeProfile(profile, app);
@@ -146,12 +149,12 @@ async function routeStudentHosts(page: Page, profiles: Profile[]) {
     const requested = new URL(route.request().url());
     if (requested.origin === "https://scftsnow.github.io" && requested.pathname.startsWith("/cuboid-review-lab/")) {
       const path = requested.pathname.replace(/^\/cuboid-review-lab(?=\/|$)/, "");
-      return route.fulfill({ response: await route.fetch({ url: new URL(`${path}${requested.search}`, previewOrigin).href, timeout: listenerReadyTimeoutMs }) });
+      return route.fulfill({ response: await route.fetch({ url: new URL(`${path}${requested.search}`, previewOrigin).href, timeout: startupTimeouts.initial }) });
     }
     const profile = profiles.find((item) => requested.origin === item.candidateOrigin);
     if (!profile) return route.continue();
     const local = new URL(requested.pathname + requested.search, `http://127.0.0.1:${profile.studentPort}`);
-    const response = await route.fetch({ url: local.href, headers: { ...route.request().headers(), origin: "https://scftsnow.github.io" }, timeout: listenerReadyTimeoutMs });
+    const response = await route.fetch({ url: local.href, headers: { ...route.request().headers(), origin: "https://scftsnow.github.io" }, timeout: startupTimeouts.initial });
     await route.fulfill({ response });
   });
 }
@@ -161,7 +164,7 @@ async function verifyOfficialStudentRoutes(page: Page, profiles: Profile[]) {
   for (const profile of profiles) {
     const candidate = profile.candidateOrigin;
     const nonce = randomBytes(24).toString("base64url");
-    const result = await page.evaluate(async ({ url, value, timeout }) => { const response = await fetch(`${url}/api/classroom/proof`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ nonce: value }), signal: AbortSignal.timeout(timeout) }); return { ok: response.ok, status: response.status, body: await response.json() }; }, { url: candidate, value: nonce, timeout: listenerReadyTimeoutMs });
+    const result = await page.evaluate(async ({ url, value, timeout }) => { const response = await fetch(`${url}/api/classroom/proof`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ nonce: value }), signal: AbortSignal.timeout(timeout) }); return { ok: response.ok, status: response.status, body: await response.json() }; }, { url: candidate, value: nonce, timeout: startupTimeouts.initial });
     if (!result.ok)
       throw new Error(`Official Pages route returned HTTP ${result.status}`);
     const signed = parseProofEnvelope(result.body);
@@ -190,10 +193,7 @@ export async function startTeacherHostFixture(): Promise<Fixture> {
         configPath,
         JSON.stringify({
           userDataDir: profilePath,
-          resourcesPath: resolve(
-            process.cwd(),
-            "work/teacher-host-build/win-unpacked/resources",
-          ),
+          resourcesPath: join(dirname(applicationPath), "resources"),
           teacherPort,
           studentPort,
           studentPageUrl: STUDENT_PAGE_URL,
@@ -210,7 +210,7 @@ export async function startTeacherHostFixture(): Promise<Fixture> {
         app: null,
       });
     }
-    const [a, b] = await Promise.all(profiles.map(openProfile));
+    const [a, b] = await Promise.all(profiles.map((profile) => openProfile(profile)));
     // prettier-ignore
     console.info("installed teacher hosts", a.pid, b.pid, a.profilePath, b.profilePath, a.instanceId, b.instanceId);
     browser = await chromium.launch({ headless: true });
