@@ -125,7 +125,9 @@ export function TeacherProgress({ session }: { session: ClassroomSession }) {
 
     let cancelled = false;
     const load = async (showLoading: boolean) => {
-      controllerRef.current?.abort();
+      if (controllerRef.current !== null) {
+        return;
+      }
       const controller = new AbortController();
       controllerRef.current = controller;
       if (showLoading) {
@@ -147,6 +149,9 @@ export function TeacherProgress({ session }: { session: ClassroomSession }) {
           setError("학생 진행도를 불러오지 못했어요. 다시 시도해 주세요.");
         }
       } finally {
+        if (controllerRef.current === controller) {
+          controllerRef.current = null;
+        }
         if (!cancelled && !controller.signal.aborted) {
           setLoading(false);
         }
