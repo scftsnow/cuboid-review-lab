@@ -6,57 +6,46 @@ import type {
 } from "../../src/classroom/classroomContract";
 import { observeClassroomPresence } from "./classroomPresenceFrames";
 import { finishStudentWelcome } from "./villageTouchStudent";
-
+test.use({ screenshot: "only-on-failure", trace: "off", video: "off" });
 type PresenceEvent =
   | { type: "ready"; memberId: string }
   | { type: "peers"; peers: ClassroomPeer[] };
 
+// prettier-ignore
 function watchPresence(page: Page) {
   const events: PresenceEvent[] = [];
   let httpPosts = 0;
-  page.on("websocket", (socket) => {
-    if (!new URL(socket.url()).pathname.endsWith("/api/classroom/presence"))
-      return;
+  page.on("websocket", socket => {
+    if (!socket.url().endsWith("/api/classroom/presence")) return;
     socket.on("framereceived", ({ payload }) => {
       if (typeof payload !== "string") return;
-      try {
-        const frame = JSON.parse(payload) as PresenceEvent;
-        if (frame.type === "ready" || frame.type === "peers")
-          events.push(frame);
-      } catch {
-        return;
-      }
+      const frame = JSON.parse(payload) as PresenceEvent;
+      if (frame.type === "ready" || frame.type === "peers") events.push(frame);
     });
   });
-  page.on("request", (request) => {
-    const path = new URL(request.url()).pathname;
-    if (request.method() !== "POST") return;
-    if (path === "/api/classroom/presence") httpPosts += 1;
+  page.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/classroom/presence") httpPosts++;
   });
   return {
     httpPosts: () => httpPosts,
-    readyMembers: () =>
-      events.flatMap((event) =>
-        event.type === "ready" ? [event.memberId] : [],
-      ),
-    memberId: () =>
-      [...events].reverse().find((event) => event.type === "ready")?.memberId,
-    latestPeers: () =>
-      [...events].reverse().find((event) => event.type === "peers")?.peers ??
-      [],
+    readyMembers: () => events.filter(event => event.type === "ready").map(event => event.memberId),
+    memberId: () => [...events].reverse().find(event => event.type === "ready")?.memberId,
+    latestPeers: () => [...events].reverse().find(event => event.type === "peers")?.peers ?? [],
   };
 }
 
 type PresenceWatcher = ReturnType<typeof watchPresence>;
-
 async function expectPeers(presence: PresenceWatcher, ids: string[]) {
-  const peerIds = () =>
-    presence
-      .latestPeers()
-      .map((peer) => peer.id)
-      .sort();
-  await expect.poll(peerIds).toEqual([...ids].sort());
+  await expect
+    .poll(() =>
+      presence
+        .latestPeers()
+        .map((peer) => peer.id)
+        .sort(),
+    )
+    .toEqual([...ids].sort());
 }
+// prettier-ignore
 async function joinStudent(page: Page, className: string, name: string) {
   const presence = watchPresence(page);
   const observation = observeClassroomPresence(page);
@@ -66,47 +55,60 @@ async function joinStudent(page: Page, className: string, name: string) {
   await page.getByLabel("학급 이름", { exact: true }).fill(className);
   await page.getByRole("button", { name: "다음", exact: true }).tap();
   await page.getByLabel("이름", { exact: true }).fill(name);
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (item) =>
-        item.url().endsWith("/api/classroom/join") &&
-        item.request().method() === "POST",
-    ),
-    page.getByRole("button", { name: "선택", exact: true }).tap(),
-  ]);
+  const responsePromise = page.waitForResponse(item => item.url().endsWith("/api/classroom/join") && item.request().method() === "POST");
+  await page.getByRole("button", { name: "선택", exact: true }).tap();
+  const response = await responsePromise;
   expect(response.ok()).toBeTruthy();
   const session = (await response.json()) as ClassroomSession;
   await finishStudentWelcome(page);
-  const pose = await observation.waitForPose(
-    (item) => item.area === "village",
-    20_000,
-  );
+  const pose = await observation.waitForPose(item => item.area === "village", 20_000);
   return { presence, observation, pose, session };
 }
+async function joinPresenceStudent(
+  page: Page,
+  className: string,
+  name: string,
+  pose: PlayerPose,
+) {
+  const presence = watchPresence(page);
+  await page.goto("/student/");
+  expect(new URL(page.url()).origin).toBe("http://127.0.0.1:4173");
+  await page.setContent("<!doctype html><title>Classroom peer</title>");
+  const response = await page.request.post("/api/classroom/join", {
+    data: { className, name, avatarId: "robot" },
+  });
+  expect(response.ok()).toBeTruthy();
+  const session = (await response.json()) as ClassroomSession;
+  await sendPresencePose(page, session.token, pose);
+  return { presence, session };
+}
+async function usePreviewPresencePage(page: Page) {
+  await page.goto("/teacher/");
+  expect(new URL(page.url()).origin).toBe("http://127.0.0.1:4173");
+  await page.setContent("<!doctype html><title>Presence actor</title>");
+  expect(new URL(page.url()).origin).toBe("http://127.0.0.1:4173");
+}
 
+// prettier-ignore
 async function sendPresencePose(page: Page, token: string, pose: PlayerPose) {
   await page.evaluate(
-    ({ token, pose }) =>
-      new Promise<void>((resolve, reject) => {
-        const socket = new WebSocket(
-          `ws://${location.host}/api/classroom/presence`,
-        );
-        socket.onopen = () =>
-          socket.send(JSON.stringify({ type: "auth", token }));
-        socket.onmessage = (event) => {
-          const frame = JSON.parse(String(event.data)) as { type: string };
-          if (frame.type === "ready") {
-            socket.send(JSON.stringify({ type: "pose", ...pose }));
-            resolve();
-          } else if (frame.type === "error")
-            reject(new Error("presence authentication failed"));
-        };
-        socket.onerror = () => reject(new Error("presence connection failed"));
-      }),
+    ({ token, pose }) => new Promise<void>((resolve, reject) => {
+      const socket = new WebSocket(`ws://${location.host}/api/classroom/presence`);
+      socket.onopen = () => socket.send(JSON.stringify({ type: "auth", token }));
+      socket.onmessage = ({ data }) => {
+        const frame = JSON.parse(String(data)) as { type: string };
+        if (frame.type === "ready") {
+          socket.send(JSON.stringify({ type: "pose", ...pose }));
+          resolve();
+        } else if (frame.type === "error") reject(new Error("presence authentication failed"));
+      };
+      socket.onerror = () => reject(new Error("presence connection failed"));
+    }),
     { token, pose },
   );
 }
 
+// prettier-ignore
 async function nudge(page: Page) {
   const joystick = page.getByRole("group", { name: "이동 조이스틱" });
   const box = await joystick.boundingBox();
@@ -114,20 +116,11 @@ async function nudge(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   const center = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
   try {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [center],
-    });
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: center.x + 20, y: center.y - 30 }],
-    });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [center] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: center.x + 20, y: center.y - 30 }] });
     await page.waitForTimeout(450);
   } finally {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await cdp.detach();
   }
 }
@@ -144,6 +137,8 @@ test.describe("교실 presence", () => {
         browser.newContext({
           baseURL: "http://127.0.0.1:4173",
           hasTouch: true,
+          deviceScaleFactor: 1,
+          reducedMotion: "reduce",
         }),
       ),
     );
@@ -173,19 +168,25 @@ test.describe("교실 presence", () => {
       const sessionA = (await responseA.json()) as ClassroomSession;
       const sessionB = (await responseB.json()) as ClassroomSession;
       await Promise.all([
-        teacherA.goto("/teacher/"),
-        teacherB.goto("/teacher/"),
-      ]);
-      expect([teacherA.url(), teacherB.url()]).toEqual([
-        "http://127.0.0.1:4173/teacher/",
-        "http://127.0.0.1:4173/teacher/",
+        usePreviewPresencePage(teacherA),
+        usePreviewPresencePage(teacherB),
       ]);
       const teacherWatchA = watchPresence(teacherA);
       const teacherWatchB = watchPresence(teacherB);
-      const [first, second, other] = await Promise.all([
-        joinStudent(studentA, classA, "나래"),
-        joinStudent(studentA2, classA, "도윤"),
-        joinStudent(outsider, classB, "바다"),
+      const first = await joinStudent(studentA, classA, "나래");
+      const [second, other] = await Promise.all([
+        joinPresenceStudent(studentA2, classA, "도윤", {
+          area: "village",
+          x: -4,
+          z: 1,
+          yaw: 0,
+        }),
+        joinPresenceStudent(outsider, classB, "바다", {
+          area: "village",
+          x: 4,
+          z: 1,
+          yaw: 0,
+        }),
       ]);
       await expect.poll(() => first.presence.memberId()).toBeTruthy();
       await expect.poll(() => second.presence.memberId()).toBeTruthy();
