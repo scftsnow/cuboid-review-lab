@@ -24,6 +24,7 @@ export function nextFountainHallIndex(
 }
 
 type HallStatus = "loading" | "ready" | "empty" | "error";
+type HallErrorKind = "reconnect" | "retry";
 type FountainHallProps = {
   session: ClassroomSession;
   initialWork?: ClassroomWorkSummary | null;
@@ -43,13 +44,26 @@ export function FountainHall({
   const [index, setIndex] = useState(0);
   const [detail, setDetail] = useState<ClassroomWorkDetail | null>(null);
   const [status, setStatus] = useState<HallStatus>("loading");
+  const [errorKind, setErrorKind] = useState<HallErrorKind>("retry");
   const [detailLoading, setDetailLoading] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+
+  function handleLoadError(error: unknown) {
+    const code = error instanceof Error ? error.message : "";
+    setErrorKind(
+      code === "CLASSROOM_INVITE_EXPIRED" ||
+        code === "CLASSROOM_UNTRUSTED_TARGET"
+        ? "reconnect"
+        : "retry",
+    );
+    setStatus("error");
+  }
 
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
     setStatus("loading");
+    setErrorKind("retry");
     setDetail(null);
     setDetailLoading(false);
     void listClassroomWorks(session.token, controller.signal)
@@ -66,12 +80,12 @@ export function FountainHall({
         setIndex(Math.max(0, initialIndex));
         setStatus(next.length === 0 ? "empty" : "ready");
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!active) return;
         setWorks([]);
         setIndex(0);
         setDetail(null);
-        setStatus("error");
+        handleLoadError(error);
       });
     return () => {
       active = false;
@@ -93,11 +107,11 @@ export function FountainHall({
         setDetail(response);
         setDetailLoading(false);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!active) return;
         setDetail(null);
         setDetailLoading(false);
-        setStatus("error");
+        handleLoadError(error);
       });
     return () => {
       active = false;
@@ -117,6 +131,7 @@ export function FountainHall({
 
   return (
     <section className="fountain-hall" data-testid="fountain-hall">
+      <h2 className="fountain-hall__title">작품 전시장</h2>
       <div className="fountain-hall__actions">
         {onEdit && (
           <button
@@ -147,15 +162,19 @@ export function FountainHall({
       {status === "error" ? (
         <>
           <div role="alert" className="fountain-hall__error">
-            학급 작품을 불러오지 못했어요. 다시 시도해 주세요.
+            {errorKind === "reconnect"
+              ? "학생 QR 연결이 만료되었거나 확인되지 않아요. 선생님에게 새 QR 코드를 요청해 다시 연결해 주세요."
+              : "학급 작품을 불러오지 못했어요. 다시 시도해 주세요."}
           </div>
-          <button
-            type="button"
-            className="fountain-assembly__control"
-            onClick={() => setReloadToken((value) => value + 1)}
-          >
-            다시 시도
-          </button>
+          {errorKind === "retry" ? (
+            <button
+              type="button"
+              className="fountain-assembly__control"
+              onClick={() => setReloadToken((value) => value + 1)}
+            >
+              다시 시도
+            </button>
+          ) : null}
         </>
       ) : null}
       {status === "loading" ? (
