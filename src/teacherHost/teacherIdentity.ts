@@ -125,37 +125,21 @@ async function protectPath(path: string, directory: boolean): Promise<void> {
     return;
   }
 
-  let stdout: string;
-  try {
-    ({ stdout } = await execFileAsync(
-      "whoami.exe",
-      ["/user", "/fo", "csv", "/nh"],
-      { windowsHide: true, timeout: 10000 },
-    ));
-  } catch (error) {
-    const code =
-      typeof error === "object" && error !== null && "code" in error
-        ? error.code
-        : undefined;
-    throw protectionError(
-      code === "ETIMEDOUT" ? "sid_lookup_timeout" : "sid_lookup_failed",
-    );
-  }
-  const sid = stdout.match(/\bS-1-5-(?:\d+-)*\d+\b/)?.[0];
-  if (!sid) throw protectionError("sid_lookup_failed");
   const directoryFlag = directory ? "true" : "false";
   const command = [
     "$ErrorActionPreference='Stop'",
     `Add-Type -TypeDefinition @'\n${ACL_NATIVE_SOURCE}\n'@`,
     "Import-Module -Name (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop",
-    "[TeacherIdentityAcl]::Apply($env:BOXCRAFT_IDENTITY_ACL_TARGET,$env:BOXCRAFT_IDENTITY_ACL_SID,($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'))",
+    "$currentSid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User",
+    "if($null -eq $currentSid){throw 'Current Windows identity has no SID'}",
+    "[TeacherIdentityAcl]::Apply($env:BOXCRAFT_IDENTITY_ACL_TARGET,$currentSid.Value,($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'))",
     "$acl=Get-Acl -LiteralPath $env:BOXCRAFT_IDENTITY_ACL_TARGET",
     "if(-not $acl.AreAccessRulesProtected){throw 'DACL is not protected'}",
     "$expectedInheritance=if($env:BOXCRAFT_IDENTITY_ACL_DIRECTORY -eq 'true'){[System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit}else{[System.Security.AccessControl.InheritanceFlags]::None}",
     "$rules=@($acl.Access)",
     "if($rules.Count -ne 1){throw 'DACL does not contain exactly one access rule'}",
     "$rule=$rules[0]",
-    "if($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -ne $env:BOXCRAFT_IDENTITY_ACL_SID -or $rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow -or $rule.FileSystemRights -ne [System.Security.AccessControl.FileSystemRights]::FullControl -or $rule.IsInherited -or $rule.InheritanceFlags -ne $expectedInheritance -or $rule.PropagationFlags -ne [System.Security.AccessControl.PropagationFlags]::None){throw 'DACL access rule does not match protected owner-only permissions'}",
+    "if($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -ne $currentSid.Value -or $rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow -or $rule.FileSystemRights -ne [System.Security.AccessControl.FileSystemRights]::FullControl -or $rule.IsInherited -or $rule.InheritanceFlags -ne $expectedInheritance -or $rule.PropagationFlags -ne [System.Security.AccessControl.PropagationFlags]::None){throw 'DACL access rule does not match protected owner-only permissions'}",
     "Write-Output 'ACL_PROTECTED'",
   ].join("\n");
   let result: { stdout: string };
@@ -169,7 +153,6 @@ async function protectPath(path: string, directory: boolean): Promise<void> {
         env: {
           ...process.env,
           BOXCRAFT_IDENTITY_ACL_TARGET: path,
-          BOXCRAFT_IDENTITY_ACL_SID: sid,
           BOXCRAFT_IDENTITY_ACL_DIRECTORY: directoryFlag,
         },
       },
