@@ -104,7 +104,7 @@ function RewardPartEditor({
   return (
     <WorkshopWorkbench
       label="내 박스 꾸미기"
-      title="명예의 전당"
+      title="작품 전시장"
       onClose={onClose}
       visual={
         <span className="workbench-gesture">
