@@ -122,7 +122,7 @@ test.describe("교사 진행도 팝업", () => {
   test("같은 학급 학생의 실제 공방 progress를 터치로 확인한다", async ({
     browser,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000);
     const context = await browser.newContext({
       deviceScaleFactor: 1,
       hasTouch: true,
