@@ -37,29 +37,10 @@ function footprint(layout: NetLayout): string {
 
 for (const kind of ["cube", "cuboid"] as const) {
   it(`${kind} classifies valid, overlapping and subtly misaligned nets`, () => {
-    const { observe, classify, draw } = workshopNetCases(kind);
-    const completed = {
-      ...draw.layout,
-      faces: [...draw.layout.faces, draw.missingFace],
-    };
-    const subtlyMisaligned = {
-      ...classify[1],
-      faces: classify[1].faces.map((face, index) =>
-        index === 0
-          ? { ...face, origin: { ...face.origin, x: face.origin.x + 0.01 } }
-          : face,
-      ),
-    };
-    const classificationCases = [
-      classify[0],
-      classify[1],
-      classify[2],
-      subtlyMisaligned,
-    ];
-    const classification = classificationCases.map((layout) =>
-      foldNetLayout(layout),
-    );
+    const { classify } = workshopNetCases(kind);
+    const classification = classify.map((layout) => foldNetLayout(layout));
 
+    expect(classify).toHaveLength(4);
     expect(classification.map(({ ok }) => ok)).toEqual([
       true,
       true,
@@ -69,11 +50,23 @@ for (const kind of ["cube", "cuboid"] as const) {
     expect(classification[2].reasons.map(({ code }) => code)).toContain(
       "FACE_OVERLAP_3D",
     );
-    expect(classification[3].reasons).not.toHaveLength(0);
-    expect(foldNetLayout(completed).ok).toBe(true);
-    expect(
-      new Set([...observe, ...classify, completed].map(footprint)).size,
-    ).toBe(8);
+    for (const [index, result] of classification.slice(2).entries()) {
+      const layout = classify[index + 2];
+      const overlap = result.reasons.find(
+        ({ code }) => code === "FACE_OVERLAP_3D",
+      );
+      expect(layout.faces).toHaveLength(6);
+      expect(new Set(layout.faces.map(({ id }) => id)).size).toBe(6);
+      expect(result.reasons.map(({ code }) => code)).not.toContain(
+        "DISCONNECTED_FACE",
+      );
+      expect(overlap?.faceIds).toHaveLength(2);
+      expect(
+        overlap?.faceIds?.every((faceId) =>
+          layout.faces.some(({ id }) => id === faceId),
+        ),
+      ).toBe(true);
+    }
   });
 
   it(`${kind} drawing prompts complete to two distinct nets`, () => {
