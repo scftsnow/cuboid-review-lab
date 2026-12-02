@@ -110,32 +110,19 @@ test.describe("교사 PC 설치 학급", () => {
     } finally { releaseShare?.(); await hosts.close(); }
   });
   // prettier-ignore
-  test("두 설치 신원은 분리되고 프로필 재시작 뒤 유지되며 ACL은 실행 계정으로 제한된다", async () => {
-    const hosts = await startTeacherHostFixture();
-    try {
-      const configFor = (profilePath: string) => readTeacherHostConfig({ userDataDir: profilePath, resourcesPath: resolve(profilePath, "..") });
-      const a = configFor(hosts.a.profilePath), b = configFor(hosts.b.profilePath);
-      expect(a.identityDir).toBe(join(hosts.a.profilePath, "identity")); expect(b.identityDir).toBe(join(hosts.b.profilePath, "identity"));
-      const first = await loadTeacherIdentity(a.identityDir), other = await loadTeacherIdentity(b.identityDir);
-      expect(first.installationId).not.toBe(other.installationId);
-      const sid = execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).match(/,"([^"]+)"\s*$/)?.[1];
-      expect(sid).toBeTruthy();
-      for (const dir of [a.identityDir, b.identityDir]) for (const path of [dir, join(dir, "teacher-identity-v1.json")]) {
-        const acl = identityAcl(path); expect(acl.protected).toBe(true); expect(acl.rules).toEqual([{ sid, inherited: false, access: "Allow" }]);
-      }
-      await hosts.a.close(); const restarted = await hosts.a.reopen();
-      try {
-        expect(restarted.readState().state).toBe("ready");
-        expect((await loadTeacherIdentity(a.identityDir)).installationId).toBe(first.installationId);
-        expect((await loadTeacherIdentity(b.identityDir)).installationId).toBe(other.installationId);
-      } finally { await restarted.close(); }
-      expect(hosts.b.readState().state).toBe("ready");
-    } finally { await hosts.close(); }
-  });
-  // prettier-ignore
   test("QR 이어하기, 학급별 진도·작품·presence 격리", async ({ page }) => {
     const hosts = await startTeacherHostFixture();
     try {
+      const configFor = (profilePath: string) => readTeacherHostConfig({ userDataDir: profilePath, resourcesPath: resolve(profilePath, "..") });
+      const aConfig = configFor(hosts.a.profilePath), bConfig = configFor(hosts.b.profilePath);
+      expect(aConfig.identityDir).toBe(join(hosts.a.profilePath, "identity")); expect(bConfig.identityDir).toBe(join(hosts.b.profilePath, "identity"));
+      const firstIdentity = await loadTeacherIdentity(aConfig.identityDir), secondIdentity = await loadTeacherIdentity(bConfig.identityDir);
+      expect(firstIdentity.installationId).not.toBe(secondIdentity.installationId);
+      const sid = execFileSync("whoami.exe", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).match(/,"([^"]+)"\s*$/)?.[1];
+      expect(sid).toBeTruthy();
+      for (const dir of [aConfig.identityDir, bConfig.identityDir]) for (const path of [dir, join(dir, "teacher-identity-v1.json")]) {
+        const acl = identityAcl(path); expect(acl.protected).toBe(true); expect(acl.rules).toEqual([{ sid, inherited: false, access: "Allow" }]);
+      }
       const className = "같은이름";
       const teachers = [hosts.a, hosts.b].map((host) => seedTeacher(host.profilePath, className));
       const invites = await Promise.all([hosts.a, hosts.b].map(async (host, i) => {
@@ -145,6 +132,7 @@ test.describe("교사 PC 설치 학급", () => {
       expect(invites.map((invite) => invite.state)).toEqual(["ready", "ready"]);
       expect(invites[0].qrDataUrl).toMatch(/^data:image\/png;base64,/);
       const signedA = inviteFromUrl(invites[0].studentUrl), signedB = inviteFromUrl(invites[1].studentUrl);
+      expect(signedA.installationId).toBe(firstIdentity.installationId); expect(signedB.installationId).toBe(secondIdentity.installationId);
       expect(signedA.classroomId).not.toBe(signedB.classroomId); expect(signedA.installationId).not.toBe(signedB.installationId);
       expect(signedA.expiresAt).toBeGreaterThan(Date.now());
       const ports = await Promise.all([hosts.a, hosts.b].map((host) => launchPort(host.profilePath)));
@@ -224,6 +212,9 @@ test.describe("교사 PC 설치 학급", () => {
         expect(response.ok()).toBeTruthy(); const nextInvite = await response.json() as { state: string; studentUrl: string; qrDataUrl: string };
         const next = inviteFromUrl(nextInvite.studentUrl);
         expect(nextInvite.state).toBe("ready"); expect(next.classroomId).toBe(signedA.classroomId); expect(next.installationId).toBe(signedA.installationId); expect(next.runId).not.toBe(signedA.runId); expect(nextInvite.studentUrl).not.toBe(invites[0].studentUrl);
+        expect((await loadTeacherIdentity(aConfig.identityDir)).installationId).toBe(firstIdentity.installationId);
+        expect((await loadTeacherIdentity(bConfig.identityDir)).installationId).toBe(secondIdentity.installationId);
+        expect(hosts.b.readState().state).toBe("ready");
         await expect(restartedTeacher.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); await expect(restartedTeacher.getByRole("link")).toHaveAttribute("href", nextInvite.studentUrl);
         await expect(restartedTeacher.getByLabel("학급 이름")).toHaveCount(0);
         const resumePage = await page.context().newPage(); await resumePage.goto(nextInvite.studentUrl); await expect(resumePage.getByRole("button", { name: "이어하기" })).toBeVisible();
