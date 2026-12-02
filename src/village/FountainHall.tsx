@@ -66,7 +66,8 @@ export function FountainHall({
     setErrorKind("retry");
     setDetail(null);
     setDetailLoading(false);
-    void listClassroomWorks(session.token, controller.signal)
+    void Promise.resolve()
+      .then(() => listClassroomWorks(session.token, controller.signal))
       .then((response) => {
         if (!active) return;
         const initialIndex = response.works.findIndex(
