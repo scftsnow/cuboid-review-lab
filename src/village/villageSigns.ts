@@ -75,7 +75,7 @@ function makeHallSign() {
   ctx.font = '900 104px "Malgun Gothic", sans-serif';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("명예의 전당", 384, 93, 680);
+  ctx.fillText("작품 전시장", 384, 93, 680);
 
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
