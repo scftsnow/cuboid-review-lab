@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ClassroomSession } from "./classroomContract";
 import { readClassroomProgress } from "./classroomClient";
+import { TeacherClassroomAdmin } from "./TeacherClassroomAdmin";
 import type {
   StudentProgressRow,
   WorkshopProgress,
@@ -95,6 +96,12 @@ export function TeacherProgress({ session }: { session: ClassroomSession }) {
   const [reloadKey, setReloadKey] = useState(0);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
+  const handleStudentKicked = (memberId: string) => {
+    setStudents((current) =>
+      current.filter((student) => student.id !== memberId),
+    );
+    setReloadKey((current) => current + 1);
+  };
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -181,6 +188,11 @@ export function TeacherProgress({ session }: { session: ClassroomSession }) {
             닫기
           </button>
         </header>
+        <TeacherClassroomAdmin
+          session={session}
+          students={students}
+          onStudentKicked={handleStudentKicked}
+        />
         {loading && !loaded ? (
           <p role="status">학생 진행도를 불러오는 중이에요.</p>
         ) : null}
