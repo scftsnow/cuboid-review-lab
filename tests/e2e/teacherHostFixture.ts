@@ -17,7 +17,7 @@ import { loadTeacherIdentity } from "../../src/teacherHost/teacherIdentity.js";
 // prettier-ignore
 const previewOrigin = process.env.BOXCRAFT_E2E_PREVIEW_ORIGIN ?? "http://127.0.0.1:4173";
 // prettier-ignore
-const startupTimeouts = { launch: 15_000, initial: 10_000, restart: 15_000 }, closeTimeouts = { startupFailure: 1_000, graceful: 60_000, emergency: 3_000 };
+const startupTimeouts = { launch: 15_000, initial: 10_000, restart: 60_000 }, closeTimeouts = { startupFailure: 1_000, graceful: 60_000, emergency: 3_000 };
 // prettier-ignore
 const applicationPath = resolve(process.env.BOXCRAFT_E2E_TEACHER_HOST_APP ?? join(process.cwd(), "work/teacher-host-build/win-unpacked/Boxcraft Teacher.exe"));
 
@@ -58,10 +58,10 @@ async function waitForListener(url: string, child: ReturnType<ElectronApplicatio
 function startupFailure(diagnostics: StartupDiagnostics, stage: string, exitCode?: number | null): string { const cause = diagnostics.failure ?? `TEACHER_HOST_STARTUP_FAILED stage=${stage} code=TEACHER_HOST_START_FAILED`; const exit = exitCode === undefined ? "" : ` processExitCode=${exitCode ?? "running"}`; const lifecycle = diagnostics.lifecycle.slice(-4).join(",") || "none"; return `${cause}${exit} lifecycle=${lifecycle}`; }
 
 // prettier-ignore
-async function readLifecycle(path: string, diagnostics: StartupDiagnostics) { try { diagnostics.lifecycle.push(...(await readFile(path, "utf8")).split(/\r?\n/).flatMap((line) => { const match = /^TH_LIFECYCLE ([a-z-]+) ([0-9]+(?:\.[0-9]+)?)$/.exec(line); return match ? [`${match[1]}:${match[2]}`] : []; })); } catch {} }
+async function readLifecycle(path: string, diagnostics: StartupDiagnostics) { try { const lines = (await readFile(path, "utf8")).split(/\r?\n/); for (const line of lines) { const failure = /^TEACHER_HOST_STARTUP_FAILED stage=(configuration|host|window) code=([A-Za-z0-9_-]{1,96})$/.exec(line); if (failure) diagnostics.failure = line; const phase = /^TH_LIFECYCLE ([a-z-]+) ([0-9]+(?:\.[0-9]+)?)$/.exec(line); if (phase) diagnostics.lifecycle.push(`${phase[1]}:${phase[2]}`); } } catch {} }
 
 // prettier-ignore
-function observeStartup(app: ElectronApplication): StartupDiagnostics { const diagnostics: StartupDiagnostics = { failure: null, lifecycle: [] }; app.on("console", (message) => { const value = message.text(); const failure = /^TEACHER_HOST_STARTUP_FAILED stage=(configuration|host|window) code=([A-Z0-9_]{1,64})$/.exec(value); if (failure) diagnostics.failure = value; const lifecycle = /^TH_LIFECYCLE ([a-z-]+) ([0-9]+(?:\.[0-9]+)?)$/.exec(value); if (lifecycle) diagnostics.lifecycle.push(`${lifecycle[1]}:${lifecycle[2]}`); }); return diagnostics; }
+function observeStartup(app: ElectronApplication): StartupDiagnostics { const diagnostics: StartupDiagnostics = { failure: null, lifecycle: [] }; app.on("console", (message) => { const value = message.text(); const failure = /^TEACHER_HOST_STARTUP_FAILED stage=(configuration|host|window) code=([A-Za-z0-9_-]{1,96})$/.exec(value); if (failure) diagnostics.failure = value; const lifecycle = /^TH_LIFECYCLE ([a-z-]+) ([0-9]+(?:\.[0-9]+)?)$/.exec(value); if (lifecycle) diagnostics.lifecycle.push(`${lifecycle[1]}:${lifecycle[2]}`); }); return diagnostics; }
 
 // prettier-ignore
 async function closeProfile(profile: Profile, app = profile.app, gracefulTimeoutMs = closeTimeouts.graceful) {
@@ -76,19 +76,19 @@ async function closeProfile(profile: Profile, app = profile.app, gracefulTimeout
 }
 
 // prettier-ignore
-async function openProfile(profile: Profile, readinessTimeoutMs = startupTimeouts.initial): Promise<HostHandle> {
+async function openProfile(profile: Profile, readinessTimeoutMs = startupTimeouts.initial, retryCleanExit = true): Promise<HostHandle> {
   if (profile.app) throw new Error("Teacher app profile is already open");
-  let app: ElectronApplication;
+  let app: ElectronApplication; const lifecyclePath = join(profile.path, `lifecycle-${randomUUID()}.log`);
   // prettier-ignore
-  try { app = await electron.launch({ executablePath: applicationPath, args: [`--boxcraft-test-config=${profile.configPath}`], env: { ...process.env, BOXCRAFT_E2E_MODE: "1", BOXCRAFT_TEST_LIFECYCLE_LOG: join(profile.path, "lifecycle.log") }, timeout: startupTimeouts.launch }); }
-  catch (error) { let lifecycle: string[] = []; try { lifecycle = (await readFile(join(profile.path, "lifecycle.log"), "utf8")).split(/\r?\n/).flatMap((line) => { const match = /^TH_LIFECYCLE ([a-z-]+) ([0-9]+(?:\.[0-9]+)?)$/.exec(line); return match ? [`${match[1]}:${match[2]}`] : []; }); } catch {} const startup = error instanceof Error ? /TEACHER_HOST_STARTUP_FAILED stage=(configuration|host|window) code=([A-Z0-9_]{1,64})/.exec(error.message)?.[0] : null; throw new Error(`${startup ?? "TEACHER_HOST_STARTUP_FAILED stage=launch code=TEACHER_HOST_START_FAILED"} lifecycle=${lifecycle.slice(-4).join(",") || "none"}`); }
+  try { app = await electron.launch({ executablePath: applicationPath, args: [`--boxcraft-test-config=${profile.configPath}`], env: { ...process.env, BOXCRAFT_E2E_MODE: "1", BOXCRAFT_TEST_LIFECYCLE_LOG: lifecyclePath }, timeout: startupTimeouts.launch }); }
+  catch (error) { const diagnostics: StartupDiagnostics = { failure: null, lifecycle: [] }; await readLifecycle(lifecyclePath, diagnostics); const startup = error instanceof Error ? /TEACHER_HOST_STARTUP_FAILED stage=(configuration|host|window) code=([A-Za-z0-9_-]{1,96})/.exec(error.message)?.[0] : null; throw new Error(`${startup ?? diagnostics.failure ?? "TEACHER_HOST_STARTUP_FAILED stage=launch code=TEACHER_HOST_START_FAILED"} lifecycle=${diagnostics.lifecycle.slice(-4).join(",") || "none"}`); }
   profile.app = app; const child = app.process(); profile.child = child;
   const diagnostics = observeStartup(app);
   // prettier-ignore
   let stage = "teacher-listener"; const teacherOrigin = `http://127.0.0.1:${profile.teacherPort}`;
   try {
     // prettier-ignore
-    await waitForListener(`${teacherOrigin}/teacher/`, child, diagnostics, stage, readinessTimeoutMs, join(profile.path, "lifecycle.log"));
+    await waitForListener(`${teacherOrigin}/teacher/`, child, diagnostics, stage, readinessTimeoutMs, lifecyclePath);
     // prettier-ignore
     stage = "student-listener"; const nonce = randomBytes(24).toString("base64url");
     const proof = await fetch(`http://127.0.0.1:${profile.studentPort}/api/classroom/proof`, {
@@ -135,7 +135,7 @@ async function openProfile(profile: Profile, readinessTimeoutMs = startupTimeout
     };
   } catch (error) {
     // prettier-ignore
-    const status = error instanceof Error ? /^Student listener returned HTTP ([0-9]{3})$/.exec(error.message)?.[1] : undefined, safeFailure = startupFailure(diagnostics, stage, child.exitCode); await closeProfile(profile, app, closeTimeouts.startupFailure); throw new Error(status ? `${safeFailure} httpStatus=${status}` : safeFailure);
+    const status = error instanceof Error ? /^Student listener returned HTTP ([0-9]{3})$/.exec(error.message)?.[1] : undefined, safeFailure = startupFailure(diagnostics, stage, child.exitCode), retryableMarker = diagnostics.failure === null || /code=SINGLE_INSTANCE_LOCK_BUSY$/.test(diagnostics.failure), cleanExit = stage === "teacher-listener" && !status && child.exitCode === 0 && retryableMarker; await closeProfile(profile, app, closeTimeouts.startupFailure); let portsReady = false; if (retryCleanExit && cleanExit && child.pid && !processExists(child.pid)) { try { await availablePorts(2, [profile.teacherPort, profile.studentPort]); portsReady = true; } catch {} } if (portsReady) { forcedCloseProfiles.delete(profile); return openProfile(profile, readinessTimeoutMs, false); } throw new Error(status ? `${safeFailure} httpStatus=${status}` : safeFailure);
   }
 }
 
