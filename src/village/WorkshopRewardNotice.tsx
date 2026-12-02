@@ -42,7 +42,7 @@ export function WorkshopRewardNotice({
 
   return (
     <WorkshopWorkbench
-      label="공방 완료"
+      label="작품 전시장"
       title={title}
       onClose={onClose}
       visual={
@@ -57,7 +57,7 @@ export function WorkshopRewardNotice({
     >
       <div data-testid="workshop-reward-notice">
         <h2>박스 {parts.length}개 획득</h2>
-        <p>모은 박스는 명예의 전당에서 꾸미고 조립할 수 있어요.</p>
+        <p>모은 박스는 작품 전시장에서 꾸미고 조립할 수 있어요.</p>
       </div>
       <button type="button" className="workbench-primary" onClick={onClose}>
         작업대에서 나오기
