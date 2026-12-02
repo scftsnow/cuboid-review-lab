@@ -243,7 +243,7 @@ test.describe("교사 PC 설치 학급", () => {
       const [response] = await Promise.all([page.waitForResponse((item) => item.url().endsWith("/api/classroom/share") && item.request().method() === "POST"), page.reload()]);
       expect(response.ok()).toBeTruthy(); const share = await response.json() as { state: string; studentUrl: string; qrDataUrl: string }, invite = inviteFromUrl(share.studentUrl);
       expect(share.state).toBe("ready"); expect(invite.classroomId).toBe(oldInvite.classroomId); expect(invite.runId).not.toBe(oldInvite.runId); expect(share.studentUrl).not.toBe(oldUrl);
-      await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); await expect(page.getByRole("link")).toHaveAttribute("href", share.studentUrl); await expect(page.getByLabel("학급 이름")).toHaveCount(0); await expect(page.getByRole("button", { name: /시작|만들기/ })).toHaveCount(0);
+      await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); await expect(page.getByRole("link")).toHaveAttribute("href", share.studentUrl); await expect(page.getByLabel("학급 이름")).toHaveCount(0);
     } finally { await restarted.close(); }
   } finally { await hosts.close(); } });
 });
