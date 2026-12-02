@@ -192,7 +192,7 @@ export function VillageScreen({
               )}
               {canViewHall && (
                 <button type="button" onClick={() => openFountain("hall")}>
-                  명예의 전당 열기
+                  작품 전시장 열기
                 </button>
               )}
               {stage === "room" ? (
