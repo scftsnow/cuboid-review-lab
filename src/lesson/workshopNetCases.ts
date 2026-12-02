@@ -1,6 +1,10 @@
 import { foldNetLayout } from "../geometry/netFold";
 import { gradeNet, type NetTarget } from "../geometry/netGrade";
-import type { NetFace, NetLayout } from "../geometry/netLayout";
+import {
+  validateNetLayout,
+  type NetFace,
+  type NetLayout,
+} from "../geometry/netLayout";
 import { workshopNetDrawingCases } from "./workshopNetDrawingCases";
 import { workshopNetMatchCases } from "./workshopNetMatchCases";
 
@@ -63,7 +67,7 @@ function cubeCases(): WorkshopNetCases {
     net("cube", "3,0;0,1;1,1;2,1;3,1;3,2"),
     net("cube", "2,0;0,1;1,1;2,1;2,2;3,2"),
     net("cube", "0,0;1,0;2,0;3,0;0,1;0,2"),
-    net("cube", "1,1;1,0;0,1;1,2;2,1;20,20"),
+    net("cube", "0,1;1,1;2,1;3,1;0,0;2,0"),
   ] as const;
   return {
     observe,
@@ -85,7 +89,7 @@ function cuboidCases(): WorkshopNetCases {
     net("cuboid", "8,0,2,3;0,3,3,4;3,3,2,4;5,3,3,4;8,3,2,4;8,7,2,3"),
     net("cuboid", "5,0,2,3;0,3,2,4;2,3,3,4;5,3,2,4;5,7,2,3;7,7,4,3"),
     net("cuboid", "5,3,2,3;5,0,2,3;5,6,2,4;2,6,3,4;0,6,2,4;7,6,3,4"),
-    net("cuboid", "8,0,2,3;0,3,3,4;3,3,2,4;5,3,3,4;8,3,2,4;30,30,2,3"),
+    net("cuboid", "0,3,3,4;3,3,2,4;5,3,3,4;8,3,2,4;3,0,2,3;8,0,2,3"),
   ] as const;
   return {
     observe,
@@ -107,9 +111,10 @@ function verifyCases(cases: WorkshopNetCases, kind: WorkshopNetKind): void {
     foldNetLayout(layout).ok && gradeNet(layout, expected, "complete").ok;
   const fitsOwnTarget = (layout: NetLayout) =>
     closed(layout, { kind: layout.kind, sideLengths: layout.sideLengths });
-  const [validA, validB, collision, detached] = cases.classify;
+  const [validA, validB, collision, fourth] = cases.classify;
   const collisionFold = foldNetLayout(collision);
-  const detachedFold = foldNetLayout(detached);
+  const fourthFold = foldNetLayout(fourth);
+  const fourthValidation = validateNetLayout(fourth, "complete");
   const drawingValid = cases.drawing.every(({ layout, missingFaces }) =>
     fitsOwnTarget({ ...layout, faces: [...layout.faces, ...missingFaces] }),
   );
@@ -128,10 +133,11 @@ function verifyCases(cases: WorkshopNetCases, kind: WorkshopNetKind): void {
     collisionFold.reasons.some(
       (reason) => reason.code === "DISCONNECTED_FACE",
     ) ||
-    detached.faces.length !== 6 ||
-    !detachedFold.reasons.some(
-      (reason) => reason.code === "DISCONNECTED_FACE",
-    ) ||
+    fourth.faces.length !== 6 ||
+    !fourthValidation.ok ||
+    !fourthValidation.complete ||
+    !fourthFold.reasons.some((reason) => reason.code === "FACE_OVERLAP_3D") ||
+    fourthFold.reasons.some((reason) => reason.code === "DISCONNECTED_FACE") ||
     !cases.observe.every((layout) => closed(layout, target)) ||
     !closed(cases.match, target) ||
     !closed(
