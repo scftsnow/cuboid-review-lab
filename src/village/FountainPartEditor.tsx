@@ -58,7 +58,7 @@ export function FountainPartEditor({
   }, []);
 
   return (
-    <section className="fountain-edit" aria-label="명예의 전당 박스 꾸미기">
+    <section className="fountain-edit" aria-label="작품 전시장">
       <canvas ref={surface} aria-label="꾸밀 박스" />
       {model ? (
         <WorkshopRewardEditor
@@ -72,7 +72,7 @@ export function FountainPartEditor({
         <div className="fountain-edit-error" role="alert">
           <p>박스 꾸미기를 열지 못했어요. 닫은 뒤 다시 열어 주세요.</p>
           <button type="button" onClick={onClose}>
-            {saveAndCloseLabel ? "조립으로 돌아가기" : "명예의 전당으로"}
+            {saveAndCloseLabel ? "조립으로 돌아가기" : "작품 전시장으로"}
           </button>
         </div>
       ) : null}
