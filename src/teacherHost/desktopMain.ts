@@ -1,14 +1,13 @@
-import { app, BrowserWindow, dialog } from "electron";
+import { app, BrowserWindow, dialog, net } from "electron";
 import { appendFileSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { startTeacherHost } from "./classroomHost.js";
+import { offerTeacherUpdate } from "./teacherAutoUpdate.js";
 import {
   readTeacherHostConfig,
   STUDENT_PAGE_URL,
 } from "./teacherHostConfig.js";
-
 type StartupStage = "configuration" | "host" | "window";
-
 const STAGE_LABELS: Record<StartupStage, string> = {
   configuration: "설정 확인",
   host: "교사 호스트 시작",
@@ -115,7 +114,6 @@ const logTestLifecycle = (phase: string, elapsedMs: number) => { if (!testLaunch
 function errorCode(error: unknown, stage: StartupStage) {
   const issue = error as NodeJS.ErrnoException;
   if (stage === "configuration" && issue.code) return String(issue.code);
-  if (issue.message?.startsWith("TUNNEL_NOT_READY")) return "TUNNEL_NOT_READY";
   const diagnostic = error as { diagnosticCode?: string; stage?: string };
   if (diagnostic.diagnosticCode) {
     // prettier-ignore
@@ -169,7 +167,7 @@ async function openTeacherWindow() {
           createLocalProofFetch(studentOrigin)(input, init),
       });
     } else {
-      host = await startTeacherHost(config);
+      host = await startTeacherHost(config, { fetch: net.fetch });
     }
     stage = "window";
     teacherWindow = new BrowserWindow({
@@ -195,6 +193,10 @@ async function openTeacherWindow() {
       teacherWindow = null;
     });
     await teacherWindow.loadURL(host.teacherUrl);
+    if (!testLaunch)
+      void offerTeacherUpdate(teacherWindow).catch(() =>
+        console.warn("TEACHER_UPDATE_FAILED"),
+      );
   } catch (error) {
     showStartupFailure(stage, errorCode(error, stage));
     throw error;
@@ -223,7 +225,6 @@ if (!ownsInstance) {
   app.quit();
 } else {
   app.on("second-instance", focusTeacherWindow);
-
   app.whenReady().then(async () => {
     if (invalidTestLaunch) {
       showStartupFailure("configuration", "TEACHER_HOST_INVALID_INPUT");
@@ -236,7 +237,6 @@ if (!ownsInstance) {
       app.quit();
     }
   });
-
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {
     logTestLifecycle("before-quit-ms", process.uptime() * 1000);

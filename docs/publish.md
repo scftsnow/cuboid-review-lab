@@ -90,3 +90,9 @@ schoolTablet=<여섯 단계 결과 또는 미확인>
 2. 실제 실행 기록으로 저장소, 브랜치, sourceCommit, 담당자, 검사 결과와 deploymentUrl을 기록한다.
 3. 실제 deploymentUrl로 QR을 만들고 qrImagePath, decodedUrl, match를 기록한다.
 4. 학교 태블릿에서 여섯 단계를 실행하고 자동 검증과 분리해 결과를 기록한다.
+
+## 교사 앱 Windows 릴리즈
+
+- 패키지 버전을 올리고 Windows에서 `npm run package:teacher-installer`를 실행한다.
+- 이 저장소에 정식 GitHub 릴리즈를 만들고, 생성된 `Boxcraft-Teacher-Setup-<version>-x64.exe`를 파일명 그대로 첨부한다. 설치 앱은 최신 정식 릴리즈를 확인하므로 공개 시 해당 릴리즈를 최신으로 지정한다.
+- 릴리즈의 첨부 파일을 받은 뒤 GitHub에 기록된 SHA-256과 대조한다. 0.1.1부터 실행 중 새 버전을 발견하면 업데이트 여부를 묻고, 사용자가 동의했을 때만 다운로드한 파일을 검증해 설치 프로그램을 실행한다.

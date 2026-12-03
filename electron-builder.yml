@@ -21,3 +21,5 @@ win:
     - target: nsis
       arch:
         - x64
+nsis:
+  artifactName: Boxcraft-Teacher-Setup-${version}-${arch}.${ext}
