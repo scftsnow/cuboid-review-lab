@@ -119,15 +119,27 @@ export function FountainAssembly({
                 />
               </label>
             )}
-            {editor.tool === "move" && editor.selected && (
-              <button
-                type="button"
-                className="fountain-assembly__control"
-                onClick={editor.rotate}
-                disabled={isRegistering}
-              >
-                박스 회전
-              </button>
+            {editor.selected && (
+              <>
+                {editor.tool === "move" && (
+                  <button
+                    type="button"
+                    className="fountain-assembly__control"
+                    onClick={editor.rotate}
+                    disabled={isRegistering}
+                  >
+                    박스 회전
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="fountain-assembly__control"
+                  onClick={editor.remove}
+                  disabled={isRegistering}
+                >
+                  박스 지우기
+                </button>
+              </>
             )}
           </div>
           <div

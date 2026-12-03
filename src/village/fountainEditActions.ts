@@ -1,4 +1,4 @@
-import { rotatedSize } from "../geometry/assemblyPlacement";
+import { canPlacePlacement, rotatedSize } from "../geometry/assemblyPlacement";
 import {
   FOUNTAIN_GRID,
   validateFountainBuild,
@@ -114,10 +114,50 @@ export function boxAfterResize(
     size,
     origin: {
       ...box.origin,
+      y:
+        control.y < 0 && box.origin.y > FOUNTAIN_GRID.min.y
+          ? Math.max(
+              FOUNTAIN_GRID.min.y,
+              box.origin.y + previous.height - next.height,
+            )
+          : box.origin.y,
       x: box.origin.x + (control.x < 0 ? previous.width - next.width : 0),
       z: box.origin.z + (control.z < 0 ? previous.depth - next.depth : 0),
     },
   };
+}
+
+export function removeFountainBox(
+  placements: readonly FountainBox[],
+  placementId: string,
+): readonly FountainBox[] | null {
+  const remaining = placements.filter((box) => box.placementId !== placementId);
+  if (!validateFountainBuild(remaining)) return remaining;
+
+  const pending = [...remaining].sort((a, b) => a.origin.y - b.origin.y);
+  const supported: FountainBox[] = [];
+  while (pending.length) {
+    const index = pending.findIndex(
+      (box) => canPlacePlacement(box, supported, FOUNTAIN_GRID).ok,
+    );
+    if (index >= 0) {
+      supported.push(...pending.splice(index, 1));
+      continue;
+    }
+    const box = pending.shift()!;
+    let landed = false;
+    for (let y = box.origin.y - 1; y >= FOUNTAIN_GRID.min.y; y--) {
+      const candidate = { ...box, origin: { ...box.origin, y } };
+      if (canPlacePlacement(candidate, supported, FOUNTAIN_GRID).ok) {
+        supported.push(candidate);
+        landed = true;
+        break;
+      }
+    }
+    if (!landed) return null;
+  }
+  const boxes = new Map(supported.map((box) => [box.placementId, box]));
+  return remaining.map((box) => boxes.get(box.placementId)!);
 }
 
 export function decorateFountainBox(

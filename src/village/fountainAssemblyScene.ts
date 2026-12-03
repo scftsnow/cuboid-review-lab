@@ -61,6 +61,8 @@ export function createFountainAssemblyScene(
   let azimuth = 0.68;
   let elevation = 0.68;
   let assemblyZoom = 1;
+  let viewportWidth = 1;
+  let viewportHeight = 1;
   if (build) canvas.dataset.assemblyZoom = String(assemblyZoom);
   let frame = 0;
   let lastTime = 0;
@@ -74,19 +76,21 @@ export function createFountainAssemblyScene(
     );
     camera.lookAt(focus);
     camera.updateMatrixWorld();
+    build?.handles.update(camera, viewportWidth, viewportHeight);
   }
 
   function resize() {
     const { width, height } = canvas.getBoundingClientRect();
     const w = Math.max(1, width);
     const h = Math.max(1, height);
+    viewportWidth = w;
+    viewportHeight = h;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.55));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     aim();
     hall?.resize(w / h);
-    build?.handles.resize(camera, h);
   }
 
   function tick(time: number) {
@@ -109,7 +113,10 @@ export function createFountainAssemblyScene(
   frame = requestAnimationFrame(tick);
 
   return {
-    setAssemblyView: (view) => build?.sync(view),
+    setAssemblyView(view) {
+      build?.sync(view);
+      build?.handles.update(camera, viewportWidth, viewportHeight);
+    },
     showHallWork: (work) => hall?.show(work),
     zoomHall: (step) => hall?.zoom(step),
     zoomAssembly(factor) {

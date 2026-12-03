@@ -11,7 +11,10 @@ import type {
 } from "../../src/village/fountainDraftStorage";
 
 import { countModelPixels, drag, project } from "./fountainBuilderTouch";
-import { verifyFountainCornerControls } from "./fountainCornerControls";
+import {
+  verifyBoxDeletion,
+  verifyFountainCornerControls,
+} from "./fountainCornerControls";
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const surface = (page: Page) => page.locator('canvas[data-mode="assembly"]');
@@ -126,6 +129,10 @@ export async function verifyFountainBuilder(
   await expect
     .poll(async () => (await draft(page, memberId)).placements[1]?.origin.y)
     .toBe(moved.size.height);
+  await verifyBoxDeletion(
+    page,
+    async () => (await draft(page, memberId)).placements,
+  );
   await title(page).fill("분수대 첫 작품");
   await button(page, "조립 닫기").tap();
   await button(page, "조립 시작").tap();

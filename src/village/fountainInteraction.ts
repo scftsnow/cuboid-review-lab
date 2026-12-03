@@ -6,7 +6,7 @@ import type { WorkshopFace } from "../progress/workshopParts";
 import type { FountainBox } from "./fountainDraftStorage";
 
 export type FountainTool = "move" | "draw" | "paint";
-export type FountainCorner = { x: -1 | 1; z: -1 | 1 };
+export type FountainCorner = { x: -1 | 1; y: -1 | 1; z: -1 | 1 };
 
 type FountainResize = FountainCorner & { pixels: { x: number; y: number } };
 

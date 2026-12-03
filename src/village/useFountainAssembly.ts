@@ -14,6 +14,7 @@ import {
 import {
   newFountainBox,
   previewFountainBox,
+  removeFountainBox,
   replaceFountainBox,
 } from "./fountainEditActions";
 import type { FountainPreview, FountainTool } from "./fountainInteraction";
@@ -124,6 +125,18 @@ export function useFountainAssembly({
     else commit(replaceFountainBox(placements, box));
   }
 
+  function remove() {
+    if (!selected || isRegistering) return;
+    const next = removeFountainBox(placements, selected.placementId);
+    if (!next) {
+      setMessage("연결된 박스를 먼저 옮기거나 지워 주세요.");
+      return;
+    }
+    gestures.clear();
+    setSelectedId(null);
+    commit(next);
+  }
+
   async function register() {
     if (isRegistering || !placements.length || placements.length > budget)
       return;
@@ -181,6 +194,7 @@ export function useFountainAssembly({
     setColor,
     gesture: gestures.gesture,
     rotate,
+    remove,
     moveHistory,
     register,
     setTitle: (title: string) => save({ title, placements }),
