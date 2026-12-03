@@ -99,7 +99,6 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
         setClassName(classroom.className);
         setName(entry?.name ?? "");
         setAvatarId(entry?.avatarId ?? "hero");
-        setStep("avatar");
       } catch (failure) {
         if (!cancelled) {
           setActiveStudentConnection(null);
@@ -209,13 +208,12 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
 
   // prettier-ignore
   return <>
-    {(!publicStudent || session?.role === "student") && <VillageScreen session={session} onRequestStart={() => setStep(publicStudent ? "avatar" : "classroom")} />}
+    <VillageScreen session={session} startGate={publicStudent && !session ? { pending: !studentTarget && !error, error: error || undefined } : undefined} onRequestStart={() => setStep(publicStudent ? "avatar" : "classroom")} />
     {session?.role === "teacher" ? <TeacherProgress session={session} /> : null}
     {teacherShareToken ? <TeacherSharePanel response={teacherShare} onRetry={retryTeacherShare} /> : null}
     {session?.role === "student" ? <StudentProgressPublisher session={session} /> : null}
     {saveFailed && <p className="classroom-storage-notice" role="status">입장 정보를 브라우저에 저장하지 못했어요.</p>}
     {progressNotice && <p className="classroom-storage-notice" role="status">{progressNotice}</p>}
-    {publicStudent && step === "closed" && <p role={error ? "alert" : "status"}>{error || (studentTarget ? `${className} 학급 초대를 확인했어요.` : "학생 초대를 확인하고 있어요. QR을 다시 스캔해 주세요.")}</p>}
     {step !== "closed" && <dialog ref={dialog} className={`classroom-card ${choosing ? "classroom-card--avatar" : ""}`} aria-labelledby="classroom-dialog-title" onCancel={(event) => { event.preventDefault(); back(); }}>
       <form className={choosing ? "classroom-avatar-form" : undefined} onSubmit={(event) => void submit(event)}>
         {choosing ? <>

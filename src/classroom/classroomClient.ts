@@ -28,12 +28,13 @@ const unavailableShare: TeacherShareResponse = { state: "unavailable", code: "CL
 
 export async function requestTeacherShare(
   teacherToken: string,
+  retry = false,
 ): Promise<TeacherShareResponse> {
   try {
     const response = await fetch("/api/classroom/share", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: teacherToken }),
+      body: JSON.stringify({ token: teacherToken, waitForReady: false, retry }),
       redirect: "error",
     });
     if (response.status !== 200 || response.redirected) return unavailableShare;
@@ -223,16 +224,13 @@ export async function listClassroomWorks(
 
 export function registerClassroomWork(
   token: string,
-  request: ClassroomWorkRegisterRequest,
+  request: ClassroomWorkRegisterRequest & { workId?: string },
   signal?: AbortSignal,
 ): Promise<ClassroomWorkRegisterResponse> {
-  const target = activeRemoteTarget();
-  return post<ClassroomWorkRegisterResponse>(
-    CLASSROOM_WORK_ROUTES.register,
-    { token, ...request },
-    target,
-    signal,
-  );
+  const route = request.workId
+    ? CLASSROOM_WORK_ROUTES.update
+    : CLASSROOM_WORK_ROUTES.register;
+  return post(route, { token, ...request }, activeRemoteTarget(), signal);
 }
 
 export async function getClassroomWork(

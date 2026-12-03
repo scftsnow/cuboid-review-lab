@@ -1,24 +1,14 @@
+import { parseFaces, type ClassroomWorkFaces } from "./classroomWorkFaces";
+
 export const CLASSROOM_WORK_BODY_LIMIT = 512 * 1024;
 export const CLASSROOM_WORK_TITLE_LIMIT = 40;
 export const CLASSROOM_WORK_ROUTES = {
   register: "work-register",
+  update: "work-update",
   list: "work-list",
   detail: "work-detail",
 } as const;
 type UnknownRecord = Record<string, unknown>;
-type ClassroomWorkFace = "right" | "left" | "top" | "bottom" | "front" | "back";
-type ClassroomWorkFaces = Partial<
-  Record<
-    ClassroomWorkFace,
-    {
-      color: string;
-      strokes: readonly {
-        color: string;
-        points: readonly { x: number; y: number }[];
-      }[];
-    }
-  >
->;
 export type ClassroomWorkPartSnapshot = {
   id: string;
   dimensions: { width: number; height: number; depth: number };
@@ -29,6 +19,8 @@ export type ClassroomWorkPlacement = {
   partId: string;
   position: { x: number; y: number; z: number };
   rotation: 0 | 1 | 2 | 3;
+  size?: ClassroomWorkPartSnapshot["dimensions"];
+  faces?: ClassroomWorkFaces;
 };
 export type ClassroomWorkRegistration = {
   title: string;
@@ -43,6 +35,7 @@ export type ClassroomWorkSummary = {
 export type ClassroomWorkDetail = ClassroomWorkSummary & {
   parts: readonly ClassroomWorkPartSnapshot[];
   placements: readonly ClassroomWorkPlacement[];
+  canEdit?: boolean;
 };
 export type ClassroomWorkListResponse = {
   works: readonly ClassroomWorkSummary[];
@@ -56,7 +49,6 @@ export type ClassroomWorkErrorCode =
   | "CLASSROOM_FORBIDDEN"
   | "PAYLOAD_TOO_LARGE"
   | "WORK_STORAGE_FAILED";
-const faceKeys = ["right", "left", "top", "bottom", "front", "back"] as const;
 const segments = new Intl.Segmenter("ko");
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -70,15 +62,11 @@ function isInteger(value: unknown): value is number {
 function isDimension(value: unknown): value is number {
   return isInteger(value) && value >= 1 && value <= 6;
 }
-function isColor(value: unknown): value is string {
-  return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
-}
-function unit(value: unknown): number | null {
-  return typeof value === "number" &&
-    Number.isFinite(value) &&
-    value >= 0 &&
-    value <= 1
-    ? value
+function parseDimensions(value: unknown) {
+  if (!isRecord(value)) return null;
+  const { width, height, depth } = value;
+  return isDimension(width) && isDimension(height) && isDimension(depth)
+    ? { width, height, depth }
     : null;
 }
 export function normalizeClassroomWorkTitle(value: unknown): string | null {
@@ -89,55 +77,6 @@ export function normalizeClassroomWorkTitle(value: unknown): string | null {
     ? null
     : normalized;
 }
-function parsePoint(value: unknown): { x: number; y: number } | null {
-  if (!isRecord(value)) return null;
-  const x = unit(value.x);
-  const y = unit(value.y);
-  return x === null || y === null ? null : { x, y };
-}
-function parseStroke(value: unknown) {
-  if (!isRecord(value) || !isColor(value.color) || !Array.isArray(value.points))
-    return null;
-  const points: { x: number; y: number }[] = [];
-  for (const candidate of value.points) {
-    const point = parsePoint(candidate);
-    if (point === null) return null;
-    points.push(point);
-  }
-  return { color: value.color, points };
-}
-function parseFaceDesign(value: unknown) {
-  if (
-    !isRecord(value) ||
-    !isColor(value.color) ||
-    !Array.isArray(value.strokes)
-  )
-    return null;
-  const strokes: NonNullable<ReturnType<typeof parseStroke>>[] = [];
-  for (const candidate of value.strokes) {
-    const stroke = parseStroke(candidate);
-    if (stroke === null) return null;
-    strokes.push(stroke);
-  }
-  return { color: value.color, strokes };
-}
-function parseFaces(value: unknown): ClassroomWorkFaces | null {
-  if (value === undefined) return {};
-  if (
-    !isRecord(value) ||
-    Object.keys(value).some(
-      (face) => !(faceKeys as readonly string[]).includes(face),
-    )
-  )
-    return null;
-  const faces: UnknownRecord = {};
-  for (const [face, design] of Object.entries(value)) {
-    const parsed = parseFaceDesign(design);
-    if (parsed === null) return null;
-    faces[face] = parsed;
-  }
-  return faces as ClassroomWorkFaces;
-}
 function parseSnapshots(value: unknown): ClassroomWorkPartSnapshot[] | null {
   if (!Array.isArray(value) || value.length === 0) return null;
   const parts: ClassroomWorkPartSnapshot[] = [];
@@ -145,20 +84,14 @@ function parseSnapshots(value: unknown): ClassroomWorkPartSnapshot[] | null {
   for (const candidate of value) {
     if (!isRecord(candidate) || !isText(candidate.id) || ids.has(candidate.id))
       return null;
-    const size = candidate.dimensions;
-    if (
-      !isRecord(size) ||
-      !isDimension(size.width) ||
-      !isDimension(size.height) ||
-      !isDimension(size.depth)
-    )
-      return null;
+    const size = parseDimensions(candidate.dimensions);
+    if (!size) return null;
     const faces = parseFaces(candidate.faces);
     if (faces === null) return null;
     ids.add(candidate.id);
     parts.push({
       id: candidate.id,
-      dimensions: { width: size.width, height: size.height, depth: size.depth },
+      dimensions: size,
       ...(Object.keys(faces).length === 0 ? {} : { faces }),
     });
   }
@@ -177,6 +110,8 @@ function parsePlacements(
     const partId = candidate.partId;
     const position = candidate.position;
     const rotation = candidate.rotation;
+    const size = parseDimensions(candidate.size);
+    const faces = parseFaces(candidate.faces);
     if (
       typeof partId !== "string" ||
       !partIds.has(partId) ||
@@ -184,6 +119,8 @@ function parsePlacements(
       !isInteger(position.x) ||
       !isInteger(position.y) ||
       !isInteger(position.z) ||
+      (candidate.size !== undefined && size === null) ||
+      faces === null ||
       (rotation !== 0 && rotation !== 1 && rotation !== 2 && rotation !== 3)
     )
       return null;
@@ -193,6 +130,8 @@ function parsePlacements(
       partId,
       position: { x: position.x, y: position.y, z: position.z },
       rotation,
+      ...(size ? { size } : {}),
+      ...(candidate.faces !== undefined ? { faces } : {}),
     });
   }
   return placements;
@@ -239,7 +178,14 @@ export function parseClassroomWorkDetailResponse(
     value.placements,
     new Set(parts.map(({ id }) => id)),
   );
-  return placements === null ? null : { ...summary, parts, placements };
+  return placements === null
+    ? null
+    : {
+        ...summary,
+        parts,
+        placements,
+        ...(value.canEdit === true && { canEdit: true }),
+      };
 }
 export function classroomWorkErrorStatus(code: ClassroomWorkErrorCode): number {
   if (code === "CLASSROOM_FORBIDDEN") return 401;

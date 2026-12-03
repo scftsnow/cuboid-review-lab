@@ -1,15 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
 import { TOPICS, type TopicId } from "../lesson/topics";
-import { getState } from "../progress/store";
-import { completedWorkshopIds } from "../progress/workshopCompletion";
-import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
-import { BoxcraftWordmark } from "./BoxcraftWordmark";
 import { VillageFountain } from "./VillageFountain";
-import {
-  FOUNTAIN_REWARD_COUNT,
-  readFountainGuidance,
-} from "./VillageFountainGuide";
+import { FOUNTAIN_REWARD_COUNT } from "./VillageFountainGuide";
+import { useVillageGuide } from "./useVillageGuide";
+import { VillageLanding } from "./VillageLanding";
 import { VillageJoystick } from "./VillageJoystick";
 import { VillageWelcome } from "./VillageWelcome";
 import { WorkshopActivity } from "./WorkshopActivity";
@@ -34,7 +29,12 @@ type Stage =
 export function VillageScreen({
   session,
   onRequestStart,
-}: { session?: ClassroomSession; onRequestStart?: () => void } = {}) {
+  startGate,
+}: {
+  session?: ClassroomSession;
+  onRequestStart?: () => void;
+  startGate?: { pending: boolean; error?: string };
+} = {}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<VillageWorld | null>(null);
   const [stage, setStage] = useState<Stage>("loading");
@@ -42,8 +42,12 @@ export function VillageScreen({
   const [activeTopic, setActiveTopic] = useState<TopicId | null>(null);
   const [welcomeDone, setWelcomeDone] = useState(false);
   const student = session?.role === "student";
-  const memberId = student ? session?.id : undefined;
-  const rewards = readWorkshopRewardLedger(memberId);
+  const { rewards, guidance, nextWorkshop } = useVillageGuide(
+    world,
+    session,
+    stage === "walk",
+    approach,
+  );
   useEffect(() => {
     let active = true;
     const surface = canvas.current;
@@ -94,15 +98,6 @@ export function VillageScreen({
   const walking = stage === "walk" || stage === "room";
   const showWelcome =
     stage === "walk" && student && !welcomeDone && rewards.count === 0;
-  const guidance = readFountainGuidance({
-    completedTopics: student
-      ? completedWorkshopIds(getState(), rewards.rewardIds)
-      : [],
-    rewardCount: rewards.count,
-    acquiredRewardIds: rewards.rewardIds,
-    approach: approach?.kind === "fountain" ? { kind: "fountain" } : null,
-    viewerRole: session?.role ?? "solo",
-  });
   const canAssemble = stage === "walk" && guidance.action === "assembly";
   const canViewHall = stage === "walk" && guidance.action !== null;
   const title = ["overview", "loading", "error", "travel"].includes(stage);
@@ -159,7 +154,11 @@ export function VillageScreen({
       ? { model: world.current.model, onClose: closeBench }
       : null;
   return (
-    <main className="village" data-stage={stage}>
+    <main
+      className="village"
+      data-stage={stage}
+      data-next-workshop={nextWorkshop ?? undefined}
+    >
       <canvas ref={canvas} className="village-canvas" aria-hidden="true" />
       {walking && !showWelcome ? (
         <>
@@ -222,27 +221,20 @@ export function VillageScreen({
         />
       ) : null}
       {title ? (
-        <div className="village-hero">
-          <div className="village-title">
-            <BoxcraftWordmark />
-            {stage === "error" ? (
-              <p role="alert">
-                마을을 열지 못했어요. 페이지를 다시 열어 주세요.
-              </p>
-            ) : (
-              <button
-                type="button"
-                disabled={stage !== "overview" || !!session}
-                onClick={start}
-              >
-                {stage === "loading" || (stage === "overview" && session)
-                  ? "마을 불러오는 중…"
-                  : "시작하기"}
-                <span aria-hidden="true">→</span>
-              </button>
-            )}
-          </div>
-        </div>
+        <VillageLanding
+          ready={stage === "overview" && !session && !startGate?.pending}
+          loading={
+            stage === "loading" ||
+            (stage === "overview" && !!session) ||
+            !!startGate?.pending
+          }
+          error={
+            stage === "error"
+              ? "마을을 열지 못했어요. 페이지를 다시 열어 주세요."
+              : startGate?.error
+          }
+          onStart={start}
+        />
       ) : null}
     </main>
   );

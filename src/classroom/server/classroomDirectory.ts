@@ -181,6 +181,16 @@ export function createClassroomDirectory(
     studentKickedListeners.add(listener);
     return () => studentKickedListeners.delete(listener);
   }
+  function saveWork(form: Form, edit: boolean) {
+    const member = authenticate(form.token, "student");
+    if (!hasConfirmedAllWorkshops(store.progress.read(member.id)))
+      throw new ClassroomError(403, WORKSHOPS_REQUIRED_FOR_WORK);
+    return workResult(() =>
+      edit
+        ? works.updateClassroomWork(form)
+        : works.registerClassroomWork(form),
+    );
+  }
   return {
     list: (name: unknown) => ({ className: find(name).className }),
     create,
@@ -196,12 +206,8 @@ export function createClassroomDirectory(
     deleteClassroomWork,
     kickStudent,
     onStudentKicked,
-    registerClassroomWork(form: Form) {
-      const member = authenticate(form.token, "student");
-      if (!hasConfirmedAllWorkshops(store.progress.read(member.id)))
-        throw new ClassroomError(403, WORKSHOPS_REQUIRED_FOR_WORK);
-      return workResult(() => works.registerClassroomWork(form));
-    },
+    registerClassroomWork: (form: Form) => saveWork(form, false),
+    updateClassroomWork: (form: Form) => saveWork(form, true),
     listClassroomWorks: (form: Form) => work(form, works.listClassroomWorks),
     getClassroomWork: (form: Form) => work(form, works.getClassroomWork),
     close() {

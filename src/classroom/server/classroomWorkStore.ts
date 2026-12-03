@@ -1,17 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { ALL_REWARD_IDS } from "../../progress/workshopRewardRules";
 import {
-  CLASSROOM_WORK_BODY_LIMIT,
-  classroomWorkErrorStatus,
-  normalizeClassroomWorkTitle,
   parseClassroomWorkDetailResponse,
-  parseRegisterClassroomWorkRequest,
   type ClassroomWorkDetail,
-  type ClassroomWorkErrorCode,
   type ClassroomWorkListResponse,
-  type ClassroomWorkRegistration,
 } from "../classroomWorkContract";
+
+import { registrationOf } from "./classroomWorkRegistration";
+import { ClassroomWorkStoreError, storeError } from "./classroomWorkStoreError";
+
+export { ClassroomWorkStoreError } from "./classroomWorkStoreError";
 
 type Form = Record<string, unknown>;
 type Member = {
@@ -20,31 +18,18 @@ type Member = {
   role: string;
   authorName: string;
 };
-type WorkRow = { work_id: string; snapshot: string; roomKey: string };
+type WorkRow = {
+  work_id: string;
+  snapshot: string;
+  roomKey: string;
+  memberId: string;
+};
 type StoreSource = {
   db?: DatabaseSync;
   prepare?: DatabaseSync["prepare"];
   exec?: DatabaseSync["exec"];
   close?: () => void;
 };
-
-export class ClassroomWorkStoreError extends Error {
-  readonly code: ClassroomWorkErrorCode;
-  readonly status: number;
-
-  constructor(code: ClassroomWorkErrorCode, message: string, status?: number) {
-    super(message);
-    this.name = "ClassroomWorkStoreError";
-    this.code = code;
-    this.status = status ?? classroomWorkErrorStatus(code);
-  }
-}
-
-const storeError = (
-  code: ClassroomWorkErrorCode,
-  message: string,
-  status?: number,
-) => new ClassroomWorkStoreError(code, message, status);
 
 function tokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -98,11 +83,14 @@ export function createClassroomWorkStore(
       (work_id, room_key, member_id, title, snapshot, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
   `);
+  const updateWork = db.prepare(
+    "UPDATE classroom_works SET title = ?, snapshot = ? WHERE work_id = ? AND room_key = ? AND member_id = ?",
+  );
   const listWorks = db.prepare(
-    "SELECT work_id, snapshot, room_key AS roomKey FROM classroom_works WHERE room_key = ? ORDER BY created_at, rowid",
+    "SELECT work_id, snapshot, room_key AS roomKey, member_id AS memberId FROM classroom_works WHERE room_key = ? ORDER BY created_at, rowid",
   );
   const findWork = db.prepare(
-    "SELECT work_id, snapshot, room_key AS roomKey FROM classroom_works WHERE work_id = ?",
+    "SELECT work_id, snapshot, room_key AS roomKey, member_id AS memberId FROM classroom_works WHERE work_id = ?",
   );
   const deleteWork = db.prepare(
     "DELETE FROM classroom_works WHERE work_id = ? AND room_key = ?",
@@ -131,26 +119,10 @@ export function createClassroomWorkStore(
     return detail;
   }
 
-  function registrationOf(form: Form): ClassroomWorkRegistration {
-    const body = { ...form };
-    delete body.token;
-    if (Buffer.byteLength(JSON.stringify(body)) > CLASSROOM_WORK_BODY_LIMIT)
-      throw storeError("PAYLOAD_TOO_LARGE", "작품 내용이 너무 커요.");
-    if (normalizeClassroomWorkTitle(form.title) === null)
-      throw storeError("INVALID_TITLE", "작품 이름을 확인해 주세요.");
-    const registration = parseRegisterClassroomWorkRequest(body);
-    if (
-      registration === null ||
-      registration.placements.length > ALL_REWARD_IDS.length
-    )
-      throw storeError(
-        "INVALID_PARTS",
-        "작품에 사용한 박스와 배치를 확인해 주세요.",
-      );
-    return registration;
-  }
-
-  function registerClassroomWork(form: Form): ClassroomWorkDetail {
+  function saveClassroomWork(
+    form: Form,
+    editing: boolean,
+  ): ClassroomWorkDetail {
     const member = activeMember(form);
     if (member.role !== "student")
       throw storeError(
@@ -159,7 +131,9 @@ export function createClassroomWorkStore(
         403,
       );
     const registration = registrationOf(form);
-    const workId = randomUUID();
+    const workId = editing ? workIdOf(form.workId) : randomUUID();
+    if (workId === null)
+      throw storeError("INVALID_PARTS", "작품을 확인할 수 없어요.");
     const detail: ClassroomWorkDetail = {
       workId,
       title: registration.title,
@@ -171,17 +145,33 @@ export function createClassroomWorkStore(
     try {
       db.exec("BEGIN IMMEDIATE");
       started = true;
-      insertWork.run(
-        workId,
-        member.roomKey,
-        member.id,
-        registration.title,
-        JSON.stringify(detail),
-        now(),
-      );
+      if (editing) {
+        const changed = updateWork.run(
+          registration.title,
+          JSON.stringify(detail),
+          workId,
+          member.roomKey,
+          member.id,
+        );
+        if (Number(changed.changes) !== 1)
+          throw storeError(
+            "CLASSROOM_FORBIDDEN",
+            "내 작품만 수정할 수 있어요.",
+            403,
+          );
+      } else
+        insertWork.run(
+          workId,
+          member.roomKey,
+          member.id,
+          registration.title,
+          JSON.stringify(detail),
+          now(),
+        );
       db.exec("COMMIT");
-    } catch {
+    } catch (error) {
       if (started) db.exec("ROLLBACK");
+      if (error instanceof ClassroomWorkStoreError) throw error;
       throw storeError(
         "WORK_STORAGE_FAILED",
         "작품을 저장하지 못했어요. 다시 시도해 주세요.",
@@ -217,7 +207,8 @@ export function createClassroomWorkStore(
         "이 학급의 작품이 아니에요.",
         403,
       );
-    return detailOf(row);
+    const detail = detailOf(row);
+    return row.memberId === member.id ? { ...detail, canEdit: true } : detail;
   }
 
   function deleteClassroomWork(form: Form): { deleted: true } {
@@ -241,7 +232,8 @@ export function createClassroomWorkStore(
   }
 
   return {
-    registerClassroomWork,
+    registerClassroomWork: (form: Form) => saveClassroomWork(form, false),
+    updateClassroomWork: (form: Form) => saveClassroomWork(form, true),
     listClassroomWorks,
     getClassroomWork,
     deleteClassroomWork,

@@ -23,6 +23,7 @@ import {
   nearBench,
   workshopSpawn,
 } from "./workshopRoom";
+import { createWorkshopBeacon } from "./workshopBeacon";
 import { createWorkshopVisit } from "./workshopVisit";
 type VillagePhase =
   "overview" | "travel" | "walk" | "room" | "bench-travel" | "study";
@@ -61,6 +62,7 @@ export async function createVillageScene(
     drawScenery(blocks);
     blocks.finish();
     const disposeSigns = addVillageSigns(village);
+    const beacon = createWorkshopBeacon(village);
     village.add(avatar.root);
     addLighting(village);
     addLighting(room.scene);
@@ -219,6 +221,7 @@ export async function createVillageScene(
       start,
       join,
       move: motion.input,
+      highlightWorkshop: beacon.show,
       enterRoom,
       leaveRoom,
       openBench,
@@ -231,6 +234,7 @@ export async function createVillageScene(
         model.clear();
         classmates?.dispose();
         disposeSigns();
+        beacon.dispose();
         blocks.dispose();
         room.dispose();
         avatar.dispose();

@@ -15,7 +15,8 @@ import type { createClassroomShare } from "./classroomShare";
 const PUBLIC_ORIGIN = "https://scftsnow.github.io";
 type Form = Record<string, unknown>;
 type Directory = ReturnType<typeof createClassroomDirectory>;
-type Share = ReturnType<typeof createClassroomShare>;
+// prettier-ignore
+type Share = ReturnType<typeof createClassroomShare> & { issue(token: unknown, waitForReady?: boolean, retry?: boolean): ReturnType<ReturnType<typeof createClassroomShare>["issue"]> };
 // prettier-ignore
 type Route = { limit?: number; allow: readonly string[]; run: (form: Form) => unknown };
 function send(response: ServerResponse, status: number, payload?: unknown) {
@@ -107,11 +108,10 @@ export function createClassroomRoutes({
       allow: ["vite", "teacher"],
       run: directory.readProgress,
     },
-    [CLASSROOM_WORK_ROUTES.register]: {
-      limit: CLASSROOM_WORK_BODY_LIMIT,
-      allow: ["vite", "public"],
-      run: directory.registerClassroomWork,
-    },
+    // prettier-ignore
+    [CLASSROOM_WORK_ROUTES.register]: { limit: CLASSROOM_WORK_BODY_LIMIT, allow: ["vite", "public"], run: directory.registerClassroomWork },
+    // prettier-ignore
+    [CLASSROOM_WORK_ROUTES.update]: { limit: CLASSROOM_WORK_BODY_LIMIT, allow: ["vite", "public"], run: directory.updateClassroomWork },
     [CLASSROOM_WORK_ROUTES.list]: {
       allow: ["vite", "teacher", "public"],
       run: directory.listClassroomWorks,
@@ -130,11 +130,8 @@ export function createClassroomRoutes({
     for (const [name, run] of adminRoutes)
       routes[name] = { allow: ["vite", "teacher"], run };
   if (mode === "teacher") {
-    routes.share = {
-      allow: ["teacher"],
-      run: (form) =>
-        share?.issue(form.token) ?? classroomError("TUNNEL_NOT_READY"),
-    };
+    // prettier-ignore
+    routes.share = { allow: ["teacher"], run: (form) => share?.issue(form.token, form.waitForReady !== false, form.retry === true) ?? classroomError("TUNNEL_NOT_READY") };
   }
   if (mode === "public") {
     const activeRoom = (form: Form) => {

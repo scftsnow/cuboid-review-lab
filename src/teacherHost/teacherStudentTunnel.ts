@@ -62,7 +62,7 @@ async function proveCandidate(
         credentials: "omit",
         redirect: "error",
         cache: "no-store",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
       });
     } catch (error) {
       if (
@@ -124,6 +124,8 @@ export function createStudentTunnel(
 
   async function start() {
     state = { state: "starting", runId: null, origin: null };
+    const began = performance.now();
+    let candidateAt: number | null = null;
     try {
       const tunnel = await (options.startTunnel ?? startQuickTunnel)({
         executable: config.cloudflaredPath,
@@ -131,6 +133,7 @@ export function createStudentTunnel(
         signal: lifetime.signal,
       });
       active = tunnel;
+      candidateAt = performance.now();
       lifetime.signal.throwIfAborted();
       const runId = randomBytes(18).toString("base64url");
       const origin = tunnel.candidateOrigin;
@@ -147,6 +150,10 @@ export function createStudentTunnel(
       lifetime.signal.throwIfAborted();
       share.setRun({ runId, origin, state: "ready" });
       state = { state: "ready", runId, origin };
+      console.info("TEACHER_HOST_STUDENT_TUNNEL_READY", {
+        candidateMs: Math.round(candidateAt - began),
+        proofMs: Math.round(performance.now() - candidateAt),
+      });
       void tunnel.closed.then(() => {
         if (active !== tunnel || lifetime.signal.aborted) return;
         active = undefined;
@@ -157,7 +164,10 @@ export function createStudentTunnel(
       active = undefined;
       await tunnel?.close().catch(() => {});
       if (!lifetime.signal.aborted) {
-        console.warn("TEACHER_HOST_STUDENT_TUNNEL_UNAVAILABLE");
+        console.warn("TEACHER_HOST_STUDENT_TUNNEL_UNAVAILABLE", {
+          stage: candidateAt === null ? "candidate" : "proof",
+          elapsedMs: Math.round(performance.now() - began),
+        });
         unavailable();
       }
     }

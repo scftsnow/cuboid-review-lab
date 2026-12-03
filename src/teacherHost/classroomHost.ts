@@ -106,9 +106,17 @@ export async function startTeacherHost(
       directory,
       share: {
         ...share,
-        async issue(token) {
-          if (directory.readActiveRoomForTeacher(token))
-            await tunnel?.prepare();
+        async issue(token, waitForReady = true, retry = false) {
+          if (!directory.readActiveRoomForTeacher(token))
+            return { state: "unavailable", code: "CLASSROOM_FORBIDDEN" };
+          if (waitForReady) await tunnel?.prepare();
+          else {
+            const state = tunnel?.readState().state;
+            if (state === "starting" || (state === "error" && retry)) {
+              void tunnel?.prepare();
+              return { state: "starting" };
+            }
+          }
           return share.issue(token);
         },
       },

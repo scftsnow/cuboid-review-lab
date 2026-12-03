@@ -96,7 +96,9 @@ export function TeacherSharePanel({
 
   return (
     <details className="teacher-share-dock" open>
-      <summary>학생 초대</summary>
+      <summary>
+        학생 초대{response.state === "starting" ? " · 준비 중" : ""}
+      </summary>
       <section className="teacher-share-panel" aria-label="학생 초대">
         {ready && response.state === "ready" ? (
           <div>

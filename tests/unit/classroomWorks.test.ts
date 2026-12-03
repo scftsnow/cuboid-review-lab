@@ -127,7 +127,7 @@ it("keeps repeated part copies and rejects duplicate placement ids", () => {
     expect(registered.placements).toEqual(request.placements);
     expect(
       directory.getClassroomWork({ token, workId: registered.workId }),
-    ).toEqual(registered);
+    ).toEqual({ ...registered, canEdit: true });
     const duplicate = makeWork("중복 배치", 2, true);
     expect(
       statusOf(() => directory.registerClassroomWork({ token, ...duplicate })),
@@ -183,7 +183,7 @@ it("rejects invalid tokens, blocks another classroom, and preserves works past e
       });
       expect(
         directory.getClassroomWork({ token, workId: registered.workId }),
-      ).toEqual(registered);
+      ).toMatchObject(registered);
     }
   } finally {
     cleanup();

@@ -166,7 +166,7 @@ test.describe("교사 PC 설치 학급", () => {
           headers: { ...route.request().headers(), origin: "https://scftsnow.github.io" },
         }) });
       });
-      await page.goto(invites[0].studentUrl);
+      await page.goto(invites[0].studentUrl); await expect(page.getByRole("heading", { name: "박스크래프트" })).toBeVisible(); await expect(page.getByRole("dialog")).toHaveCount(0); await page.getByRole("button", { name: "시작하기" }).click();
       await expect(page.getByLabel("이름")).toBeVisible();
       await page.getByLabel("이름").fill("학생A");
       const [joinResponse] = await Promise.all([
@@ -174,7 +174,7 @@ test.describe("교사 PC 설치 학급", () => {
         page.getByRole("button", { name: "입장", exact: true }).click(),
       ]);
       expect(joinResponse.ok()).toBeTruthy();
-      await expect(page.locator('[role="alert"], [role="status"]')).toHaveText(`${className} 학급 초대를 확인했어요.`);
+      await expect(page.getByText(`${className} 학급 초대를 확인했어요.`)).toHaveCount(0);
       const first = await joinResponse.json() as { id: string; token: string; role: string; className: string };
       const savedStudent = await page.evaluate(({ installationId, classroomId }) => JSON.parse(localStorage.getItem(`boxcraft.classroom.student.scope.v1.${installationId}.${classroomId}`) ?? "null") as { memberId?: string } | null, { installationId: signedA.installationId, classroomId: signedA.classroomId });
       expect(savedStudent?.memberId).toBe(first.id); await page.close();
@@ -226,7 +226,7 @@ test.describe("교사 PC 설치 학급", () => {
         expect(hosts.b.readState().state).toBe("ready");
         await expect(restartedTeacher.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); await expect(restartedTeacher.getByRole("link")).toHaveAttribute("href", nextInvite.studentUrl);
         await expect(restartedTeacher.getByLabel("학급 이름")).toHaveCount(0);
-        const resumePage = await context.newPage(); await resumePage.goto(nextInvite.studentUrl); await expect(resumePage.getByRole("button", { name: "이어하기" })).toBeVisible();
+        const resumePage = await context.newPage(); await resumePage.goto(nextInvite.studentUrl); await resumePage.getByRole("button", { name: "시작하기" }).click(); await expect(resumePage.getByRole("button", { name: "이어하기" })).toBeVisible();
         const [resumeResponse] = await Promise.all([
           resumePage.waitForResponse((item) => item.url().endsWith("/api/classroom/resume") && item.request().method() === "POST"),
           resumePage.getByRole("button", { name: "이어하기" }).click(),

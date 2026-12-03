@@ -28,6 +28,10 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
   let recovered = false;
   let failedProofs = 0;
   let gatewayFailures = 0;
+  let releaseProof!: () => void;
+  const pendingProof = new Promise<void>((resolve) => {
+    releaseProof = resolve;
+  });
   const { teacherUrl, close } = await startTeacherHost(
     {
       dbPath: join(root, "classrooms.sqlite"),
@@ -51,6 +55,7 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
       async fetch(input, init) {
         if (!recovered) {
           failedProofs += 1;
+          await pendingProof;
           return new Response("intercepted proof");
         }
         if (gatewayFailures++ === 0) return new Response(null, { status: 502 });
@@ -80,6 +85,14 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
     name: "교사",
     avatarId: "hero",
   })) as { token: string };
+  try {
+    expect(
+      await post("share", { token: session.token, waitForReady: false }),
+    ).toEqual({ state: "starting" });
+    expect(qr).not.toHaveBeenCalled();
+  } finally {
+    releaseProof();
+  }
   const original = await post("share", { token: session.token });
   expect(original).toEqual({ state: "unavailable", code: "TUNNEL_NOT_READY" });
   expect(failedProofs).toBeGreaterThan(0);
