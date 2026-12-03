@@ -98,9 +98,13 @@ export function createClassroomPeers(
     avatar.animate(Math.hypot(dx, dz) > 0.1, dt);
   }
 
-  function tick(dt: number, area: ClassroomArea | null) {
-    peersVisible = area !== null;
-    ownTag.label.visible = peersVisible;
+  function tick(
+    dt: number,
+    area: ClassroomArea | null,
+    showOtherCharacters: boolean,
+  ) {
+    peersVisible = area !== null && showOtherCharacters;
+    ownTag.label.visible = area !== null;
     for (const peer of peers.values()) setPeerVisible(peer, peersVisible);
     if (area === null) {
       presence?.close();

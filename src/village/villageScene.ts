@@ -115,7 +115,7 @@ export async function createVillageScene(
       }
       if (phase === "study")
         view.update(position, avatar.root.rotation.y, "study", 1);
-      classmates?.tick(dt, peerArea());
+      classmates?.tick(dt, peerArea(), phase !== "study");
       avatar.animate(moving, dt);
       renderer.render(location, view.camera);
       frame = requestAnimationFrame(tick);
