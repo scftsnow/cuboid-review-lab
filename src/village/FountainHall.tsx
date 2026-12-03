@@ -13,7 +13,6 @@ import { FountainHallHeader } from "./FountainHallHeader";
 import "./fountainAssembly.css";
 import "./fountainHall.css";
 export const FOUNTAIN_HALL_TURN_RADIANS_PER_SECOND = 0.22;
-
 export function nextFountainHallIndex(
   count: number,
   current: number,
@@ -31,6 +30,7 @@ type FountainHallProps = {
   initialWork?: ClassroomWorkSummary | null;
   onClose: () => void;
   onEdit?: (work: ClassroomWorkDetail) => void;
+  onEditPart?: () => void;
   onAssemble?: () => void;
 };
 
@@ -39,6 +39,7 @@ export function FountainHall({
   initialWork,
   onClose,
   onEdit,
+  onEditPart,
   onAssemble,
 }: FountainHallProps): ReactElement {
   const [works, setWorks] = useState<readonly ClassroomWorkSummary[]>([]);
@@ -46,7 +47,6 @@ export function FountainHall({
   const [detail, setDetail] = useState<ClassroomWorkDetail | null>(null);
   const [status, setStatus] = useState<HallStatus>("loading");
   const [errorKind, setErrorKind] = useState<HallErrorKind>("retry");
-  const [detailLoading, setDetailLoading] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [zoom, setZoom] = useState(0);
 
@@ -67,7 +67,6 @@ export function FountainHall({
     setStatus("loading");
     setErrorKind("retry");
     setDetail(null);
-    setDetailLoading(false);
     void Promise.resolve()
       .then(() => listClassroomWorks(session.token, controller.signal))
       .then((response) => {
@@ -103,17 +102,14 @@ export function FountainHall({
     const controller = new AbortController();
     let active = true;
     setDetail(null);
-    setDetailLoading(true);
     void getClassroomWork(session.token, selected.workId, controller.signal)
       .then((response) => {
         if (!active) return;
         setDetail(response);
-        setDetailLoading(false);
       })
       .catch((error: unknown) => {
         if (!active) return;
         setDetail(null);
-        setDetailLoading(false);
         handleLoadError(error);
       });
     return () => {
@@ -123,8 +119,12 @@ export function FountainHall({
   }, [session.token, works, index, status]);
 
   const selected = status === "ready" ? (works[index] ?? null) : null;
-  const sceneState =
-    status === "error" ? "error" : detail ? "ready" : "loading";
+  const edit =
+    onEdit && detail?.canEdit
+      ? { label: "내 작품 수정", action: () => onEdit(detail) }
+      : onEditPart
+        ? { label: "내 박스 꾸미기", action: onEditPart }
+        : undefined;
 
   function move(delta: -1 | 1) {
     const next = nextFountainHallIndex(works.length, index, delta);
@@ -138,7 +138,7 @@ export function FountainHall({
       <FountainHallHeader
         work={selected}
         onNew={onAssemble}
-        onEdit={onEdit && detail?.canEdit ? () => onEdit(detail) : undefined}
+        edit={edit}
         onClose={onClose}
       />
       {status === "error" ? (
@@ -187,7 +187,9 @@ export function FountainHall({
               className="fountain-hall__model"
               data-testid="fountain-readonly-scene"
               data-mode="hall"
-              data-state={sceneState}
+              data-state={
+                detail ? "ready" : status === "error" ? "error" : "loading"
+              }
               data-turn-rate={FOUNTAIN_HALL_TURN_RADIANS_PER_SECOND}
             >
               <FountainAssemblyCanvas
@@ -220,7 +222,7 @@ export function FountainHall({
               <p className="fountain-hall__gesture">
                 드래그해서 작품을 돌려 보세요.
               </p>
-              {detailLoading ? (
+              {!detail ? (
                 <p className="fountain-assembly__preview" data-state="valid">
                   작품을 불러오는 중…
                 </p>

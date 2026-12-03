@@ -3,12 +3,12 @@ import type { ClassroomWorkSummary } from "../classroom/classroomWorkContract";
 export function FountainHallHeader({
   work,
   onNew,
-  onEdit,
+  edit,
   onClose,
 }: {
   work: ClassroomWorkSummary | null;
   onNew?: () => void;
-  onEdit?: () => void;
+  edit?: { label: string; action: () => void };
   onClose: () => void;
 }) {
   return (
@@ -33,13 +33,13 @@ export function FountainHallHeader({
         )}
       </div>
       <div className="fountain-hall__actions">
-        {onEdit && (
+        {edit && (
           <button
             type="button"
             className="fountain-assembly__control"
-            onClick={onEdit}
+            onClick={edit.action}
           >
-            내 작품 수정
+            {edit.label}
           </button>
         )}
         {onNew && (
