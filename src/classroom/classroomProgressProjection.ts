@@ -3,6 +3,7 @@ import {
   NET_WORKSHOP_STEPS,
   TOPICS,
   TOPIC_ORDER,
+  type TopicId,
   requiredQuizIds,
 } from "../lesson/topics";
 import type { PersistedState } from "../progress/progressSnapshot";
@@ -42,6 +43,7 @@ const STEP_LABELS_KO: Readonly<Record<string, string>> = {
 
 export function projectWorkshopProgress(
   state: PersistedState,
+  completedTopics: readonly TopicId[] = [],
 ): WorkshopProgress[] {
   return TOPIC_ORDER.map((topicId) => {
     const topicState = state.topicStates[topicId];
@@ -52,6 +54,7 @@ export function projectWorkshopProgress(
         : null;
     const results = topicState?.results ?? {};
     const confirmedQuizIds = requiredQuizIds(topicId).filter((quizId) => {
+      if (completedTopics.includes(topicId)) return true;
       const record = results[quizId];
       return (
         record !== undefined &&

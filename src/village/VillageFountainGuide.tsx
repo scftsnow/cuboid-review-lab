@@ -1,4 +1,4 @@
-import { TOPICS } from "../lesson/topics";
+import { TOPICS, TOPIC_ORDER, type TopicId } from "../lesson/topics";
 import {
   ALL_REWARD_IDS,
   WORKSHOP_REWARD_RULES,
@@ -15,6 +15,7 @@ export type FountainGuidance = {
 
 type FountainGuidanceInput = {
   rewardCount: number;
+  completedTopics: readonly TopicId[];
   acquiredRewardIds: readonly string[];
   approach: FountainApproach;
   viewerRole: "student" | "teacher" | "solo";
@@ -64,7 +65,13 @@ export function readFountainGuidance(
 ): FountainGuidance {
   const near = input.approach?.kind === "fountain";
   const consistent = hasConsistentCount(input);
-  const ready = consistent && hasAllRewards(input.acquiredRewardIds);
+  const cleared = TOPIC_ORDER.filter((id) =>
+    input.completedTopics.includes(id),
+  ).length;
+  const ready =
+    consistent &&
+    cleared === TOPIC_ORDER.length &&
+    hasAllRewards(input.acquiredRewardIds);
   const inClass =
     input.viewerRole === "student" || input.viewerRole === "teacher";
 
@@ -81,7 +88,9 @@ export function readFountainGuidance(
       label =
         action === "assembly"
           ? FOUNTAIN_GUIDE_LABELS.assembly
-          : FOUNTAIN_GUIDE_LABELS.hall;
+          : input.viewerRole === "student"
+            ? `공방 ${cleared}/${TOPIC_ORDER.length} 완료 · 모든 공방을 완료하면 작품을 만들 수 있어요.`
+            : FOUNTAIN_GUIDE_LABELS.hall;
     } else if (ready) {
       label = FOUNTAIN_GUIDE_LABELS.ready;
     } else if (

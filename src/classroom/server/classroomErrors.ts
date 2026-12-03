@@ -1,3 +1,5 @@
+import { WORKSHOPS_REQUIRED_FOR_WORK } from "../classroomProgressContract.js";
+
 export type ClassroomErrorCode =
   | "CLASSROOM_WRONG_ROLE"
   | "CLASSROOM_FORBIDDEN"
@@ -46,6 +48,7 @@ const messages: Record<ClassroomErrorCode, string> = {
 const fallbackMessage = "학급에 연결하지 못했어요.";
 
 const trustedLegacyMessages = new Set([
+  WORKSHOPS_REQUIRED_FOR_WORK,
   "그 이름의 학급을 찾을 수 없어요.",
   "캐릭터를 골라 주세요.",
   "캐릭터 위치를 확인할 수 없어요.",

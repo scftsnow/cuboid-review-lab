@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
 import { TOPICS, type TopicId } from "../lesson/topics";
+import { getState } from "../progress/store";
+import { completedWorkshopIds } from "../progress/workshopCompletion";
 import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
 import { BoxcraftWordmark } from "./BoxcraftWordmark";
 import { VillageFountain } from "./VillageFountain";
@@ -93,6 +95,9 @@ export function VillageScreen({
   const showWelcome =
     stage === "walk" && student && !welcomeDone && rewards.count === 0;
   const guidance = readFountainGuidance({
+    completedTopics: student
+      ? completedWorkshopIds(getState(), rewards.rewardIds)
+      : [],
     rewardCount: rewards.count,
     acquiredRewardIds: rewards.rewardIds,
     approach: approach?.kind === "fountain" ? { kind: "fountain" } : null,
@@ -118,12 +123,6 @@ export function VillageScreen({
     }
     setStage("travel");
     world.current.start(reducedMotion());
-  }
-  function openFountain(target: "assembly" | "hall") {
-    if (target === "assembly" ? canAssemble : canViewHall) setStage(target);
-  }
-  function closeFountain() {
-    setStage("walk");
   }
   function openNearby() {
     const current = world.current;
@@ -186,12 +185,12 @@ export function VillageScreen({
                 </button>
               ) : null}
               {canAssemble && (
-                <button type="button" onClick={() => openFountain("assembly")}>
+                <button type="button" onClick={() => setStage("assembly")}>
                   조립 시작
                 </button>
               )}
               {canViewHall && (
-                <button type="button" onClick={() => openFountain("hall")}>
+                <button type="button" onClick={() => setStage("hall")}>
                   작품 전시장 열기
                 </button>
               )}
@@ -219,7 +218,7 @@ export function VillageScreen({
           session={session}
           initialView={stage}
           canAssemble={guidance.ready && session.role === "student"}
-          onClose={closeFountain}
+          onClose={() => setStage("walk")}
         />
       ) : null}
       {title ? (

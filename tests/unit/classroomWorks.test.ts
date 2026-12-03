@@ -1,3 +1,4 @@
+import { joinAfterClearingWorkshops } from "../fixtures/allWorkshopsCompleted";
 import { mkdtempSync, rmdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,7 +93,7 @@ it("registers a decorated work and lets the same classroom list and read it back
   const { directory, cleanup } = setup();
   try {
     const owner = directory.create(teacherA);
-    const author = directory.join(studentA);
+    const author = joinAfterClearingWorkshops(directory, studentA);
     expect(directory.listClassroomWorks({ token: author.token })).toEqual({
       works: [],
     });
@@ -119,7 +120,7 @@ it("keeps repeated part copies and rejects duplicate placement ids", () => {
   const { directory, cleanup } = setup();
   try {
     directory.create(teacherA);
-    const { token } = directory.join(studentA);
+    const { token } = joinAfterClearingWorkshops(directory, studentA);
     const request = makeWork("반복 배치 작품");
     const registered = directory.registerClassroomWork({ token, ...request });
     expect(registered.parts).toEqual(request.parts);
@@ -139,7 +140,7 @@ it("rejects invalid tokens, blocks another classroom, and preserves works past e
   const { directory, advanceTo, cleanup } = setup();
   try {
     const owner = directory.create(teacherA);
-    const author = directory.join(studentA);
+    const author = joinAfterClearingWorkshops(directory, studentA);
     directory.create(teacherB);
     const visitor = directory.join(studentB);
     const registered = directory.registerClassroomWork({
@@ -192,7 +193,7 @@ it("separates invalid, empty-id and oversized requests while preserving the work
   const { directory, cleanup } = setup();
   try {
     directory.create(teacherA);
-    const author = directory.join(studentA);
+    const author = joinAfterClearingWorkshops(directory, studentA);
     const registered = directory.registerClassroomWork({
       token: author.token,
       ...makeWork("지켜질 작품"),

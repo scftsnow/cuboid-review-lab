@@ -1,3 +1,4 @@
+import { allWorkshopsCompleted } from "../fixtures/allWorkshopsCompleted";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -100,13 +101,13 @@ test.describe("교사 PC 설치 학급", () => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]); await page.clock.install();
       await page.route("**/api/classroom/share", async (route) => { const response = await route.fetch(), body = await response.json() as typeof realShare; realShare = body; signalShare(); await gate; await route.fulfill({ response, body: JSON.stringify({ ...body, expiresAt: Date.now() + 60_000 }) }); });
       await page.goto(hosts.a.teacherUrl); await page.getByRole("button", { name: /시작|만들기/ }).click(); await page.getByLabel("학급 이름").fill("E2E 교실"); await page.getByRole("button", { name: "다음" }).click(); await page.getByLabel("이름").fill("담임"); await page.getByRole("button", { name: "선택" }).click(); await captured;
-      const teacherEntry = await page.evaluate(() => JSON.parse(localStorage.getItem("boxcraft.classroom.teacher.v1") ?? "null") as { token: string } | null);
+      expect(await page.evaluate(async () => (await Promise.all([document.fonts.load('400 16px "Galmuri11"', "학생 초대"), document.fonts.load('700 16px "Galmuri11"', "학생 초대")])).every((faces) => faces.length > 0))).toBe(true); const teacherEntry = await page.evaluate(() => JSON.parse(localStorage.getItem("boxcraft.classroom.teacher.v1") ?? "null") as { token: string } | null);
       expect(teacherEntry?.token).toBeTruthy(); const duplicate = await post(hosts.a.teacherUrl, "create", { className: "E2E 교실", name: "다른 사람", avatarId: "hero" });
       expect(duplicate.status).toBe(409); const reentry = await post(hosts.a.teacherUrl, "create", { className: "E2E 교실", name: "담임", avatarId: "hero", token: teacherEntry?.token });
       expect(reentry.status).toBe(201); expect((await reentry.json() as { token: string }).token).toBe(teacherEntry?.token); const invalidToken = await post(hosts.a.teacherUrl, "create", { className: "E2E 교실", name: "담임", avatarId: "hero", token: "invalid" });
       expect(invalidToken.status).toBe(401);
       await expect(page.getByRole("status")).toContainText("학생 초대를 준비하고 있어요."); releaseShare();
-      await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeVisible(); const link = page.getByRole("link"); await expect(link).toBeVisible(); const url = await link.getAttribute("href"); expect(realShare?.state).toBe("ready"); expect(url).toBe(realShare?.studentUrl); await expect(page.getByText(/만료 시각:/)).toBeVisible();
+      await expect(page.getByRole("img", { name: "학생 입장 QR 코드" })).toBeInViewport({ ratio: 1 }); const link = page.getByRole("link"); await expect(link).toBeVisible(); const url = await link.getAttribute("href"); expect(realShare?.state).toBe("ready"); expect(url).toBe(realShare?.studentUrl); await expect(page.getByText(/만료 시각:/)).toBeVisible();
       await page.getByRole("button", { name: "초대 링크 복사" }).click(); await expect(page.getByText("초대 링크를 복사했어요.")).toBeVisible(); expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url); await page.clock.fastForward(61_000);
       await expect(page.getByRole("alert")).toHaveText("초대가 만료되었거나 응답을 확인할 수 없어요. 새 초대를 준비해 주세요."); await expect(page.getByRole("link")).toHaveCount(0); await expect(page.getByRole("img")).toHaveCount(0);
     } finally { releaseShare?.(); await hosts.close(); }
@@ -192,7 +193,7 @@ test.describe("교사 PC 설치 학급", () => {
       expect(progressA.students.map(({ id }) => id).sort()).toEqual([first.id, second.id].sort());
       expect(progressA.students.find(({ id }) => id === first.id)?.workshops[0]).toMatchObject({ topicId: "SOLID", stepId: "solid-intro" });
       expect(progressB.students.map(({ id }) => id)).toEqual([other.id]);
-      const part = { id: "box-a", dimensions: { width: 1, height: 2, depth: 1 } };
+      expect((await post(`http://127.0.0.1:${ports[0]}`, "progress-update", { token: first.token, workshops: allWorkshopsCompleted() }, "https://scftsnow.github.io")).ok).toBeTruthy(); const part = { id: "box-a", dimensions: { width: 1, height: 2, depth: 1 } };
       const saved = await post(`http://127.0.0.1:${ports[0]}`, "work-register", { token: first.token, title: "첫 작품", parts: [part], placements: [{ id: "place-a", partId: part.id, position: { x: 0, y: 0, z: 0 }, rotation: 0 }] }, "https://scftsnow.github.io");
       expect(saved.ok).toBeTruthy(); const work = await saved.json() as { workId: string; title: string };
       const listed = await (await post(hosts.a.teacherUrl, "work-list", { token: teachers[0].token })).json() as { works: { workId: string; title: string }[] };

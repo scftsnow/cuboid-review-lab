@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { registerClassroomWork } from "../classroom/classroomClient";
+import {
+  publishStudentProgress,
+  registerClassroomWork,
+} from "../classroom/classroomClient";
+import { readStudentWorkshopProgress } from "../classroom/studentWorkshopProgress";
 import type { ClassroomSession } from "../classroom/classroomContract";
 import type {
   ClassroomWorkPartSnapshot,
@@ -186,7 +190,11 @@ export function useFountainAssembly({
     };
     setRegistrationError(null);
     setIsRegistering(true);
-    void registerClassroomWork(session.token, request)
+    void publishStudentProgress(
+      session.token,
+      readStudentWorkshopProgress(session.id),
+    )
+      .then(() => registerClassroomWork(session.token, request))
       .then((response) => {
         writeFountainDraft(session.id);
         onRegistered?.(response);

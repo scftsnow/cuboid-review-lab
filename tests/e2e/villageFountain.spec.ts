@@ -152,8 +152,8 @@ async function enterSaved(page: Page, poseRef: VillagePose) {
  await expect.poll(()=>poseRef.current!==null).toBe(true);
 }
 // prettier-ignore
-async function copyLedger(page: Page, from: string, to: string) {
- await page.evaluate(({from,to})=>{const key=Object.keys(localStorage).find((item)=>item.includes("rewards")&&item.endsWith("."+from));if(!key)throw new Error("FOUNTAIN_LEDGER_SOURCE_MISSING");localStorage.setItem(key.slice(0,-from.length)+to,localStorage.getItem(key)!);},{from,to});
+async function copyLedger(page: Page, from: string, to: string, kind: "rewards" | "progress" = "rewards") {
+ await page.evaluate(({from,to,kind})=>{const key=Object.keys(localStorage).find((item)=>item.includes(kind)&&item.endsWith("."+from));if(!key)throw new Error("FOUNTAIN_LEDGER_SOURCE_MISSING");localStorage.setItem(key.slice(0,-from.length)+to,localStorage.getItem(key)!);},{from,to,kind});
 }
 // prettier-ignore
 test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async ({ page }, info) => {
@@ -225,7 +225,7 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
  await expect(page.getByTestId("fountain-hall")).toBeInViewport({ratio:0.9});await expect(page.getByTestId("fountain-work-title")).toHaveText("분수대 첫 작품");await expect(page.getByTestId("fountain-readonly-scene")).toHaveAttribute("data-mode","hall");await expect(page.getByTestId("fountain-readonly-scene")).toHaveAttribute("data-state","ready");
  await button(page,"조립 시작").tap();await expect(assembly).toHaveAttribute("data-placement-count","0");await expect(title).toHaveValue("");await button(page,"조립 닫기").tap();await button(page,"닫기").tap();
  const second=await joinStudent(page,saved.className,"바람");expect((await ledger(page,second.member)).count).toBe(0);await copyLedger(page,member,second.member);await page.evaluate((entry)=>localStorage.setItem("boxcraft.classroom.student.v1",JSON.stringify(entry)),second.entry);
- poseRef.current=null;await enterSaved(page,poseRef);expect(await activeMemberId(page)).toBe(second.member);await walkFountain(page,cdp,poseRef,"조립 시작");await button(page,"조립 시작").tap();await placePart(page,part.id,4,4);await page.getByTestId("fountain-title").fill("분수대 둘째 작품");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-assembly")).toHaveCount(0);
+ poseRef.current=null;await enterSaved(page,poseRef);expect(await activeMemberId(page)).toBe(second.member);await walkFountain(page,cdp,poseRef,"작품 전시장 열기");await expect(button(page,"조립 시작")).toHaveCount(0);await copyLedger(page,member,second.member,"progress");await enterSaved(page,poseRef);await walkFountain(page,cdp,poseRef,"조립 시작");await button(page,"조립 시작").tap();await placePart(page,part.id,4,4);await page.getByTestId("fountain-title").fill("분수대 둘째 작품");await page.getByTestId("fountain-register").tap();await expect(page.getByTestId("fountain-assembly")).toHaveCount(0);
  await button(page,"내 작품 보기").tap();await expect(page.getByTestId("fountain-work-title")).toHaveText("분수대 둘째 작품");await button(page,"닫기").tap();
  const viewer=await joinStudent(page,saved.className,"구름");expect((await ledger(page,viewer.member)).count).toBe(0);await page.evaluate((entry)=>localStorage.setItem("boxcraft.classroom.student.v1",JSON.stringify(entry)),viewer.entry);
  poseRef.current=null;await enterSaved(page,poseRef);await walkFountain(page,cdp,poseRef,"작품 전시장 열기");await button(page,"작품 전시장 열기").tap();

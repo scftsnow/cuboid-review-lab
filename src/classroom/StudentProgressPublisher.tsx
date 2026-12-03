@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
 import { publishStudentProgress } from "./classroomClient";
 import type { ClassroomSession } from "./classroomContract";
-import { projectWorkshopProgress } from "./classroomProgressProjection";
-import { getState } from "../progress/store";
+import { readStudentWorkshopProgress } from "./studentWorkshopProgress";
 
 const POLL_INTERVAL_MS = 2000;
 
-type WorkshopProgressRows = ReturnType<typeof projectWorkshopProgress>;
+type WorkshopProgressRows = ReturnType<typeof readStudentWorkshopProgress>;
 
 function signature(workshops: WorkshopProgressRows): string {
   return JSON.stringify(workshops);
@@ -27,7 +26,7 @@ export function StudentProgressPublisher({
 
     const publish = async () => {
       if (sending || controller.signal.aborted) return;
-      const workshops = projectWorkshopProgress(getState());
+      const workshops = readStudentWorkshopProgress(session.id);
       const next = signature(workshops);
       if (next === lastSent.current) return;
 
@@ -52,7 +51,7 @@ export function StudentProgressPublisher({
       window.clearInterval(timer);
       controller.abort();
     };
-  }, [session.role, session.token]);
+  }, [session.id, session.role, session.token]);
 
   return null;
 }

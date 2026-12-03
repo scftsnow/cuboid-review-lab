@@ -6,7 +6,10 @@ import {
   type PlayerPose,
 } from "../classroomContract";
 import {
+  hasConfirmedAllWorkshops,
+  isWorkshopConfirmed,
   parseWorkshopProgress,
+  WORKSHOPS_REQUIRED_FOR_WORK,
   type ClassroomProgressResponse,
 } from "../classroomProgressContract";
 import { openClassroomStore } from "./classroomStore";
@@ -124,7 +127,17 @@ export function createClassroomDirectory(
     const workshops = parseWorkshopProgress(form);
     if (workshops === null)
       throw new ClassroomError(400, "학습 진행도를 확인할 수 없어요.");
-    store.progress.write(member.id, workshops);
+    const previous =
+      parseWorkshopProgress(store.progress.read(member.id)) ?? [];
+    store.progress.write(
+      member.id,
+      workshops.map((row, index) => {
+        const saved = previous[index];
+        return saved && isWorkshopConfirmed(saved)
+          ? { ...row, confirmedQuizIds: saved.confirmedQuizIds }
+          : row;
+      }),
+    );
     return { updated: true };
   }
   function readProgress(form: Form): ClassroomProgressResponse {
@@ -183,8 +196,12 @@ export function createClassroomDirectory(
     deleteClassroomWork,
     kickStudent,
     onStudentKicked,
-    registerClassroomWork: (form: Form) =>
-      work(form, works.registerClassroomWork, "student"),
+    registerClassroomWork(form: Form) {
+      const member = authenticate(form.token, "student");
+      if (!hasConfirmedAllWorkshops(store.progress.read(member.id)))
+        throw new ClassroomError(403, WORKSHOPS_REQUIRED_FOR_WORK);
+      return workResult(() => works.registerClassroomWork(form));
+    },
     listClassroomWorks: (form: Form) => work(form, works.listClassroomWorks),
     getClassroomWork: (form: Form) => work(form, works.getClassroomWork),
     close() {

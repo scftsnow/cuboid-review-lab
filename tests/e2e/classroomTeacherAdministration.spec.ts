@@ -1,3 +1,4 @@
+import { allWorkshopsCompleted } from "../fixtures/allWorkshopsCompleted";
 import { expect, test, type Page } from "@playwright/test";
 import { once } from "node:events";
 import WebSocket from "ws";
@@ -64,6 +65,8 @@ test.describe("교사 학급 관리", () => {
       avatarId: "hero",
     });
     expect(sameRoomStudent.response.ok()).toBeTruthy();
+    // prettier-ignore
+    expect((await post(teacher, "progress-update", { token: sameRoomStudent.body.token, workshops: allWorkshopsCompleted() })).response.ok()).toBeTruthy();
     const primaryWork = await post<WorkSummary>(teacher, "work-register", {
       token: sameRoomStudent.body.token,
       ...workSnapshot("삭제할 작품"),
@@ -85,6 +88,8 @@ test.describe("교사 학급 관리", () => {
       name: "다른 반 학생",
       avatarId: "hero",
     });
+    // prettier-ignore
+    expect((await post(teacher, "progress-update", { token: foreignStudent.body.token, workshops: allWorkshopsCompleted() })).response.ok()).toBeTruthy();
     const foreignWork = await post<WorkSummary>(teacher, "work-register", {
       token: foreignStudent.body.token,
       ...workSnapshot("다른 반 작품"),

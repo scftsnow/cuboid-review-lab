@@ -120,3 +120,22 @@ export function parseWorkshopProgress(
   }
   return parsed;
 }
+
+export const WORKSHOPS_REQUIRED_FOR_WORK =
+  "공방 5개를 모두 완료한 뒤 작품을 등록할 수 있어요.";
+
+export function isWorkshopConfirmed({
+  topicId,
+  confirmedQuizIds,
+}: WorkshopProgress): boolean {
+  return confirmedQuizIds.length === requiredQuizIds(topicId).length;
+}
+
+export function hasConfirmedAllWorkshops(input: unknown): boolean {
+  const workshops = parseWorkshopProgress(input);
+  return (
+    workshops !== null &&
+    workshops.length === TOPIC_ORDER.length &&
+    workshops.every(isWorkshopConfirmed)
+  );
+}
