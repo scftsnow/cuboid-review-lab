@@ -56,3 +56,28 @@ export async function drag(page: Page, from: Point, to: Point) {
     await cdp.detach();
   }
 }
+
+export async function countModelPixels(page: Page, canvas: Locator) {
+  const png = (await canvas.screenshot()).toString("base64");
+  return page.evaluate(async (source) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${source}`;
+    await image.decode();
+    const copy = document.createElement("canvas");
+    copy.width = image.width;
+    copy.height = image.height;
+    const context = copy.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, copy.width, copy.height);
+    const [r, g, b] = data;
+    let pixels = 0;
+    for (let index = 0; index < data.length; index += 4) {
+      const difference =
+        Math.abs(data[index] - r) +
+        Math.abs(data[index + 1] - g) +
+        Math.abs(data[index + 2] - b);
+      if (difference > 36) pixels += 1;
+    }
+    return pixels;
+  }, png);
+}

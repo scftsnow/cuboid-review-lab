@@ -12,6 +12,13 @@ import {
 } from "./workshopNetDrawing";
 import { WorkshopNetDrawTools } from "./WorkshopNetDrawTools";
 import type { WorkshopDrawingCase } from "./workshopNetDrawingCases";
+import {
+  DrawingIntersections,
+  drawingPointOf,
+  finishDrawingPoint,
+  startDrawingPointer,
+  type ActiveDrawingPointer,
+} from "./WorkshopNetDrawPointers";
 import "./workshopNetDraw.css";
 
 type Props = WorkshopDrawingCase & {
@@ -34,7 +41,7 @@ export function WorkshopNetDraw({
   const [preview, setPreview] = useState<DrawingStroke | null>(null);
   const [message, setMessage] = useState("");
   const [anchor, setAnchor] = useState<Point2 | null>(null);
-  const pointer = useRef<{ id: number; from: Point2 } | null>(null);
+  const pointer = useRef<ActiveDrawingPointer | null>(null);
   const patternId = "workshop-drawing-grid-" + layout.kind;
   const bounds = drawingBounds();
   const guides = useMemo(
@@ -42,30 +49,16 @@ export function WorkshopNetDraw({
     [layout, missingFaces],
   );
 
-  function pointOf(event: PointerEvent<SVGSVGElement>): Point2 | null {
-    const transform = event.currentTarget.getScreenCTM();
-    if (!transform) return null;
-    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(
-      transform.inverse(),
-    );
-    return {
-      x: Math.min(bounds.right, Math.max(bounds.left, Math.round(point.x))),
-      y: Math.min(bounds.bottom, Math.max(bounds.top, Math.round(point.y))),
-    };
-  }
-
   function start(event: PointerEvent<SVGSVGElement>) {
     if (pointer.current || event.button !== 0) return;
-    const from = anchor ?? pointOf(event);
-    if (!from) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    pointer.current = { id: event.pointerId, from };
+    pointer.current = startDrawingPointer(event, bounds, anchor);
+    if (pointer.current) event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function move(event: PointerEvent<SVGSVGElement>) {
     const active = pointer.current;
     if (active?.id !== event.pointerId) return;
-    const point = pointOf(event);
+    const point = drawingPointOf(event, bounds);
     const to = point && align(active.from, point);
     if (to) setPreview({ from: active.from, to, style: tool });
   }
@@ -79,7 +72,7 @@ export function WorkshopNetDraw({
     const active = pointer.current;
     if (active?.id !== event.pointerId) return;
     const from = active.from;
-    const point = pointOf(event);
+    const point = finishDrawingPoint(event, bounds, active);
     const to = point && align(from, point);
     cancel();
     if (!to) return;
@@ -190,6 +183,7 @@ export function WorkshopNetDraw({
       {anchor && (
         <circle data-net-draw-anchor="" cx={anchor.x} cy={anchor.y} r={0.12} />
       )}
+      <DrawingIntersections bounds={bounds} />
     </svg>
   );
   const tools = (

@@ -136,22 +136,15 @@ async function drawStroke(
   for (let attempt = 0; attempt < 3; attempt++)
     if ((await tool.getAttribute("aria-pressed")) !== "true") await tool.tap();
   await expect(tool).toHaveAttribute("aria-pressed", "true");
-  const points = await page.locator("[data-net-draw-grid]").evaluate(
-    (element, values) => {
-      const matrix = (element as SVGSVGElement).getScreenCTM();
-      if (!matrix) throw new Error("Missing drawing transform");
-      return values.map(({ x, y }) => {
-        const pixel = new DOMPoint(x, y).matrixTransform(matrix);
-        return { x: pixel.x, y: pixel.y };
-      });
-    },
-    [from, to],
-  );
+  const intersection = ({ x, y }: Point) =>
+    page.locator(
+      `[data-net-draw-grid] [data-draw-x="${x}"][data-draw-y="${y}"]`,
+    );
   const anchor = page.locator("[data-net-draw-anchor]");
-  await page.touchscreen.tap(points[0].x, points[0].y);
+  await intersection(from).tap();
   await expect(anchor).toHaveAttribute("cx", String(from.x));
   await expect(anchor).toHaveAttribute("cy", String(from.y));
-  await page.touchscreen.tap(points[1].x, points[1].y);
+  await intersection(to).tap();
   await expect(anchor).toHaveCount(0);
 }
 

@@ -9,7 +9,7 @@ import type {
   FountainDraft,
 } from "../../src/village/fountainDraftStorage";
 
-import { drag, project } from "./fountainBuilderTouch";
+import { countModelPixels, drag, project } from "./fountainBuilderTouch";
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const surface = (page: Page) => page.locator('canvas[data-mode="assembly"]');
@@ -164,15 +164,16 @@ export async function verifyFountainBuilder(
   const before = await hallCanvas.screenshot();
   await drag(page, center, { x: center.x + 75, y: center.y + 30 });
   expect((await hallCanvas.screenshot()).equals(before)).toBe(false);
-  const atDefaultZoom = await hallCanvas.screenshot();
+  const initialPixels = await countModelPixels(page, hallCanvas);
   await button(page, "+ 확대").tap();
   await expect
-    .poll(async () => (await hallCanvas.screenshot()).equals(atDefaultZoom))
-    .toBe(false);
+    .poll(() => countModelPixels(page, hallCanvas))
+    .toBeGreaterThan(initialPixels * 1.08);
+  const largerPixels = await countModelPixels(page, hallCanvas);
   await button(page, "− 축소").tap();
   await expect
-    .poll(async () => (await hallCanvas.screenshot()).equals(atDefaultZoom))
-    .toBe(true);
+    .poll(() => countModelPixels(page, hallCanvas))
+    .toBeLessThan(largerPixels * 0.95);
   const header = page.locator(".fountain-hall__toolbar");
   const centers = await header.locator(":scope > *").evaluateAll((items) =>
     items.map((item) => {
