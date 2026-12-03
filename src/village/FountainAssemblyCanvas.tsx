@@ -10,6 +10,12 @@ import type { FountainBuildView, FountainPointer } from "./fountainInteraction";
 
 import { createFountainPinch } from "./fountainPinch";
 
+const DIMENSION_LABELS = {
+  width: "가로",
+  height: "높이",
+  depth: "세로",
+} as const;
+
 type Gesture = {
   id: number;
   x: number;
@@ -196,7 +202,10 @@ export function FountainAssemblyCanvas({
           data-testid="fountain-ghost"
           data-valid={build.preview.failure ? "invalid" : "valid"}
           aria-hidden="true"
-        />
+        >
+          {build.preview.dimension &&
+            `${DIMENSION_LABELS[build.preview.dimension]} ${build.preview.box.size[build.preview.dimension]}`}
+        </span>
       )}
       {failed && (
         <div className="fountain-canvas-error" role="alert">

@@ -10,7 +10,7 @@ import "./fountainAssembly.css";
 import "./fountainBuilder.css";
 
 const TOOLS = [
-  ["move", "배치 · 크기"],
+  ["move", "배치크기"],
   ["draw", "그리기"],
   ["paint", "색칠"],
 ] as const;
@@ -30,15 +30,15 @@ export function FountainAssembly({
 }) {
   const editor = useFountainAssembly({ parts, session, work, onRegistered });
   const { placementCount, budget, isRegistering } = editor;
-  const toolsLocked = isRegistering || !placementCount;
-  let instruction = "박스를 추가한 뒤 격자로 드래그하세요.";
-  if (editor.pending) instruction = "박스를 놓을 위치로 드래그하세요.";
-  else if (editor.tool === "draw")
-    instruction = "박스 면에 손가락을 대고 그리세요.";
-  else if (editor.tool === "paint") instruction = "색칠할 박스 면을 누르세요.";
-  else if (placementCount)
-    instruction =
-      "박스를 끌어 옮기고, 파란 꼭짓점을 끌어 크기를 바꾸세요. 두 손가락으로 화면을 확대하거나 축소할 수 있어요.";
+  const instruction = editor.pending
+    ? "박스를 놓을 위치로 드래그하세요."
+    : {
+        move: placementCount
+          ? "박스를 끌어 옮기세요. 파란 꼭짓점을 끄는 방향으로 가로·세로·높이 중 하나가 바뀌어요. 두 손가락으로 화면을 확대하거나 축소할 수 있어요."
+          : "박스 추가를 누른 뒤 놓을 위치로 끌어 옮기세요.",
+        draw: "색상을 고른 뒤 박스 면 위를 손가락으로 끌어 선을 그리세요.",
+        paint: "색상을 고른 뒤 원하는 박스 면을 눌러 색을 칠하세요.",
+      }[editor.tool];
 
   function close() {
     if (
@@ -78,8 +78,8 @@ export function FountainAssembly({
         </div>
         <div className="fountain-assembly__tools">
           <div
-            className="fountain-assembly__controls"
-            aria-label="작품 도구"
+            className={`fountain-assembly__controls${editor.tool === "move" ? " fountain-assembly__controls--three" : ""}`}
+            aria-label="박스 조작"
             role="group"
           >
             <button
@@ -94,53 +94,47 @@ export function FountainAssembly({
             >
               {editor.pending ? "추가 취소" : "박스 추가"}
             </button>
+            <button
+              type="button"
+              className="fountain-assembly__control"
+              onClick={editor.remove}
+              disabled={!editor.selected || isRegistering}
+            >
+              박스 삭제
+            </button>
+            {editor.tool === "move" && (
+              <button
+                type="button"
+                className="fountain-assembly__control"
+                onClick={editor.copy}
+                disabled={
+                  !editor.selected ||
+                  placementCount >= budget ||
+                  isRegistering ||
+                  editor.pending
+                }
+              >
+                박스 복사
+              </button>
+            )}
+          </div>
+          <div
+            className="fountain-assembly__controls fountain-assembly__controls--three"
+            aria-label="작품 도구"
+            role="group"
+          >
             {TOOLS.map(([tool, label]) => (
               <button
                 key={tool}
                 type="button"
                 className="fountain-assembly__control"
                 aria-pressed={editor.tool === tool}
-                disabled={toolsLocked || editor.pending}
+                disabled={isRegistering || editor.pending}
                 onClick={() => editor.chooseTool(tool)}
               >
                 {label}
               </button>
             ))}
-            {editor.tool !== "move" && (
-              <label className="fountain-brush">
-                색상
-                <input
-                  type="color"
-                  value={editor.color}
-                  disabled={isRegistering}
-                  onChange={(event) =>
-                    editor.setColor(event.currentTarget.value)
-                  }
-                />
-              </label>
-            )}
-            {editor.selected && (
-              <>
-                {editor.tool === "move" && (
-                  <button
-                    type="button"
-                    className="fountain-assembly__control"
-                    onClick={editor.rotate}
-                    disabled={isRegistering}
-                  >
-                    박스 회전
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="fountain-assembly__control"
-                  onClick={editor.remove}
-                  disabled={isRegistering}
-                >
-                  박스 지우기
-                </button>
-              </>
-            )}
           </div>
           <div
             className="fountain-assembly__controls"
@@ -165,11 +159,22 @@ export function FountainAssembly({
               다시 실행
             </button>
           </div>
+          {editor.tool !== "move" && (
+            <label className="fountain-brush">
+              색상
+              <input
+                type="color"
+                value={editor.color}
+                disabled={isRegistering}
+                onChange={(event) => editor.setColor(event.currentTarget.value)}
+              />
+            </label>
+          )}
           <div className="fountain-assembly__status" role="status">
             <strong data-testid="fountain-budget">
               {placementCount}/{budget}개 사용
             </strong>
-            <p>{instruction}</p>
+            <p data-testid="fountain-tool-instruction">{instruction}</p>
           </div>
           <form
             className="fountain-assembly__register-row"

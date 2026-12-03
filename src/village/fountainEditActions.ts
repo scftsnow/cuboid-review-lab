@@ -9,10 +9,13 @@ import type {
   WorkshopStroke,
 } from "../progress/workshopParts";
 import type { FountainBox } from "./fountainDraftStorage";
-import type {
-  FountainDrop,
-  FountainHit,
-  FountainPreview,
+import {
+  FOUNTAIN_RESIZE_AXES,
+  type FountainDimension,
+  type FountainResizeAxis,
+  type FountainDrop,
+  type FountainHit,
+  type FountainPreview,
 } from "./fountainInteraction";
 import { DEFAULT_WORKSHOP_FACE_COLOR } from "./workshopFacePainting";
 
@@ -49,14 +52,38 @@ export function newFountainBox(
     rotation: 0,
     faces: part.faces,
   };
-  const rows = FOUNTAIN_GRID.max.z - box.size.depth + 2;
-  const columns = FOUNTAIN_GRID.max.x - box.size.width + 2;
+  return pendingFountainBox(box, placements);
+}
+
+export function copyFountainBox(
+  box: FountainBox,
+  placements: readonly FountainBox[],
+) {
+  return pendingFountainBox(
+    {
+      ...box,
+      placementId: crypto.randomUUID(),
+      origin: { ...box.origin, y: 0 },
+    },
+    placements,
+  );
+}
+
+function pendingFountainBox(
+  box: FountainBox,
+  placements: readonly FountainBox[],
+) {
+  const size = rotatedSize(box.size, box.rotation)!;
+  const rows = FOUNTAIN_GRID.max.z - size.depth + 2;
+  const columns = FOUNTAIN_GRID.max.x - size.width + 2;
   const origins = Array.from({ length: rows * columns }, (_, index) => ({
     x: index % columns,
     y: 0,
     z: Math.floor(index / columns),
   })).sort(
-    (a, b) => Math.hypot(a.x - 7, a.z - 7) - Math.hypot(b.x - 7, b.z - 7),
+    (a, b) =>
+      Math.hypot(a.x - box.origin.x, a.z - box.origin.z) -
+      Math.hypot(b.x - box.origin.x, b.z - box.origin.z),
   );
   for (const origin of origins) {
     const candidate = previewFountainBox(placements, { ...box, origin });
@@ -85,46 +112,57 @@ export function boxAtDrop(
   };
 }
 
+export function chooseFountainResizeAxis(
+  axes: NonNullable<FountainHit["resize"]>["axes"],
+  dx: number,
+  dy: number,
+): FountainResizeAxis | null {
+  let best: FountainResizeAxis | null = null;
+  let alignment = 0;
+  for (const axis of FOUNTAIN_RESIZE_AXES) {
+    const { x, y } = axes[axis];
+    const length = Math.hypot(x, y);
+    if (length < 3) continue;
+    const score = Math.abs(dx * x + dy * y) / length;
+    if (score > alignment) {
+      alignment = score;
+      best = axis;
+    }
+  }
+  return best;
+}
+
+export function boxResizeDimension(
+  box: FountainBox,
+  axis: FountainResizeAxis,
+): FountainDimension {
+  if (axis === "y") return "height";
+  return (axis === "x") === (box.rotation % 2 === 0) ? "width" : "depth";
+}
+
 export function boxAfterResize(
   box: FountainBox,
   control: NonNullable<FountainHit["resize"]>,
+  axis: FountainResizeAxis,
   dx: number,
   dy: number,
 ): FountainBox {
-  const { pixels } = control;
-  const squared = pixels.x ** 2 + pixels.y ** 2;
-  if (squared < 1) return box;
-  const delta = Math.round((dx * pixels.x + dy * pixels.y) / squared);
-  const resize = (value: number) => Math.max(1, Math.min(6, value + delta));
-  const size = {
-    width: resize(box.size.width),
-    height: resize(box.size.height),
-    depth: resize(box.size.depth),
-  };
-  if (
-    size.width === box.size.width &&
-    size.height === box.size.height &&
-    size.depth === box.size.depth
-  )
-    return box;
-  const previous = rotatedSize(box.size, box.rotation)!;
-  const next = rotatedSize(size, box.rotation)!;
-  return {
-    ...box,
-    size,
-    origin: {
-      ...box.origin,
-      y:
-        control.y < 0 && box.origin.y > FOUNTAIN_GRID.min.y
-          ? Math.max(
-              FOUNTAIN_GRID.min.y,
-              box.origin.y + previous.height - next.height,
-            )
-          : box.origin.y,
-      x: box.origin.x + (control.x < 0 ? previous.width - next.width : 0),
-      z: box.origin.z + (control.z < 0 ? previous.depth - next.depth : 0),
-    },
-  };
+  const { x, y } = control.axes[axis];
+  const length = Math.hypot(x, y);
+  if (length < 3) return box;
+  const delta = Math.round((dx * x + dy * y) / (length * Math.max(length, 14)));
+  const dimension = boxResizeDimension(box, axis);
+  const value = Math.max(1, Math.min(6, box.size[dimension] + delta));
+  const shift = box.size[dimension] - value;
+  if (!shift) return box;
+
+  const origin = { ...box.origin };
+  if (control[axis] < 0) {
+    if (axis !== "y") origin[axis] += shift;
+    else if (origin.y > FOUNTAIN_GRID.min.y)
+      origin.y = Math.max(FOUNTAIN_GRID.min.y, origin.y + shift);
+  }
+  return { ...box, size: { ...box.size, [dimension]: value }, origin };
 }
 
 export function removeFountainBox(

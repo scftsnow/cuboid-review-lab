@@ -8,7 +8,12 @@ import type { FountainBox } from "./fountainDraftStorage";
 export type FountainTool = "move" | "draw" | "paint";
 export type FountainCorner = { x: -1 | 1; y: -1 | 1; z: -1 | 1 };
 
-type FountainResize = FountainCorner & { pixels: { x: number; y: number } };
+export const FOUNTAIN_RESIZE_AXES = ["x", "y", "z"] as const;
+export type FountainResizeAxis = (typeof FOUNTAIN_RESIZE_AXES)[number];
+export type FountainDimension = keyof FountainBox["size"];
+type FountainResize = FountainCorner & {
+  axes: Record<FountainResizeAxis, { x: number; y: number }>;
+};
 
 export type FountainDrop = {
   origin: GridPoint;
@@ -34,6 +39,7 @@ export type FountainPointer = {
 export type FountainPreview = {
   box: FountainBox;
   failure: PlacementFailureCode | null;
+  dimension?: FountainDimension;
 };
 
 export type FountainBuildView = {

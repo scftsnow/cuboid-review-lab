@@ -5,6 +5,8 @@ import type { FountainBox } from "./fountainDraftStorage";
 import {
   boxAfterResize,
   boxAtDrop,
+  boxResizeDimension,
+  chooseFountainResizeAxis,
   decorateFountainBox,
   previewFountainBox,
   replaceFountainBox,
@@ -13,6 +15,7 @@ import type {
   FountainHit,
   FountainPointer,
   FountainPreview,
+  FountainResizeAxis,
   FountainTool,
 } from "./fountainInteraction";
 
@@ -26,6 +29,7 @@ type Gesture =
       kind: "resize";
       box: FountainBox;
       resize: NonNullable<FountainHit["resize"]>;
+      axis: FountainResizeAxis | null;
     }
   | {
       kind: "draw" | "paint";
@@ -83,7 +87,7 @@ export function useFountainGestures({
     if (tool === "move") {
       const cell = hit.drop?.origin;
       active.current = hit.resize
-        ? { kind: "resize", box, resize: hit.resize }
+        ? { kind: "resize", box, resize: hit.resize, axis: null }
         : {
             kind: "move",
             box,
@@ -134,9 +138,18 @@ export function useFountainGestures({
       if (end) setPreview(null);
       return;
     }
+    const { dx, dy } = event;
+    if (operation.kind === "resize") {
+      operation.axis ??= chooseFountainResizeAxis(
+        operation.resize.axes,
+        dx,
+        dy,
+      );
+    }
+    const axis = operation.kind === "resize" ? operation.axis : null;
     const box =
       operation.kind === "resize"
-        ? boxAfterResize(operation.box, operation.resize, event.dx, event.dy)
+        ? axis && boxAfterResize(operation.box, operation.resize, axis, dx, dy)
         : event.hit?.drop
           ? boxAtDrop(operation.box, event.hit.drop, operation.offset)
           : null;
@@ -146,7 +159,9 @@ export function useFountainGestures({
     }
     const next = previewFountainBox(placements, box);
     if (!end) {
-      setPreview(next);
+      setPreview(
+        axis ? { ...next, dimension: boxResizeDimension(box, axis) } : next,
+      );
       return;
     }
     setPreview(null);

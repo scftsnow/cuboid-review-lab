@@ -10,6 +10,8 @@ import type {
   FountainDraft,
 } from "../../src/village/fountainDraftStorage";
 
+import { verifyFountainBoxCopy } from "./fountainBoxCopy";
+import { verifyFountainToolRows } from "./fountainBuilderLayout";
 import { countModelPixels, drag, project } from "./fountainBuilderTouch";
 import {
   verifyBoxDeletion,
@@ -70,12 +72,13 @@ export async function verifyFountainBuilder(
   await page.setViewportSize({ width: 1024, height: 768 });
   await button(page, "조립 시작").tap();
   const canvas = surface(page);
+  await verifyFountainToolRows(page);
   await putBox(page, new Vector3(5, -0.5, 4));
   await expect
     .poll(async () => (await draft(page, memberId)).placements.length)
     .toBe(1);
   const [first] = (await draft(page, memberId)).placements;
-
+  await expect(button(page, "박스 회전")).toHaveCount(0);
   await verifyFountainCornerControls(
     page,
     canvas,
@@ -125,6 +128,11 @@ export async function verifyFountainBuilder(
     )
     .toBe(1);
 
+  await verifyFountainBoxCopy(
+    page,
+    canvas,
+    async () => (await draft(page, memberId)).placements,
+  );
   await putBox(page, face);
   await expect
     .poll(async () => (await draft(page, memberId)).placements[1]?.origin.y)

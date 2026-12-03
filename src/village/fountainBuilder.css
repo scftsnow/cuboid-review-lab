@@ -14,7 +14,7 @@
 
 .fountain-assembly__workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(13.5rem, 17rem);
+  grid-template-columns: minmax(0, 1fr) minmax(15.5rem, 19rem);
   gap: 0.8rem;
 }
 
@@ -23,6 +23,19 @@
   min-width: 0;
   align-content: start;
   gap: 0.65rem;
+}
+
+.fountain-assembly__tools .fountain-assembly__controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.fountain-assembly__tools .fountain-assembly__controls--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.fountain-assembly__controls .fountain-assembly__control {
+  padding-inline: clamp(0.35rem, 0.85vw, 0.7rem);
+  white-space: nowrap;
 }
 
 .fountain-assembly__register-row label {
@@ -79,6 +92,23 @@
   background: #fffaf0;
   color: #352c25;
   text-align: center;
+}
+
+@media (min-width: 621px) and (orientation: landscape) {
+  .fountain-assembly {
+    grid-template-rows: max-content minmax(0, 1fr);
+  }
+
+  .fountain-assembly__workspace,
+  .fountain-assembly__stage,
+  .fountain-assembly__stage .fountain-canvas-wrap,
+  .fountain-assembly__tools {
+    min-height: 0;
+  }
+
+  .fountain-assembly__tools {
+    overflow-y: auto;
+  }
 }
 
 @media (orientation: portrait), (max-width: 620px) {

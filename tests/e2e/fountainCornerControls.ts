@@ -94,6 +94,30 @@ function nearestCorner(markers: Point[], point: Point) {
   );
 }
 
+function boxCorner({ origin, size }: FountainBox, upper: boolean) {
+  return new Vector3(
+    origin.x + size.width - 0.5,
+    origin.y + (upper ? size.height : 0) - 0.5,
+    origin.z + size.depth - 0.5,
+  );
+}
+
+async function stretchCorner(
+  page: Page,
+  canvas: Locator,
+  corner: Vector3,
+  direction: Vector3,
+  zoom: number,
+) {
+  const original = await project(canvas, corner, zoom);
+  const endpoint = await project(canvas, corner.clone().add(direction), zoom);
+  const marker = nearestCorner(await visibleCorners(page, canvas), original);
+  await drag(page, marker, {
+    x: marker.x + endpoint.x - original.x,
+    y: marker.y + endpoint.y - original.y,
+  });
+}
+
 export async function verifyFountainCornerControls(
   page: Page,
   canvas: Locator,
@@ -101,74 +125,75 @@ export async function verifyFountainCornerControls(
   readBox: () => Promise<FountainBox>,
 ) {
   const { origin, size } = first;
-  const corner = new Vector3(
-    origin.x + size.width - 0.5,
-    origin.y + size.height - 0.5,
-    origin.z + size.depth - 0.5,
-  );
   await expect
     .poll(async () => (await visibleCorners(page, canvas)).length)
     .toBe(8);
   const atDefault = nearestCorner(
     await visibleCorners(page, canvas),
-    await project(canvas, corner),
+    await project(canvas, boxCorner(first, true)),
   );
   await pinch(page, atDefault, 80, 120);
-  await expect(canvas).toHaveAttribute("data-assembly-zoom", "1.5");
+  await expect
+    .poll(async () => Number(await canvas.getAttribute("data-assembly-zoom")))
+    .toBeCloseTo(1.5, 3);
   expect(await readBox()).toEqual(first);
 
   await expect
     .poll(async () => (await visibleCorners(page, canvas)).length)
     .toBe(8);
-  const originalTop = await project(canvas, corner, 1.5);
-  const atZoom = nearestCorner(await visibleCorners(page, canvas), originalTop);
-  const up = await project(
+  await stretchCorner(
+    page,
     canvas,
-    corner.clone().add(new Vector3(0, 1, 0)),
+    boxCorner(first, true),
+    new Vector3(0, 1, 0),
     1.5,
   );
-  await drag(page, atZoom, {
-    x: atZoom.x + up.x - originalTop.x,
-    y: atZoom.y + up.y - originalTop.y,
-  });
-  await expect
-    .poll(async () => (await readBox()).size)
-    .toEqual({
-      width: size.width + 1,
-      height: size.height + 1,
-      depth: size.depth + 1,
-    });
+  const taller = { ...size, height: size.height + 1 };
+  await expect.poll(async () => (await readBox()).size).toEqual(taller);
+
+  const undo = page.getByRole("button", { name: "실행 취소", exact: true });
+  for (const [dimension, direction] of [
+    ["width", new Vector3(1, 0, 0)],
+    ["depth", new Vector3(0, 0, 1)],
+  ] as const) {
+    await stretchCorner(
+      page,
+      canvas,
+      boxCorner(await readBox(), true),
+      direction,
+      1.5,
+    );
+    await expect
+      .poll(async () => (await readBox()).size)
+      .toEqual({ ...taller, [dimension]: size[dimension] + 1 });
+    await undo.click();
+    await expect.poll(async () => (await readBox()).size).toEqual(taller);
+  }
   expect((await readBox()).origin).toEqual(origin);
 
-  await pinch(page, atZoom, 120, 80);
-  await expect(canvas).toHaveAttribute("data-assembly-zoom", "1");
+  await pinch(
+    page,
+    await project(canvas, boxCorner(await readBox(), true), 1.5),
+    120,
+    80,
+  );
+  await expect
+    .poll(async () => Number(await canvas.getAttribute("data-assembly-zoom")))
+    .toBeCloseTo(1, 3);
 
-  const bottom = new Vector3(corner.x + 1, origin.y - 0.5, corner.z + 1);
-  const originalBottom = await project(canvas, bottom);
-  const below = await project(
+  await stretchCorner(
+    page,
     canvas,
-    bottom.clone().add(new Vector3(1, -1, 1)),
+    boxCorner(await readBox(), false),
+    new Vector3(0, -1, 0),
+    1,
   );
-  const bottomMarker = nearestCorner(
-    await visibleCorners(page, canvas),
-    originalBottom,
-  );
-  await drag(page, bottomMarker, {
-    x: bottomMarker.x + below.x - originalBottom.x,
-    y: bottomMarker.y + below.y - originalBottom.y,
-  });
   await expect
     .poll(async () => (await readBox()).size)
-    .toEqual({
-      width: size.width + 2,
-      height: size.height + 2,
-      depth: size.depth + 2,
-    });
+    .toEqual({ ...size, height: size.height + 2 });
   expect((await readBox()).origin).toEqual(origin);
-  await page.getByRole("button", { name: "실행 취소", exact: true }).click();
-  await expect
-    .poll(async () => (await readBox()).size.height)
-    .toBe(size.height + 1);
+  await undo.click();
+  await expect.poll(async () => (await readBox()).size).toEqual(taller);
 }
 
 export async function verifyBoxDeletion(
@@ -176,7 +201,7 @@ export async function verifyBoxDeletion(
   readBoxes: () => Promise<readonly FountainBox[]>,
 ) {
   const previous = await readBoxes();
-  await page.getByRole("button", { name: "박스 지우기", exact: true }).click();
+  await page.getByRole("button", { name: "박스 삭제", exact: true }).click();
   await expect.poll(readBoxes).toEqual(previous.slice(0, -1));
   await page.getByRole("button", { name: "실행 취소", exact: true }).click();
   await expect.poll(readBoxes).toEqual(previous);

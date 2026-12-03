@@ -4,7 +4,6 @@ import type {
   ClassroomWorkDetail,
   ClassroomWorkSummary,
 } from "../classroom/classroomWorkContract";
-import type { QuarterTurn } from "../geometry/assemblyPlacement";
 import type { WorkshopPart } from "../progress/workshopParts";
 import {
   readFountainDraft,
@@ -12,13 +11,13 @@ import {
   type FountainDraft,
 } from "./fountainDraftStorage";
 import {
+  copyFountainBox,
   newFountainBox,
-  previewFountainBox,
   removeFountainBox,
   replaceFountainBox,
 } from "./fountainEditActions";
 import type { FountainPreview, FountainTool } from "./fountainInteraction";
-import { PLACEMENT_MESSAGES, useFountainGestures } from "./useFountainGestures";
+import { useFountainGestures } from "./useFountainGestures";
 import { publishFountainWork } from "./fountainWorkSubmission";
 
 export function useFountainAssembly({
@@ -91,15 +90,25 @@ export function useFountainAssembly({
     setMessage(null);
   }
 
+  function startPlacement(preview: FountainPreview) {
+    chooseTool("move");
+    setPending(preview);
+    setSelectedId(null);
+  }
+
+  function copy() {
+    if (!selected || placements.length >= budget || pending || isRegistering)
+      return;
+    startPlacement(copyFountainBox(selected, placements));
+  }
+
   function add() {
     if (placements.length >= budget) return;
     const part =
       parts.find(({ id }) => !placements.some(({ partId }) => partId === id)) ??
       parts[0];
     if (!part) return;
-    chooseTool("move");
-    setPending(newFountainBox(part, placements));
-    setSelectedId(null);
+    startPlacement(newFountainBox(part, placements));
   }
 
   function moveHistory(redo: boolean) {
@@ -112,17 +121,6 @@ export function useFountainAssembly({
     setPending(null);
     gestures.clear();
     setMessage(null);
-  }
-
-  function rotate() {
-    if (!selected) return;
-    const box = {
-      ...selected,
-      rotation: ((selected.rotation + 1) % 4) as QuarterTurn,
-    };
-    const next = previewFountainBox(placements, box);
-    if (next.failure) setMessage(PLACEMENT_MESSAGES[next.failure]);
-    else commit(replaceFountainBox(placements, box));
   }
 
   function remove() {
@@ -190,10 +188,10 @@ export function useFountainAssembly({
     canUndo: undoStack.current.length > 0,
     canRedo: redoStack.current.length > 0,
     add,
+    copy,
     chooseTool,
     setColor,
     gesture: gestures.gesture,
-    rotate,
     remove,
     moveHistory,
     register,

@@ -187,35 +187,17 @@ export function createFountainCornerHandles(scene: Scene) {
       if (radius >= Math.max(MARKER_PIXELS / 2, spacing * 0.44)) continue;
 
       const origin = project(anchor);
-      const outward = project(
-        anchor
-          .clone()
-          .add(new Vector3(corner.x, corner.y, corner.z).multiplyScalar(SCALE)),
-      );
-      const vertical = project(
-        anchor.clone().add(new Vector3(0, corner.y * SCALE, 0)),
-      );
-      const verticalLength = Math.hypot(
-        vertical.x - origin.x,
-        vertical.y - origin.y,
-      );
-      const outwardLength = Math.hypot(
-        outward.x - origin.x,
-        outward.y - origin.y,
-      );
-      // Near the camera diagonal, use the visible vertical drag direction.
-      const endpoint =
-        outwardLength >= verticalLength * 0.65 ? outward : vertical;
-      const length = Math.hypot(endpoint.x - origin.x, endpoint.y - origin.y);
-      const pixels =
-        length > 1
-          ? {
-              x: (endpoint.x - origin.x) * Math.max(1, 14 / length),
-              y: (endpoint.y - origin.y) * Math.max(1, 14 / length),
-            }
-          : { x: 0, y: -corner.y * 14 };
+      const pixels = (offset: Vector3) => {
+        const endpoint = project(anchor.clone().addScaledVector(offset, SCALE));
+        return { x: endpoint.x - origin.x, y: endpoint.y - origin.y };
+      };
+      const axes = {
+        x: pixels(new Vector3(corner.x, 0, 0)),
+        y: pixels(new Vector3(0, corner.y, 0)),
+        z: pixels(new Vector3(0, 0, corner.z)),
+      };
       distance = radius;
-      closest = { placementId, resize: { ...corner, pixels } };
+      closest = { placementId, resize: { ...corner, axes } };
     }
     return closest;
   }
