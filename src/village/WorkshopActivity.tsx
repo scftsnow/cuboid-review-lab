@@ -84,7 +84,7 @@ export function WorkshopActivity({
   const [complete, setComplete] = useState(resume.complete);
   const [rewardReady, setRewardReady] = useState(!resume.complete);
   const [status, setStatus] = useState<string | null>(null);
-  const [toolTarget, setToolTarget] = useState<HTMLDivElement | null>(null);
+  const [viewedBoth, setViewedBoth] = useState(false);
   const restoredRewards = useRef(new Set<string>());
   const moveTo = useCallback((next: number) => {
     progress.setStep(topic.id, steps[next]);
@@ -155,18 +155,16 @@ export function WorkshopActivity({
       label={topic.titleKo}
       title={`${topic.titleKo} · ${index + 1}/${steps.length}`}
       onClose={onClose}
-      visual={<div className="workbench-tools" ref={setToolTarget} />}
     >
       <h2>{labels[index]}</h2>
       {index === 0 ? (
-        <WorkshopSolidView model={model} toolTarget={toolTarget} />
+        <WorkshopSolidView
+          model={model}
+          onViewCube={() => setViewedBoth(true)}
+        />
       ) : null}
       {index === 1 ? (
-        <WorkshopClassification
-          model={model}
-          toolTarget={toolTarget}
-          onComplete={classifyComplete}
-        />
+        <WorkshopClassification model={model} onComplete={classifyComplete} />
       ) : null}
       {index === 2 ? (
         <WorkshopParts
@@ -178,6 +176,7 @@ export function WorkshopActivity({
       <WorkshopNavigation
         onPrevious={index > 0 ? () => moveTo(index - 1) : undefined}
         onNext={index === 0 ? () => moveTo(index + 1) : undefined}
+        nextDisabled={!viewedBoth}
       />
       {progress.getNotice() ? (
         <p role="status">{progress.getNotice()}</p>

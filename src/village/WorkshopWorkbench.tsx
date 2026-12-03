@@ -43,9 +43,11 @@ export function WorkshopWorkbench({
 export function WorkshopNavigation({
   onPrevious,
   onNext,
+  nextDisabled,
 }: {
   onPrevious?: () => void;
   onNext?: () => void;
+  nextDisabled?: boolean;
 }) {
   if (!onPrevious && !onNext) return null;
   return (
@@ -56,7 +58,12 @@ export function WorkshopNavigation({
         </button>
       ) : null}
       {onNext ? (
-        <button type="button" className="workbench-primary" onClick={onNext}>
+        <button
+          type="button"
+          className="workbench-primary"
+          onClick={onNext}
+          disabled={nextDisabled}
+        >
           다음 활동
         </button>
       ) : null}

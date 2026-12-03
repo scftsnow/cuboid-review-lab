@@ -86,7 +86,7 @@ export function WorkshopNetBuild({
             foldResult={fold}
             foldProgress={motion.progress}
             studyDisplay={studyDisplay}
-            studyScale={1.8}
+            studyScale={1.25}
             readOnly
           />,
           visualTarget,

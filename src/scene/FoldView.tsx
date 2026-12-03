@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import * as THREE from "three";
 import { evaluateNetHinges } from "../geometry/netHingePose";
 import { validateNetLayout } from "../geometry/netLayout";
+import { NetFoldDiagram } from "./NetFoldDiagram";
 import Viewport from "./Viewport";
 import { SOLID_PART_COLORS } from "./solidScene";
 import type { StudyDisplay } from "./studyDisplay";
@@ -22,6 +23,9 @@ export type FoldViewProps = Model["Props"] & {
   studyScale?: number;
   fixedView?: boolean;
   visible?: boolean;
+  diagram?: boolean;
+  pickKind?: "edge" | "vertex";
+  preferredPartIds?: readonly string[];
 };
 const emptyPickables: readonly THREE.Object3D[] = [];
 const FOLD_SAMPLES = [
@@ -141,12 +145,12 @@ function build(faces: Model['Face'][], edges: Model['Groups'], vertices: Model['
 }
 
 // prettier-ignore
-const project = (point: Model['P3']): Model['P2'] => [(point[0] - point[2]) * 0.87, (point[0] + point[2]) * 0.5 - point[1]];
+const project = ([x, y, z]: Model['P3'], tilt: number): Model['P2'] => [x * (1 - tilt * 0.13) - z * tilt * 0.87, (x + z) * 0.5 * tilt - y];
 // prettier-ignore
-function overlayOf(parts: Model['Part'][], poses: Hinges, center: Model['P3'], solidFold = false) { const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]]; const raw = parts.map((part) => ({ part, points: pointsFor(part, poses, shift, solidFold).map(project) })), all = raw.flatMap((item) => item.points); if (all.length === 0) return []; const xs = all.map((point) => point[0]), ys = all.map((point) => point[1]); const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys); const scale = Math.min(320 / Math.max(maxX - minX, 1), 200 / Math.max(maxY - minY, 1)), dx = 200 - ((minX + maxX) / 2) * scale, dy = 140 - ((minY + maxY) / 2) * scale; return raw.map((item) => ({ part: item.part, points: item.points.map(([x, y]) => [x * scale + dx, y * scale + dy] as Model['P2']) })); }
+function overlayOf(parts: Model['Part'][], poses: Hinges, center: Model['P3'], solidFold: boolean, tilt: number) { const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]]; const raw = parts.map((part) => ({ part, points: pointsFor(part, poses, shift, solidFold).map((point) => project(point, tilt)) })), all = raw.flatMap((item) => item.points); if (all.length === 0) return []; const xs = all.map((point) => point[0]), ys = all.map((point) => point[1]); const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys); const scale = Math.min(344 / Math.max(maxX - minX, 1), 232 / Math.max(maxY - minY, 1)), dx = 200 - ((minX + maxX) / 2) * scale, dy = 140 - ((minY + maxY) / 2) * scale; return raw.map((item) => ({ part: item.part, points: item.points.map(([x, y]) => [x * scale + dx, y * scale + dy] as Model['P2']) })); }
 
 // prettier-ignore
-export default function FoldView({ layout, foldResult, foldProgress, selectedPartId, highlightedPartIds, onSelectPart, readOnly, studyDisplay, studyScale = WORKSHOP_NET_STUDY_SCALE, fixedView = false, visible = true }: FoldViewProps): ReactElement {
+export default function FoldView({ layout, foldResult, foldProgress, selectedPartId, highlightedPartIds, onSelectPart, readOnly, studyDisplay, studyScale = WORKSHOP_NET_STUDY_SCALE, fixedView = false, visible = true, diagram = false, pickKind, preferredPartIds }: FoldViewProps): ReactElement {
   const [retry, setRetry] = useState(0), [buildFailed, setBuildFailed] = useState(false);
   const faces = useMemo(() => facesOf(layout), [layout]);
   const root = rec(foldResult), ok = root ? root.ok !== false : false, progress = Math.min(1, Math.max(0, num(foldProgress)));
@@ -188,19 +192,21 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
     }
     if (visible) studyDisplay?.refreshBounds?.();
   }, [scene, poses, center, highlighted, solidFold, studyDisplay, visible]);
-  const overlay = useMemo(() => (scene ? overlayOf(scene.parts, poses, center, solidFold) : []), [scene, poses, center, solidFold]);
+  const tilt = diagram ? progress : 1;
+  const overlay = useMemo(() => (scene ? overlayOf(scene.parts, poses, center, solidFold, tilt) : []), [scene, poses, center, solidFold, tilt]);
   const reasons = root && Array.isArray(root.reasons) ? root.reasons : [];
   const previewFeedbackHidden = Boolean(studyDisplay && readOnly);
   const state = !ok ? (progress >= 0.95 ? "unclosed" : "flat") : progress <= 0.05 ? "flat" : progress >= 0.95 ? "closed" : "folding";
   const foldLabel = studyDisplay ? "접는 중" : "접는 중 " + Math.round(progress * 100) + "%";
   const stateText = state === "closed" ? "상자 모양" : state === "folding" ? foldLabel : state === "unclosed" ? "아직 상자로 접히지 않아요" : "펼친 모습";
   const select = (id: string) => onSelectPart?.(id);
-  useStudyDisplay(visible ? studyDisplay : undefined, scene?.scene ?? null, scene?.pickables ?? emptyPickables, { scale: (scene?.workbenchScale ?? 1) * (studyDisplay ? WORKSHOP_NET_STUDY_SCALE : studyScale), fixedRotationCenter: Boolean(studyDisplay), allowRotation: fixedView ? false : undefined, onPick: (id) => { if (id) select(id); } });
+  useStudyDisplay(visible && !diagram ? studyDisplay : undefined, scene?.scene ?? null, scene?.pickables ?? emptyPickables, { scale: (scene?.workbenchScale ?? 1) * studyScale, fixedRotationCenter: Boolean(studyDisplay), allowRotation: fixedView ? false : undefined, onPick: (id) => { if (id) select(id); } });
   if (!faces) return <section hidden={!visible} className="fold-view" data-error="INVALID_LAYOUT"><p role="alert">전개도 배치가 올바르지 않아 장면을 표시할 수 없습니다.</p></section>;
   if (buildFailed || !scene) return <section hidden={!visible} className="fold-view" data-error="SCENE_INIT_FAILED"><p role="alert">3D 장면을 열지 못했습니다. 창을 다시 열어 주세요.</p><button type="button" onClick={() => setRetry((value) => value + 1)}>다시 열기</button></section>;
   return (
-    <section hidden={!visible} className="fold-view" data-on-workbench={studyDisplay ? "" : undefined} data-fold-progress={progress} data-fold-state={state} data-fold-ok={previewFeedbackHidden ? undefined : String(ok)} data-readonly={String(Boolean(readOnly))} data-selected-part-id={selected ?? ""} aria-label="전개도 접기 보기">
+    <section hidden={!visible} className="fold-view" data-on-workbench={studyDisplay ? "" : undefined} data-fold-progress={progress} data-fold-state={state} data-fold-ok={previewFeedbackHidden ? undefined : String(ok)} data-readonly={String(Boolean(readOnly))} data-selected-part-id={selected ?? ""} data-fold-diagram={diagram ? "" : undefined} aria-label="전개도 접기 보기">
       <div className="fold-view__status" data-testid="fold-state">{previewFeedbackHidden ? "전개도 접기 보기" : stateText}</div>
+      {diagram ? <NetFoldDiagram parts={overlay} highlighted={progress === 0 ? new Set(highlightedPartIds) : highlighted} preferredIds={preferredPartIds} pickKind={pickKind} onPick={onSelectPart ? select : undefined} flat={progress === 0} /> :
       <div className="fold-view__stage" hidden={!!studyDisplay} style={{ position: "relative", height: 260 }}>
         {!studyDisplay && visible && <Viewport sceneId="fold-view" scene={scene.scene} camera={CAMERA} pickables={scene.pickables} onPick={(id) => { if (id) select(id); }} ariaLabelKo="전개도 접기 3D 장면" />}
         <svg className="fold-view__overlay" viewBox="0 0 400 280" role="group" aria-label="접힌 전개도와 대응 부분" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
@@ -214,7 +220,7 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
           })}
           {!previewFeedbackHidden && !ok && reasons.map((reason) => { const item = rec(reason); return vec2(item?.location ?? item?.at ?? item?.position ?? item); }).filter((point): point is Model['P2'] => point !== null).map(([x, y], index) => <circle key={index} cx={200 + x * 24} cy={140 + y * 24} r={6} className="fold-view__issue" data-testid={"fold-issue-" + index} />)}
         </svg>
-      </div>
+      </div>}
       {!previewFeedbackHidden && !scene.hasFold && <p data-testid="fold-unavailable">접기 결과가 없어 평면 전개도만 표시합니다.</p>}
       {!previewFeedbackHidden && !ok && reasons.length > 0 && <ul className="fold-view__reasons" data-testid="fold-reasons">{[...new Set(reasons.map((reason) => REASONS[String(typeof reason === "string" ? reason : rec(reason)?.code ?? "")] ?? "면의 위치와 겹침을 확인해 보세요."))].map((message) => <li key={message}>{message}</li>)}</ul>}
     </section>

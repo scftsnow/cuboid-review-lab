@@ -4,11 +4,11 @@ import type { NetLayout } from "../geometry/netLayout";
 import FoldView, { WORKSHOP_NET_STUDY_SCALE } from "../scene/FoldView";
 import type { LessonProps } from "./TopicPlayer";
 import { renderLessonVisual } from "./lessonVisual";
-import { NetBoard } from "./NetBoard";
 import { useNetFoldMotion } from "./useNetFoldMotion";
 import { workshopNetCases, type WorkshopNetKind } from "./workshopNetCases";
 import { buildNetMatchChallenges, type NetMatchKind } from "./workshopNetMatch";
 import { WorkshopNetBuild } from "./WorkshopNetBuild";
+import { NET_DRAWING_INSTRUCTION } from "./workshopNetDrawing";
 import { PracticeResultDialog } from "./LessonResultDialog";
 
 type Phase = "observe" | "classify" | "match" | "build";
@@ -141,6 +141,7 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   function chooseMatchAnswer(partId: string): void {
     if (
       !challenge ||
+      partId === challenge.clueId ||
       answers.length === challenge.answerIds.length ||
       answers.includes(partId)
     )
@@ -192,14 +193,17 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
           ? challenge
             ? MATCH_PROMPT[challenge.kind]
             : "접었을 때 겹치는 점과 선분을 찾아보세요."
-          : "갈색 점선을 접는 선으로 삼아 빠진 두 면의 바깥쪽 변을 실선으로 그리세요. 확인을 누르면 전개도를 접어 봐요.";
+          : NET_DRAWING_INSTRUCTION;
   const matchFlat = phase === "match" && motion.progress === 0;
   const matchedParts =
     phase === "match" && challenge ? [challenge.clueId, ...answers] : undefined;
   // prettier-ignore
   const foldVisual=<FoldView layout={currentLayout} foldResult={currentFold} foldProgress={motion.progress}
     highlightedPartIds={matchedParts} readOnly studyDisplay={props.studyDisplay}
-    studyScale={WORKSHOP_NET_STUDY_SCALE} fixedView={phase === "match"} visible={phase!=="build"&&!matchFlat}/>;
+    studyScale={WORKSHOP_NET_STUDY_SCALE} diagram={phase === "match"} visible={phase!=="build"}
+    pickKind={phase === "match" ? challenge?.kind : undefined}
+    preferredPartIds={challenge ? [challenge.clueId, ...challenge.answerIds] : undefined}
+    onSelectPart={matchFlat ? (id) => { if (id) chooseMatchAnswer(id); } : undefined}/>;
   // prettier-ignore
   const controls=<div className="net-workbench-actions" data-net-workbench-controls="" data-phase={phase}>
     {phase!=="classify"?<p data-net-current-action="" data-net-match-clue={phase === "match" ? "" : undefined}>{action}</p>:null}
@@ -224,10 +228,7 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
     {phase==="match"&&challenge?<span data-net-match-progress="">문제 {challengeIndex+1}/{challenges.length}</span>:null}
   </div>;
   // prettier-ignore
-  const visual=phase==="build"?<WorkshopNetBuild drawCases={cases.drawing} visualTarget={props.visualTarget} toolTarget={props.toolTarget} studyDisplay={props.studyDisplay} onComplete={completeDrawing}/>:<>
-    {matchFlat&&challenge ? <div className="workshop-net-front"><NetBoard kind={kind} mode="predict" sideLengths={currentLayout.sideLengths} layout={currentLayout} editable={false} workshopParts pickKind={challenge.kind} highlightedPartIds={matchedParts} onSelect={chooseMatchAnswer}/></div> : null}
-    {foldVisual}
-  </>;
+  const visual=phase==="build"?<WorkshopNetBuild drawCases={cases.drawing} visualTarget={props.visualTarget} toolTarget={props.toolTarget} studyDisplay={props.studyDisplay} onComplete={completeDrawing}/>:foldVisual;
 
   // prettier-ignore
   return <section className="workshop-net-lesson" data-net-workbench="" data-topic={props.topicId} data-phase={phase}>

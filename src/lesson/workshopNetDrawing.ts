@@ -9,7 +9,7 @@ export type DrawingStyle = "solid" | "dashed";
 export type DrawingStroke = { from: Point2; to: Point2; style: DrawingStyle };
 
 export function drawingBounds(): Rect {
-  return { left: 0, top: 0, right: 5, bottom: 6, width: 5, height: 6 };
+  return { left: 0, top: 0, right: 7, bottom: 8, width: 7, height: 8 };
 }
 
 function units({ from, to }: Omit<DrawingStroke, "style">): string[] {
@@ -47,8 +47,9 @@ type DrawingResult =
 
 export type { FoldableDrawing };
 
-const BAD_OUTLINE =
-  "갈색 점선에 이어 빠진 면의 바깥쪽 세 변을 실선으로 그려 주세요.";
+export const NET_DRAWING_INSTRUCTION =
+  "부족한 면의 잘린 모서리를 실선으로, 접는 선을 점선으로 그려요.";
+const BAD_OUTLINE = NET_DRAWING_INSTRUCTION;
 const BAD_STYLE = "맞닿는 변은 점선, 바깥쪽 변은 실선으로 그려 주세요.";
 
 function attachedEdges(layout: NetLayout, faceId: string) {

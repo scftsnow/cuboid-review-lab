@@ -17,3 +17,65 @@
 .fold-view__overlay .fold-view__issue {
   fill: #b42318;
 }
+
+.workshop-topic .workshop-topic-visual .fold-view[data-fold-diagram] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.fold-view__diagram {
+  display: block;
+  width: 100%;
+  color: #173f59;
+  touch-action: manipulation;
+}
+
+.workshop-topic-visual .fold-view__diagram {
+  height: min(70dvh, 34rem);
+}
+
+.fold-view__diagram polygon {
+  fill: #a5dcf8;
+}
+
+.fold-view__diagram line {
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.fold-view__diagram circle {
+  fill: currentColor;
+}
+
+.fold-view__diagram :is(polygon, line, circle) {
+  pointer-events: none;
+}
+
+.fold-view__diagram [data-marked] {
+  color: #ab410a;
+}
+
+.fold-view__diagram [data-marked] line {
+  stroke-width: 4.5;
+}
+
+.fold-view__diagram [role="button"] {
+  cursor: pointer;
+}
+
+.fold-view__diagram [role="button"]:focus-visible {
+  color: #a63d00;
+}
+
+.fold-view__diagram :is(.fold-view__edge-hit, .fold-view__vertex-hit) {
+  fill: transparent;
+  pointer-events: all;
+}
+
+@media (orientation: portrait) {
+  .workshop-topic-visual .fold-view__diagram {
+    height: 44dvh;
+  }
+}

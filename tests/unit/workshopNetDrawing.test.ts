@@ -94,10 +94,10 @@ for (const kind of ["cube", "cuboid"] as const) {
       expect(drawingBounds()).toEqual({
         left: 0,
         top: 0,
-        right: 5,
-        bottom: 6,
-        width: 5,
-        height: 6,
+        right: 7,
+        bottom: 8,
+        width: 7,
+        height: 8,
       });
 
       const result = completeWorkshopDrawing(

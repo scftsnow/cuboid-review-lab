@@ -198,6 +198,7 @@ test.describe("교사 진행도 팝업", () => {
       TOPIC_TITLES[0],
     );
     await expect(row).toContainText(TOPIC_TITLES[4]);
+    await panel.getByRole("button", { name: "정육면체", exact: true }).tap();
     await panel.getByRole("button", { name: "다음 활동" }).tap();
     await expect(panel).toContainText("새 도형 분류하기");
     await expect(row).toContainText("직육면체와 정육면체 구분하기", {

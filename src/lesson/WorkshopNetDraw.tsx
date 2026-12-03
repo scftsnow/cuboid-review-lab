@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState, type PointerEvent } from "react";
-import type { NetFace, NetLayout } from "../geometry/netLayout";
 import { rectOf, type Point2 } from "../geometry/netLayoutGeometry";
 import { renderLessonVisual } from "./lessonVisual";
 import { NetLinework } from "./NetLinework";
@@ -12,11 +11,10 @@ import {
   type FoldableDrawing,
 } from "./workshopNetDrawing";
 import { WorkshopNetDrawTools } from "./WorkshopNetDrawTools";
+import type { WorkshopDrawingCase } from "./workshopNetDrawingCases";
 import "./workshopNetDraw.css";
 
-type Props = {
-  layout: NetLayout;
-  missingFaces: readonly [NetFace, NetFace];
+type Props = WorkshopDrawingCase & {
   visualTarget?: HTMLElement | null;
   toolTarget?: HTMLElement | null;
   onCheck: (result: FoldableDrawing) => void;
@@ -138,6 +136,13 @@ export function WorkshopNetDraw({
           <path d="M 1 0 H 0 V 1" className="workshop-draw-grid-line" />
         </pattern>
       </defs>
+      <rect
+        x={bounds.left - 0.2}
+        y={bounds.top - 0.2}
+        width={bounds.width + 0.4}
+        height={bounds.height + 0.4}
+        fill="transparent"
+      />
       <rect
         x={bounds.left}
         y={bounds.top}

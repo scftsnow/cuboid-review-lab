@@ -1,5 +1,5 @@
 import type { LessonProps } from "./TopicPlayer";
-import FoldView, { WORKSHOP_NET_STUDY_SCALE } from "../scene/FoldView";
+import FoldView from "../scene/FoldView";
 import { foldNetLayout } from "../geometry/netFold";
 import { renderLessonVisual } from "./lessonVisual";
 import { netStepPrompt } from "./netLessonGuide";
@@ -21,7 +21,7 @@ export function WorkshopNetIntroduction({
           layout={example}
           foldResult={foldNetLayout(example)}
           foldProgress={0}
-          studyScale={WORKSHOP_NET_STUDY_SCALE}
+          diagram
           readOnly
         />,
         visualTarget,

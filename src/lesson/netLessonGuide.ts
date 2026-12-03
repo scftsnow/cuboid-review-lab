@@ -1,6 +1,7 @@
+import { NET_DRAWING_INSTRUCTION } from "./workshopNetDrawing";
+
 const stepPrompts: Readonly<Record<string, string>> = {
-  intro:
-    "전개도는 입체도형의 면을 평면에 펼쳐 놓은 그림이에요. 점선은 접는 선이고 실선은 바깥쪽 둘레예요.",
+  intro: `전개도는 입체도형의 면을 평면에 펼쳐 놓은 그림이에요. ${NET_DRAWING_INSTRUCTION}`,
   observe:
     "전개도는 상자를 펼쳐 놓은 모양이에요. 아래 막대를 천천히 움직여 펼친 면들이 상자가 되는 모습을 봐요.",
   predict:

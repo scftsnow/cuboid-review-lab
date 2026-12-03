@@ -90,7 +90,7 @@ async function explanation(page: Page, act: () => Promise<void>, text: string, m
 }
 // prettier-ignore
 async function solidFlow(page: Page) {
- await expect(heading(page,"두 도형 살펴보기")).toBeVisible();await button(page,"다음 활동").tap();
+ await expect(heading(page,"두 도형 살펴보기")).toBeVisible();await button(page,"정육면체").tap();await button(page,"다음 활동").tap();
  const choices=page.getByRole("group",{name:"정답 고르기"});
  await choices.getByRole("button",{name:"그 외"}).tap();await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.")).toBeVisible();await button(page,"확인").tap();
  await explanation(page,()=>choices.getByRole("button",{name:"직육면체"}).tap(),"직사각형 여섯 면이에요.","정답입니다");await button(page,"확인").tap();
@@ -98,7 +98,7 @@ async function solidFlow(page: Page) {
  await cube.tap();await expect(cube).toHaveAttribute("aria-pressed","true");await expect(page.getByText("알맞은 이름을 하나 더 골라요.",{exact:true})).toBeVisible();
  await cube.tap();await expect(page.getByText("알맞은 이름을 하나 더 골라요.",{exact:true})).toBeVisible();
  await choices.getByRole("button",{name:"그 외"}).tap();await expect(page.getByText("도형을 다시 살펴보고 골라 보세요.")).toBeVisible();await button(page,"확인").tap();
- await explanation(page,()=>cuboid.tap(),"모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");await expect(page.locator('.workbench-tools button[aria-pressed="true"]')).toHaveCount(2);
+ await explanation(page,()=>cuboid.tap(),"모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");await expect(choices.locator('button[aria-pressed="true"]')).toHaveCount(2);
  await button(page,"확인").tap();
  for(const [problem,text] of [[3,"직사각형 여섯 면이 아니에요."],[4,"삼각형 면이 있는 기둥이에요."]] as const){await expect(page.getByText(`문제 ${problem} / 4`,{exact:true})).toBeVisible();await explanation(page,()=>choices.getByRole("button",{name:"그 외"}).tap(),text);await button(page,"확인").tap();}
  await verifyWorkshopPartTouches(page);

@@ -1,9 +1,4 @@
-import {
-  expect,
-  type CDPSession,
-  type Locator,
-  type Page,
-} from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import {
   isValidProgressMemberId,
   progressStorageKey,
@@ -18,7 +13,7 @@ import {
 import { expectCenteredCorrect, workshopResult } from "./workshopResult";
 import * as netDrawing from "../../src/lesson/workshopNetDrawing";
 import { workshopNetCases } from "../../src/lesson/workshopNetCases";
-import { buildNetMatchChallenges } from "../../src/lesson/workshopNetMatch";
+import { matchNetParts } from "./villageNetMatchFlow";
 import { foldNetLayout } from "../../src/geometry/netFold";
 // prettier-ignore
 type Exhibits=Record<string,unknown>;
@@ -131,12 +126,8 @@ async function classifyCandidates(page: Page, prefix: string): Promise<void> {
   }
 }
 
-// prettier-ignore
-async function matchParts(page:Page,topic:Topic):Promise<void> { const panel=page.locator("aside.workbench-panel"),board=page.locator(".workshop-topic-visual [data-pick-kind]"),cases=workshopNetCases(topic==="NET-C"?"cube":"cuboid"),challenges=cases.correspond; expect(challenges.map(({kind})=>kind)).toEqual(["edge","edge","vertex","vertex"]); for(const {layout,kind} of challenges){const challenge=buildNetMatchChallenges(layout,foldNetLayout(layout)).find((item)=>item.kind===kind); if(!challenge)throw new Error("NET_MATCH_CHALLENGE_MISSING"); await expect(panel.locator("[data-net-match-clue]")).toContainText(kind==="edge"?"겹치는 선분 한 개":"겹치는 점 두 개"); await expect(board).toBeVisible(); await expect(board.locator(".net-board[data-face-id]")).toHaveCount(layout.faces.length); await expect(panel.locator(".net-grid")).toHaveCount(0); await expect(panel.getByTestId("fold-slider")).toHaveCount(0); await expect(page.locator("[data-board-action], button.face-palette")).toHaveCount(0); for(const [index,id] of challenge.answerIds.entries()){await board.locator(`[data-part-id="${id}"]`).tap(); if(index+1<challenge.answerIds.length){await expect(board).toBeVisible(); await expect(workshopResult(page)).toHaveCount(0);}} const result=await expectCenteredCorrect(page); await expect(result).toContainText("겹쳐요."); await expect(board).toHaveCount(0); await result.getByRole("button",{name:"확인"}).tap();} }
-
 async function drawStroke(
   page: Page,
-  cdp: CDPSession,
   from: Point,
   to: Point,
   style: LineStyle,
@@ -156,18 +147,12 @@ async function drawStroke(
     },
     [from, to],
   );
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [points[0]],
-  });
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchMove",
-    touchPoints: [points[1]],
-  });
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
+  const anchor = page.locator("[data-net-draw-anchor]");
+  await page.touchscreen.tap(points[0].x, points[0].y);
+  await expect(anchor).toHaveAttribute("cx", String(from.x));
+  await expect(anchor).toHaveAttribute("cy", String(from.y));
+  await page.touchscreen.tap(points[1].x, points[1].y);
+  await expect(anchor).toHaveCount(0);
 }
 
 // prettier-ignore
@@ -181,14 +166,7 @@ async function drawMissingFaces(
   drawing: DrawingTask,
 ): Promise<void> {
   const grid = page.locator("[data-net-draw-grid]");
-  expect(netDrawing.drawingBounds()).toMatchObject({
-    left: 0,
-    top: 0,
-    right: 5,
-    bottom: 6,
-    width: 5,
-    height: 6,
-  });
+  await expect(grid).toHaveAttribute("viewBox", "-0.2 -0.2 7.4 8.4");
   await expect(grid).toBeVisible();
   await expect(grid).toBeInViewport({ ratio: 0.99 });
   const guides = grid.locator('[data-net-line="attachment"]');
@@ -222,17 +200,12 @@ async function drawMissingFaces(
       style: counts.get(key)! > 1 ? "dashed" : "solid",
     });
   }
-  const cdp = await page.context().newCDPSession(page);
-  try {
-    let index = 0;
-    for (const stroke of strokes.values()) {
-      await drawStroke(page, cdp, stroke.from, stroke.to, stroke.style);
-      await expect(grid.locator("[data-net-draw-stroke]")).toHaveCount(++index);
-      // prettier-ignore
-      await expect(grid.locator("[data-net-draw-stroke]").last()).toHaveAttribute("data-net-draw-stroke", stroke.style);
-    }
-  } finally {
-    await cdp.detach();
+  let index = 0;
+  for (const stroke of strokes.values()) {
+    await drawStroke(page, stroke.from, stroke.to, stroke.style);
+    await expect(grid.locator("[data-net-draw-stroke]")).toHaveCount(++index);
+    // prettier-ignore
+    await expect(grid.locator("[data-net-draw-stroke]").last()).toHaveAttribute("data-net-draw-stroke", stroke.style);
   }
   const confirm = page.locator('[data-net-draw-action="confirm"]');
   await Promise.all([
@@ -247,4 +220,4 @@ async function drawMissingFaces(
   await expect(page.locator(".fold-view[data-fold-state=closed]")).toHaveCount(1);
 }
 // prettier-ignore
-export async function verifyNetWorkshopFlow(page:Page,topic:Topic,memberId?:string):Promise<void> { await page.setViewportSize({width:1024,height:768}); const prefix=topic.toLowerCase(),activity=page.locator('section[aria-label="주제 학습"][data-topic="'+topic+'"]'),accepted=await activeMemberId(page); if(memberId!==undefined&&memberId!==accepted)throw new Error(NET_MEMBER_ID_INVALID); const exhibits=await readExhibits(page,accepted); await expect(activity).toHaveAttribute("data-step",prefix+"-intro"); await expect(page.locator(".fold-view")).toHaveAttribute("data-fold-state","flat"); await expect(activity.getByText(/점선은 접는 선/)).toBeVisible(); await expect(page.getByTestId("fold-slider")).toHaveCount(0); await activity.getByRole("button",{name:"다음 활동"}).tap(); await expect(activity).toHaveAttribute("data-step",prefix+"-observe"); await observeExamples(page); await classifyCandidates(page,prefix); await matchParts(page,topic); await expect(activity).toHaveAttribute("data-step",prefix+"-build"); const drawings=workshopNetCases(topic==="NET-C"?"cube":"cuboid").drawing; expect(drawings).toHaveLength(2); expect(new Set(drawings.map(({layout,missingFaces})=>JSON.stringify({layout,missingFaces}))).size).toBe(2); const drawnFolds:string[]=[]; for(let index=0;index<drawings.length;index++){const drawing=drawings[index]; await drawMissingFaces(page,drawing); const completed={...drawing.layout,faces:[...drawing.layout.faces,...drawing.missingFaces]},expected=foldNetLayout(completed); expect(expected.ok).toBe(true); const rendered=await page.locator('.fold-view [data-testid^="fold-face-"]').evaluateAll((nodes)=>nodes.map((node)=>`${node.getAttribute("data-testid")}=${node.getAttribute("data-correspondence-id")}`).sort()); expect(rendered).toEqual(expected.correspondence.faces.map(({faceId,foldedFaceId})=>`fold-face-${faceId}=${foldedFaceId}`).sort()); const folded=await foldSignature(page); expect(folded).not.toBe(""); drawnFolds.push(folded); if(index===0){await expect(workshopResult(page)).toHaveCount(0); await expect(page.getByRole("heading",{name:"박스 2개 획득"})).toHaveCount(0); const next=page.getByRole("dialog",{name:"문제 결과"}).filter({hasText:"다음 전개도도 그려 보세요."}); await expect(next).toBeVisible(); await next.getByRole("button",{name:"확인"}).tap(); await expect(page.locator("[data-net-draw-grid]")).toBeVisible();}} expect(new Set(drawnFolds).size).toBe(drawings.length); await expectCenteredCorrect(page); await acknowledge(page); await expect(page.getByRole("heading",{name:"박스 2개 획득"})).toBeVisible(); const saved=await readExhibits(page,accepted),other=topic==="NET-C"?"NET-R":"NET-C",last=drawings[1]; expect(saved[topic]).toEqual({...last.layout,faces:[...last.layout.faces,...last.missingFaces]}); expect(saved[other]).toEqual(exhibits[other]); }
+export async function verifyNetWorkshopFlow(page:Page,topic:Topic,memberId?:string):Promise<void> { await page.setViewportSize({width:1024,height:768}); const prefix=topic.toLowerCase(),activity=page.locator('section[aria-label="주제 학습"][data-topic="'+topic+'"]'),accepted=await activeMemberId(page); if(memberId!==undefined&&memberId!==accepted)throw new Error(NET_MEMBER_ID_INVALID); const exhibits=await readExhibits(page,accepted); await expect(activity).toHaveAttribute("data-step",prefix+"-intro"); await expect(page.locator(".fold-view[data-fold-diagram]")).toHaveAttribute("data-fold-state","flat"); await expect(activity.getByText(/부족한 면의 잘린 모서리를 실선으로, 접는 선을 점선으로 그려요/)).toBeVisible(); await expect(page.getByTestId("fold-slider")).toHaveCount(0); await activity.getByRole("button",{name:"다음 활동"}).tap(); await expect(activity).toHaveAttribute("data-step",prefix+"-observe"); await observeExamples(page); await classifyCandidates(page,prefix); await matchNetParts(page,topic); await expect(activity).toHaveAttribute("data-step",prefix+"-build"); const drawings=workshopNetCases(topic==="NET-C"?"cube":"cuboid").drawing; expect(drawings).toHaveLength(2); expect(new Set(drawings.map(({layout,missingFaces})=>JSON.stringify({layout,missingFaces}))).size).toBe(2); const drawnFolds:string[]=[]; for(let index=0;index<drawings.length;index++){const drawing=drawings[index]; await drawMissingFaces(page,drawing); const completed={...drawing.layout,faces:[...drawing.layout.faces,...drawing.missingFaces]},expected=foldNetLayout(completed); expect(expected.ok).toBe(true); const rendered=await page.locator('.fold-view [data-testid^="fold-face-"]').evaluateAll((nodes)=>nodes.map((node)=>`${node.getAttribute("data-testid")}=${node.getAttribute("data-correspondence-id")}`).sort()); expect(rendered).toEqual(expected.correspondence.faces.map(({faceId,foldedFaceId})=>`fold-face-${faceId}=${foldedFaceId}`).sort()); const folded=await foldSignature(page); expect(folded).not.toBe(""); drawnFolds.push(folded); if(index===0){await expect(workshopResult(page)).toHaveCount(0); await expect(page.getByRole("heading",{name:"박스 2개 획득"})).toHaveCount(0); const next=page.getByRole("dialog",{name:"문제 결과"}).filter({hasText:"다음 전개도도 그려 보세요."}); await expect(next).toBeVisible(); await next.getByRole("button",{name:"확인"}).tap(); await expect(page.locator("[data-net-draw-grid]")).toBeVisible();}} expect(new Set(drawnFolds).size).toBe(drawings.length); await expectCenteredCorrect(page); await acknowledge(page); await expect(page.getByRole("heading",{name:"박스 2개 획득"})).toBeVisible(); const saved=await readExhibits(page,accepted),other=topic==="NET-C"?"NET-R":"NET-C",last=drawings[1]; expect(saved[topic]).toEqual({...last.layout,faces:[...last.layout.faces,...last.missingFaces]}); expect(saved[other]).toEqual(exhibits[other]); }

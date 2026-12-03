@@ -41,13 +41,13 @@ const cubeSharedEdge: WorkshopDrawingCase = {
     kind: "cube",
     sideLengths: cubeSideLengths,
     faces: [
-      face("cube-shared-0", 2, 0),
-      face("cube-shared-1", 1, 1),
-      face("cube-shared-2", 2, 1),
-      face("cube-shared-3", 1, 2),
+      face("cube-shared-0", 3, 1),
+      face("cube-shared-1", 2, 2),
+      face("cube-shared-2", 3, 2),
+      face("cube-shared-3", 2, 3),
     ],
   },
-  missingFaces: [face("cube-shared-4", 0, 2), face("cube-shared-5", 0, 3)],
+  missingFaces: [face("cube-shared-4", 1, 3), face("cube-shared-5", 1, 4)],
 };
 
 const cuboidIndependent: WorkshopDrawingCase = {
@@ -55,15 +55,15 @@ const cuboidIndependent: WorkshopDrawingCase = {
     kind: "cuboid",
     sideLengths: cuboidSideLengths,
     faces: [
-      face("cuboid-independent-face-0", 1, 0, 3, 1),
-      face("cuboid-independent-face-1", 1, 1, 3, 2),
-      face("cuboid-independent-face-2", 1, 3, 3, 1),
-      face("cuboid-independent-face-3", 1, 4, 3, 2),
+      face("cuboid-independent-face-0", 2, 1, 3, 1),
+      face("cuboid-independent-face-1", 2, 2, 3, 2),
+      face("cuboid-independent-face-2", 2, 4, 3, 1),
+      face("cuboid-independent-face-3", 2, 5, 3, 2),
     ],
   },
   missingFaces: [
-    face("cuboid-independent-face-4", 0, 1, 1, 2),
-    face("cuboid-independent-face-5", 4, 4, 1, 2),
+    face("cuboid-independent-face-4", 1, 2, 1, 2),
+    face("cuboid-independent-face-5", 5, 5, 1, 2),
   ],
 };
 
@@ -72,15 +72,15 @@ const cuboidSharedEdge: WorkshopDrawingCase = {
     kind: "cuboid",
     sideLengths: cuboidSideLengths,
     faces: [
-      face("cuboid-shared-face-0", 1, 3, 3, 1),
-      face("cuboid-shared-face-1", 1, 4, 3, 2),
-      face("cuboid-shared-face-2", 0, 4, 1, 2),
-      face("cuboid-shared-face-3", 4, 4, 1, 2),
+      face("cuboid-shared-face-0", 2, 4, 3, 1),
+      face("cuboid-shared-face-1", 2, 5, 3, 2),
+      face("cuboid-shared-face-2", 1, 5, 1, 2),
+      face("cuboid-shared-face-3", 5, 5, 1, 2),
     ],
   },
   missingFaces: [
-    face("cuboid-shared-face-4", 1, 1, 3, 2),
-    face("cuboid-shared-face-5", 1, 0, 3, 1),
+    face("cuboid-shared-face-4", 2, 2, 3, 2),
+    face("cuboid-shared-face-5", 2, 1, 3, 1),
   ],
 };
 

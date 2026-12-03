@@ -111,14 +111,19 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   const soloSeed = await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("boxcraft.workshop.found-parts")));
   expect(soloSeed).toBe(false);
   await expectSolidReward(page, memberId, 0);
-  const examples = page.getByRole("group", { name: "도형 바꾸기" });
+  const panel = page.locator("aside.workbench-panel");
+  const examples = panel.getByRole("group", { name: "도형 바꾸기" });
   await expect(examples.getByRole("button")).toHaveText(["직육면체", "정육면체"]);
   await expect(button(page, "직육면체")).toHaveAttribute("aria-pressed", "true");
   const descriptions = page.locator(".workbench-controls p");
   await expect(descriptions.first()).toHaveText(/^직육면체는/);
   await expect(descriptions.nth(1)).toHaveText(/^정육면체는/);
-  await button(page, "다음 활동").tap();
-  const choices = page.getByRole("group", { name: "정답 고르기" });
+  const next = button(page, "다음 활동");
+  await expect(next).toBeDisabled();
+  await examples.getByRole("button", { name: "정육면체", exact: true }).tap();
+  await expect(next).toBeEnabled();
+  await next.tap();
+  const choices = panel.getByRole("group", { name: "정답 고르기" });
   await expect(choices.getByRole("button")).toHaveText(["직육면체", "정육면체", "그 외"]);
   await expect(examples).toHaveCount(0);
   await expect(button(page, "분류 제출")).toHaveCount(0);
@@ -139,7 +144,7 @@ test("1번 공방에서 네 도형을 분류하고 부위와 개수를 푼다", 
   await expect(page.getByText("문제 2 / 4", { exact: true })).toBeVisible();
   const cuboidAnswer = choices.getByRole("button", { name: "직육면체", exact: true });
   await checkExplanation(page, () => cuboidAnswer.tap(), "모든 면이 같은 정사각형이라 정육면체이자 직육면체예요.");
-  await expect(page.locator('.workbench-tools button[aria-pressed="true"]')).toHaveCount(2);
+  await expect(choices.locator('button[aria-pressed="true"]')).toHaveCount(2);
   await expectSolidReward(page, memberId, 0); await button(page, "확인").tap();
   for (const [problem, explanation] of [[3, "직사각형 여섯 면이 아니에요."], [4, "삼각형 면이 있는 기둥이에요."]] as const) {
     await expect(page.getByText(`문제 ${problem} / 4`, { exact: true })).toBeVisible();

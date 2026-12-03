@@ -109,6 +109,7 @@ function colorFamily(color: Color): ColorFamily {
 
 // prettier-ignore
 async function expectPairCount(activity: ReturnType<Page["locator"]>, found: number): Promise<void> {
+  await expect(activity.getByText(`찾은 밑면쌍 ${found}/3`, { exact: true })).toBeVisible();
   await expect(activity.getByTestId("faces-lesson")).toHaveAttribute("data-pair-count", String(found));
 }
 
