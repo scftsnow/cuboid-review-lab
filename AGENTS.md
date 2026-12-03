@@ -36,14 +36,14 @@ check:lines는 추적 여부와 무관하게 실제 파일 경로를 검사한�
 - npm run test:e2e는 터치 브라우저 시나리오를 실행한다.
 - npm run build는 정적 배포 산출물을 만든다.
 
-로컬 워크플로와 .github/workflows/pages.yml은 같은 검사 명령을 사용한다. 대표 위반이 없으면 npm run check와 npm run build는 0으로 종료된다.
+배포 담당자는 main에 반영하기 전에 npm run check, npm run test, 변경 범위의 npm run test:e2e와 npm run build를 로컬에서 실행한다. .github/workflows/pages.yml은 정적 빌드, 공개 산출물 확인과 Pages 게시를 수행한다.
 
 ## 6. 진단 규칙
 
 - 3D 초기화 실패는 WEBGL_INIT_FAILED와 화면 ID를 남기고 다시 열기 안내로 이어진다.
 - 저장 실패는 접근, 스키마, 쓰기 단계와 스키마 버전을 구별해 남긴다. 실패 시 현재 탭의 복습을 유지한다.
 - 오답은 학습 피드백으로 처리한다. 원문, 학생 식별값과 저장 본문은 로그에 쓰지 않는다.
-- 배포 워크플로는 검사, 정적 빌드, 배포 단계와 실제 HTTPS URL을 남긴다.
+- 배포 워크플로는 정적 빌드, 배포 단계와 실제 HTTPS URL을 남긴다. 제품 검사 결과는 배포 담당자가 로컬 실행 기록에 남긴다.
 
 ## 7. 확인 기록
 

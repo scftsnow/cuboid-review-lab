@@ -16,15 +16,15 @@
 
 ## 자동 검증과 실제 URL
 
-.github/workflows/pages.yml은 npm ci와 Playwright 브라우저 설치 뒤 npm run check, npm run test, npm run build, npm run test:e2e를 순서대로 실행한다. 빌드 산출물이 비어 있지 않은지 확인한 뒤 Pages 아티팩트를 올리고 배포한다. 배포 단계는 절대 HTTPS 주소를 검사하고 query와 fragment가 없는 deploymentUrl을 출력한다.
+배포 담당자는 같은 커밋에서 npm ci, npm run check, npm run test, npm run build와 변경 범위의 npm run test:e2e를 로컬에서 실행한다. 로컬 검사 후 main의 .github/workflows/pages.yml이 정적 번들을 빌드하고 공개 산출물 경로와 범위를 확인해 Pages에 올린다. 배포 단계는 query와 fragment가 없는 절대 HTTPS 주소를 deploymentUrl로 출력한다.
 
 | 출력          | 생산자                                 | 현재 값 |
 | ------------- | -------------------------------------- | ------- |
 | deploymentUrl | Pages 배포 단계의 URL 검사 출력        | 미확인  |
-| sourceCommit  | Pages 배포 단계의 커밋 출력            | 미확인  |
-| checks        | 검사·테스트·빌드·통합 테스트 단계 결과 | 미확인  |
+| sourceCommit  | main 워크플로 실행에 기록된 Git 커밋   | 미확인  |
+| localChecks   | 동일 커밋의 로컬 검사·테스트·빌드 결과 | 미확인  |
 
-각 값은 실제 워크플로 실행이 남긴 출력과 전체 로그, 종료 코드로 갱신한다. deploymentUrl이 없거나 HTTPS가 아니면 배포 완료로 기록하지 않는다. 한 번 발급된 주소를 문서에 고정하지 않고 매 배포의 출력을 사용한다.
+각 값은 실제 로컬 실행과 Pages 워크플로의 출력, 로그, 종료 코드로 갱신한다. deploymentUrl이 없거나 HTTPS가 아니면 배포 완료로 기록하지 않는다. 한 번 발급된 주소를 문서에 고정하지 않고 매 배포의 출력을 사용한다.
 
 ## 인쇄용 QR
 
@@ -57,10 +57,10 @@ QR 생성과 별개의 디코더로 인쇄용 PNG를 읽어 decodedUrl을 만든
 
 ## 판정 구분
 
-| 검증      | 범위                                                              | 현재 판정 |
-| --------- | ----------------------------------------------------------------- | --------- |
-| 자동 검증 | 워크플로의 검사·테스트·빌드·배포, 실제 URL, QR 생성과 독립 디코딩 | 미확인    |
-| 학교 실기 | 학교 와이파이와 태블릿에서 실행하는 여섯 단계                     | 미확인    |
+| 검증      | 범위                                                  | 현재 판정 |
+| --------- | ----------------------------------------------------- | --------- |
+| 자동 검증 | 로컬 검사·테스트, Pages 빌드·게시, 실제 URL과 QR 일치 | 미확인    |
+| 학교 실기 | 학교 와이파이와 태블릿에서 실행하는 여섯 단계         | 미확인    |
 
 두 판정은 별도로 기록한다. 자동 검증이 통과해도 학교 실기가 실행되지 않으면 실기 판정은 미확인으로 유지한다. deploymentUrl이 없거나 decodedUrl 불일치가 남으면 QR 사용과 실기 통과를 승인하지 않는다.
 
@@ -71,11 +71,11 @@ QR 생성과 별개의 디코더로 인쇄용 PNG를 읽어 decodedUrl을 만든
 ```text
 repository=scftsnow/cuboid-review-lab
 branch=main
-sourceCommit=<워크플로 출력>
+sourceCommit=<main 워크플로 실행의 Git 커밋>
 owner=<배포 승인 기록>
 workflow=.github/workflows/pages.yml
 deploymentUrl=<배포 단계 출력>
-checks=<검사·테스트·빌드·통합 테스트 결과>
+localChecks=<동일 커밋의 로컬 검사·테스트·빌드 결과>
 qrImagePath=<QR 생성 출력 qr_png>
 decodedUrl=<독립 디코더 결과>
 match=<decodedUrl === deploymentUrl>
@@ -86,7 +86,7 @@ schoolTablet=<여섯 단계 결과 또는 미확인>
 
 ## 남은 작업
 
-1. 배포 담당자가 scftsnow/cuboid-review-lab의 main 브랜치에서 .github/workflows/pages.yml을 실행한다.
+1. 배포 담당자가 로컬 검사에 통과한 커밋을 scftsnow/cuboid-review-lab의 main에 반영해 .github/workflows/pages.yml을 실행한다.
 2. 실제 실행 기록으로 저장소, 브랜치, sourceCommit, 담당자, 검사 결과와 deploymentUrl을 기록한다.
 3. 실제 deploymentUrl로 QR을 만들고 qrImagePath, decodedUrl, match를 기록한다.
 4. 학교 태블릿에서 여섯 단계를 실행하고 자동 검증과 분리해 결과를 기록한다.
