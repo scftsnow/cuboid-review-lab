@@ -11,6 +11,7 @@ import type {
 } from "../../src/village/fountainDraftStorage";
 
 import { countModelPixels, drag, project } from "./fountainBuilderTouch";
+import { verifyFountainCornerControls } from "./fountainCornerControls";
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const surface = (page: Page) => page.locator('canvas[data-mode="assembly"]');
@@ -72,16 +73,12 @@ export async function verifyFountainBuilder(
     .toBe(1);
   const [first] = (await draft(page, memberId)).placements;
 
-  const top = topOf(first);
-  const handle = top.clone().add(new Vector3(0, 0, first.size.depth / 2));
-  await drag(
+  await verifyFountainCornerControls(
     page,
-    await project(canvas, handle),
-    await project(canvas, handle.clone().add(new Vector3(0, 1.1, 0))),
+    canvas,
+    first,
+    async () => (await draft(page, memberId)).placements[0],
   );
-  await expect
-    .poll(async () => (await draft(page, memberId)).placements[0].size.height)
-    .toBe(first.size.height + 1);
   await button(page, "실행 취소").tap();
   await expect
     .poll(async () => (await draft(page, memberId)).placements[0].size.height)

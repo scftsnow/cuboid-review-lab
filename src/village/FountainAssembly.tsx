@@ -38,7 +38,7 @@ export function FountainAssembly({
   else if (editor.tool === "paint") instruction = "색칠할 박스 면을 누르세요.";
   else if (placementCount)
     instruction =
-      "박스를 드래그해서 옮기고, 파란 모서리와 꼭짓점을 끌어 크기를 바꾸세요.";
+      "박스를 끌어 옮기고, 파란 꼭짓점을 끌어 크기를 바꾸세요. 두 손가락으로 화면을 확대하거나 축소할 수 있어요.";
 
   function close() {
     if (

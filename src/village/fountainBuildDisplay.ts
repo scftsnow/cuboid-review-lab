@@ -1,25 +1,18 @@
 import {
-  BoxGeometry,
   DoubleSide,
   GridHelper,
-  Group,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
   Vector3,
-  type PerspectiveCamera,
   type Raycaster,
   type Scene,
 } from "three";
 import { FOUNTAIN_GRID } from "../geometry/fountainBuild";
-import { rotatedSize } from "../geometry/assemblyPlacement";
+import { createFountainCornerHandles } from "./fountainCornerHandles";
 import { WORKSHOP_FACES } from "../progress/workshopParts";
 import type { FountainBox } from "./fountainDraftStorage";
-import type {
-  FountainAxis,
-  FountainBuildView,
-  FountainHit,
-} from "./fountainInteraction";
+import type { FountainBuildView, FountainHit } from "./fountainInteraction";
 import {
   createFountainPartMesh,
   FOUNTAIN_PART_SCALE as SCALE,
@@ -31,7 +24,6 @@ const CELLS = FOUNTAIN_GRID.max.x + 1;
 export const FOUNTAIN_FLOOR_CENTER = ((CELLS - 1) * SCALE) / 2;
 const UNIT = { width: 1, height: 1, depth: 1 };
 const UP = { x: 0, y: 1, z: 0 };
-const HANDLE_AXES: readonly FountainAxis[] = ["x", "y", "z", "corner"];
 
 export function createFountainBuildDisplay(scene: Scene) {
   const floor = new Mesh(
@@ -44,25 +36,9 @@ export function createFountainBuildDisplay(scene: Scene) {
   grid.position.copy(floor.position).add(new Vector3(0, 0.002, 0));
   scene.add(floor, grid);
 
-  const handles = new Group();
-  handles.visible = false;
-  const handleGeometry = new BoxGeometry(0.105, 0.105, 0.105);
-  const handleMaterial = new MeshBasicMaterial({
-    color: 0x237ad3,
-    depthTest: false,
-    depthWrite: false,
-  });
-  const handleObjects = HANDLE_AXES.map((axis) => {
-    const mesh = new Mesh(handleGeometry, handleMaterial);
-    mesh.userData.resizeAxis = axis;
-    mesh.renderOrder = 3;
-    handles.add(mesh);
-    return mesh;
-  });
-  scene.add(handles);
+  const handles = createFountainCornerHandles(scene);
 
   const boxes = new Map<string, FountainPartMesh>();
-  let selectedId: string | null = null;
   let ghost: FountainPartMesh | null = null;
 
   function create(box: FountainBox, ghostMode: boolean) {
@@ -79,25 +55,6 @@ export function createFountainBuildDisplay(scene: Scene) {
     return mesh;
   }
 
-  function showHandles(box: FountainBox | undefined) {
-    const size = box && rotatedSize(box.size, box.rotation);
-    handles.visible = !!size;
-    if (!box || !size) return;
-    const { x, y, z } = box.origin;
-    const lo = new Vector3(x - 0.5, y - 0.5, z - 0.5);
-    const hi = lo.clone().add(new Vector3(size.width, size.height, size.depth));
-    const mid = lo.clone().lerp(hi, 0.5);
-    const points = [
-      new Vector3(hi.x, mid.y, hi.z),
-      new Vector3(mid.x, hi.y, hi.z),
-      new Vector3(hi.x, mid.y, mid.z),
-      hi,
-    ];
-    handleObjects.forEach((mesh, index) =>
-      mesh.position.copy(points[index]).multiplyScalar(SCALE),
-    );
-  }
-
   function sync(view: FountainBuildView) {
     const live = new Set(view.placements.map((box) => box.placementId));
     for (const [id, mesh] of boxes) {
@@ -112,12 +69,16 @@ export function createFountainBuildDisplay(scene: Scene) {
       positionFountainBox(current, box);
       current.updateFaces(box.faces ?? {});
     }
-    selectedId = view.selectedId;
-    showHandles(
-      view.tool === "move"
-        ? view.placements.find(({ placementId }) => placementId === selectedId)
-        : undefined,
+    const selected = view.placements.find(
+      ({ placementId }) => placementId === view.selectedId,
     );
+    const resized =
+      view.preview &&
+      !view.preview.failure &&
+      view.preview.box.placementId === view.selectedId
+        ? view.preview.box
+        : selected;
+    handles.show(view.tool === "move" ? resized : undefined);
     if (view.preview) {
       ghost ??= create(view.preview.box, true);
       ghost.object.visible = true;
@@ -129,48 +90,7 @@ export function createFountainBuildDisplay(scene: Scene) {
     scene.updateMatrixWorld(true);
   }
 
-  function projectedAxis(
-    axis: FountainAxis,
-    point: Vector3,
-    camera: PerspectiveCamera,
-    canvas: HTMLCanvasElement,
-  ) {
-    const direction = {
-      x: new Vector3(1, 0, 0),
-      y: new Vector3(0, 1, 0),
-      z: new Vector3(0, 0, 1),
-      corner: new Vector3(1, 1, 1),
-    }[axis];
-    const pixels = point
-      .clone()
-      .addScaledVector(direction, SCALE)
-      .project(camera)
-      .sub(point.clone().project(camera));
-    return {
-      x: (pixels.x * canvas.clientWidth) / 2,
-      y: (-pixels.y * canvas.clientHeight) / 2,
-    };
-  }
-
-  function hit(
-    ray: Raycaster,
-    camera: PerspectiveCamera,
-    canvas: HTMLCanvasElement,
-    ignore?: string,
-  ): FountainHit | null {
-    if (!ignore && selectedId && handles.visible) {
-      const control = ray.intersectObjects(handleObjects, false)[0];
-      if (control) {
-        const axis = control.object.userData.resizeAxis as FountainAxis;
-        return {
-          placementId: selectedId,
-          resize: {
-            axis,
-            pixels: projectedAxis(axis, control.point, camera, canvas),
-          },
-        };
-      }
-    }
+  function hit(ray: Raycaster, ignore?: string): FountainHit | null {
     const targets = [...boxes.entries()]
       .filter(([id]) => id !== ignore)
       .map(([, mesh]) => mesh.object.children[0]);
@@ -210,6 +130,7 @@ export function createFountainBuildDisplay(scene: Scene) {
   return {
     sync,
     hit,
+    handles,
     dispose() {
       for (const mesh of boxes.values()) mesh.dispose();
       ghost?.dispose();
@@ -217,8 +138,7 @@ export function createFountainBuildDisplay(scene: Scene) {
       floor.material.dispose();
       grid.geometry.dispose();
       grid.material.dispose();
-      handleGeometry.dispose();
-      handleMaterial.dispose();
+      handles.dispose();
     },
   };
 }

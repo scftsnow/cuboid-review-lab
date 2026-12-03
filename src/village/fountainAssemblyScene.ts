@@ -25,6 +25,7 @@ export type FountainCanvasMode = keyof typeof FOUNTAIN_SCENE_IDS;
 export type FountainAssemblySceneHandle = {
   setAssemblyView: (view: FountainBuildView) => void;
   zoomHall: (step: number) => void;
+  zoomAssembly: (factor: number) => void;
   showHallWork: (work: ClassroomWorkDetail | null) => void;
   hit: (x: number, y: number, ignore?: string) => FountainHit | null;
   rotate: (dx: number, dy: number) => void;
@@ -59,11 +60,13 @@ export function createFountainAssemblyScene(
   const pointer = new Vector2();
   let azimuth = 0.68;
   let elevation = 0.68;
+  let assemblyZoom = 1;
+  if (build) canvas.dataset.assemblyZoom = String(assemblyZoom);
   let frame = 0;
   let lastTime = 0;
 
   function aim() {
-    const distance = 6.9 / Math.min(1, camera.aspect);
+    const distance = 6.9 / (Math.min(1, camera.aspect) * assemblyZoom);
     camera.position.set(
       focus.x + distance * Math.sin(azimuth) * Math.cos(elevation),
       focus.y + distance * Math.sin(elevation),
@@ -83,6 +86,7 @@ export function createFountainAssemblyScene(
     camera.updateProjectionMatrix();
     aim();
     hall?.resize(w / h);
+    build?.handles.resize(camera, h);
   }
 
   function tick(time: number) {
@@ -108,15 +112,24 @@ export function createFountainAssemblyScene(
     setAssemblyView: (view) => build?.sync(view),
     showHallWork: (work) => hall?.show(work),
     zoomHall: (step) => hall?.zoom(step),
+    zoomAssembly(factor) {
+      if (!build || factor === 1) return;
+      assemblyZoom = Math.max(0.65, Math.min(2.2, assemblyZoom * factor));
+      canvas.dataset.assemblyZoom = String(assemblyZoom);
+      aim();
+    },
     hit(x, y, ignore) {
       if (!build) return null;
       const rect = canvas.getBoundingClientRect();
-      pointer.set(
-        ((x - rect.left) / rect.width) * 2 - 1,
-        -((y - rect.top) / rect.height) * 2 + 1,
-      );
+      const viewX = x - rect.left;
+      const viewY = y - rect.top;
+      const corner =
+        !ignore &&
+        build.handles.hit(viewX, viewY, rect.width, rect.height, camera);
+      if (corner) return corner;
+      pointer.set((viewX / rect.width) * 2 - 1, -(viewY / rect.height) * 2 + 1);
       ray.setFromCamera(pointer, camera);
-      return build.hit(ray, camera, canvas, ignore);
+      return build.hit(ray, ignore);
     },
     rotate(dx, dy) {
       if (hall) {
@@ -131,6 +144,7 @@ export function createFountainAssemblyScene(
       cancelAnimationFrame(frame);
       observer.disconnect();
       canvas.removeEventListener("webglcontextlost", contextLost);
+      if (build) delete canvas.dataset.assemblyZoom;
       build?.dispose();
       hall?.dispose();
       renderer.dispose();

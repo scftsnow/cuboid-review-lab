@@ -8,6 +8,8 @@ import {
 } from "./fountainAssemblyScene";
 import type { FountainBuildView, FountainPointer } from "./fountainInteraction";
 
+import { createFountainPinch } from "./fountainPinch";
+
 type Gesture = {
   id: number;
   x: number;
@@ -36,6 +38,7 @@ export function FountainAssemblyCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const handleRef = useRef<FountainAssemblySceneHandle | null>(null);
   const gesture = useRef<Gesture | null>(null);
+  const pinch = useRef(createFountainPinch());
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
@@ -46,6 +49,7 @@ export function FountainAssemblyCanvas({
     setReady(false);
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const touchGesture = pinch.current;
     const handle = createFountainAssemblyScene(canvas, mode, () => {
       setFailed(true);
       setReady(false);
@@ -56,6 +60,7 @@ export function FountainAssemblyCanvas({
       handle?.dispose();
       handleRef.current = null;
       gesture.current = null;
+      touchGesture.reset();
     };
   }, [mode, retry]);
 
@@ -73,8 +78,26 @@ export function FountainAssemblyCanvas({
 
   function start(event: PointerEvent<HTMLCanvasElement>) {
     const handle = handleRef.current;
-    if (!handle || gesture.current || event.button !== 0) return;
+    if (!handle || event.button !== 0) return;
     const { clientX: x, clientY: y, pointerId: id } = event;
+    if (
+      mode === "assembly" &&
+      event.pointerType === "touch" &&
+      pinch.current.start(id, { x, y })
+    ) {
+      if (gesture.current && !gesture.current.orbit)
+        onGesture?.({
+          phase: "cancel",
+          hit: null,
+          dx: 0,
+          dy: 0,
+          dragged: false,
+        });
+      gesture.current = null;
+      event.currentTarget.setPointerCapture(id);
+      return;
+    }
+    if (gesture.current) return;
     const hit = handle.hit(x, y);
     const orbit =
       mode === "hall" ||
@@ -95,12 +118,23 @@ export function FountainAssemblyCanvas({
 
   function update(
     event: PointerEvent<HTMLCanvasElement>,
-    phase: FountainPointer["phase"],
+    phase: Exclude<FountainPointer["phase"], "start">,
   ) {
     const handle = handleRef.current;
+    if (!handle) return;
+    const { clientX: x, clientY: y, pointerId: id } = event;
+    const scale =
+      mode === "assembly" && event.pointerType === "touch"
+        ? pinch.current.update(id, phase, { x, y })
+        : undefined;
+    if (scale !== undefined) {
+      handle.zoomAssembly(scale);
+      if (phase !== "move" && event.currentTarget.hasPointerCapture(id))
+        event.currentTarget.releasePointerCapture(id);
+      return;
+    }
     const active = gesture.current;
-    if (!handle || !active || active.id !== event.pointerId) return;
-    const { clientX: x, clientY: y } = event;
+    if (!active || active.id !== id) return;
     const dx = x - active.x;
     const dy = y - active.y;
     const dragged = Math.hypot(dx, dy) >= 5;
@@ -154,6 +188,7 @@ export function FountainAssemblyCanvas({
         onPointerMove={(event) => update(event, "move")}
         onPointerUp={(event) => update(event, "end")}
         onPointerCancel={(event) => update(event, "cancel")}
+        onLostPointerCapture={(event) => update(event, "cancel")}
       />
       {build?.preview && (
         <span

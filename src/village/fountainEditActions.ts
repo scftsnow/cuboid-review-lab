@@ -91,27 +91,31 @@ export function boxAfterResize(
   dx: number,
   dy: number,
 ): FountainBox {
-  const { pixels, axis } = control;
+  const { pixels } = control;
   const squared = pixels.x ** 2 + pixels.y ** 2;
   if (squared < 1) return box;
   const delta = Math.round((dx * pixels.x + dy * pixels.y) / squared);
   const resize = (value: number) => Math.max(1, Math.min(6, value + delta));
-  const rotated = box.rotation % 2 === 1;
+  const size = {
+    width: resize(box.size.width),
+    height: resize(box.size.height),
+    depth: resize(box.size.depth),
+  };
+  if (
+    size.width === box.size.width &&
+    size.height === box.size.height &&
+    size.depth === box.size.depth
+  )
+    return box;
+  const previous = rotatedSize(box.size, box.rotation)!;
+  const next = rotatedSize(size, box.rotation)!;
   return {
     ...box,
-    size: {
-      width:
-        axis === "corner" || axis === (rotated ? "z" : "x")
-          ? resize(box.size.width)
-          : box.size.width,
-      height:
-        axis === "corner" || axis === "y"
-          ? resize(box.size.height)
-          : box.size.height,
-      depth:
-        axis === "corner" || axis === (rotated ? "x" : "z")
-          ? resize(box.size.depth)
-          : box.size.depth,
+    size,
+    origin: {
+      ...box.origin,
+      x: box.origin.x + (control.x < 0 ? previous.width - next.width : 0),
+      z: box.origin.z + (control.z < 0 ? previous.depth - next.depth : 0),
     },
   };
 }

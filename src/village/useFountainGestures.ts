@@ -140,7 +140,7 @@ export function useFountainGestures({
         : event.hit?.drop
           ? boxAtDrop(operation.box, event.hit.drop, operation.offset)
           : null;
-    if (!box) {
+    if (!box || (operation.kind === "resize" && box === operation.box)) {
       setPreview(null);
       return;
     }

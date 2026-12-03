@@ -7,13 +7,14 @@ type Point = { x: number; y: number };
 export async function project(
   canvas: Locator,
   position: Vector3,
+  zoom = 1,
 ): Promise<Point> {
   const box = (await canvas.boundingBox())!;
   const aspect = box.width / box.height;
   const camera = new PerspectiveCamera(46, aspect, 0.01, 100);
   const azimuth = 0.68;
   const elevation = 0.68;
-  const distance = 6.9 / Math.min(aspect, 1);
+  const distance = 6.9 / (Math.min(aspect, 1) * zoom);
   const center = new Vector3(2.1, 0.45, 2.1);
   camera.position
     .copy(center)
