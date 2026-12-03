@@ -1,0 +1,98 @@
+.fountain-hall {
+  grid-template-rows: max-content minmax(0, 1fr);
+}
+
+.fountain-hall__toolbar {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 2fr) 1fr;
+  align-items: center;
+  gap: clamp(0.25rem, 1.2vw, 0.8rem);
+  min-width: 0;
+}
+
+.fountain-hall__toolbar h2 {
+  margin: 0;
+}
+
+.fountain-hall__toolbar .fountain-hall__header {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.55rem;
+  padding: 0.2rem;
+  background: transparent;
+  color: inherit;
+  text-align: center;
+}
+
+.fountain-hall__toolbar .fountain-hall__author {
+  color: #e3c28e;
+  font-size: 0.85rem;
+}
+
+.fountain-hall__actions,
+.fountain-hall__zoom {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.3rem;
+}
+
+.fountain-hall__actions {
+  justify-self: end;
+}
+
+.fountain-hall__actions button {
+  white-space: nowrap;
+}
+
+.fountain-hall .fountain-hall__stage {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.fountain-hall .fountain-hall__model {
+  grid-row: 1;
+  min-height: 0;
+}
+
+.fountain-hall__model .fountain-canvas-wrap,
+.fountain-hall .fountain-hall__model canvas {
+  min-height: 0;
+}
+
+.fountain-hall__arrow {
+  align-self: center;
+}
+
+.fountain-hall__zoom {
+  position: absolute;
+  z-index: 2;
+  top: 0.55rem;
+  right: 0.55rem;
+}
+
+.fountain-hall__gesture {
+  position: absolute;
+  bottom: 0.7rem;
+  left: 50%;
+  margin: 0;
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.25rem;
+  transform: translateX(-50%);
+  background: #fef3de;
+  color: #352c25;
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+@media (max-width: 710px) {
+  .fountain-hall__toolbar {
+    grid-template-columns: minmax(3rem, 0.85fr) minmax(0, 1.3fr) auto;
+  }
+  .fountain-hall__actions button {
+    padding-inline: 0.25rem;
+    font-size: 0.76rem;
+    white-space: normal;
+  }
+}

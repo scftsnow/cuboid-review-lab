@@ -1,13 +1,14 @@
 import { useState } from "react";
 import type { ClassroomSession } from "../classroom/classroomContract";
-import type { ClassroomWorkSummary } from "../classroom/classroomWorkContract";
+import type {
+  ClassroomWorkDetail,
+  ClassroomWorkSummary,
+} from "../classroom/classroomWorkContract";
 import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
 import { FountainAssembly } from "./FountainAssembly";
 import { FountainHall } from "./FountainHall";
-import { FountainPartEditor } from "./FountainPartEditor";
-import "./fountainEditor.css";
 
-type View = "hall" | "assembly" | "edit" | "registered";
+type View = "hall" | "assembly" | "registered";
 
 export function VillageFountain({
   session,
@@ -21,6 +22,7 @@ export function VillageFountain({
   onClose: () => void;
 }) {
   const [view, setView] = useState<View>(initialView);
+  const [work, setWork] = useState<ClassroomWorkDetail>();
   const [registeredWork, setRegisteredWork] =
     useState<ClassroomWorkSummary | null>(null);
   const parts =
@@ -28,15 +30,14 @@ export function VillageFountain({
       ? readWorkshopRewardLedger(session.id).parts
       : [];
   const openHall = () => setView("hall");
-  if (view === "edit" && parts.length > 0)
-    return <FountainPartEditor parts={parts} onClose={openHall} />;
   if (view === "assembly" && canAssemble)
     return (
       <FountainAssembly
-        key={session.id}
+        key={work?.workId ?? session.id}
         parts={parts}
         session={session}
-        onClose={initialView === "assembly" ? onClose : openHall}
+        work={work}
+        onClose={!work && initialView === "assembly" ? onClose : openHall}
         onRegistered={(work) => {
           setRegisteredWork(work);
           setView("registered");
@@ -50,7 +51,7 @@ export function VillageFountain({
         aria-label="작품 등록 완료"
       >
         <div className="fountain-hall__confirmation">
-          <h2>작품을 등록했어요!</h2>
+          <h2>{work ? "작품을 수정했어요!" : "작품을 등록했어요!"}</h2>
           <p>{registeredWork.title}</p>
           <div className="fountain-hall__actions">
             <button
@@ -76,11 +77,19 @@ export function VillageFountain({
       session={session}
       initialWork={registeredWork}
       onClose={onClose}
-      onEdit={parts.length > 0 ? () => setView("edit") : undefined}
+      onEdit={
+        canAssemble
+          ? (detail) => {
+              setWork(detail);
+              setView("assembly");
+            }
+          : undefined
+      }
       onAssemble={
         canAssemble
           ? () => {
               setRegisteredWork(null);
+              setWork(undefined);
               setView("assembly");
             }
           : undefined

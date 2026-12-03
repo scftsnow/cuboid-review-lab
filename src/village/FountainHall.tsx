@@ -9,8 +9,9 @@ import type {
   ClassroomWorkSummary,
 } from "../classroom/classroomWorkContract";
 import { FountainAssemblyCanvas } from "./FountainAssemblyCanvas";
+import { FountainHallHeader } from "./FountainHallHeader";
 import "./fountainAssembly.css";
-
+import "./fountainHall.css";
 export const FOUNTAIN_HALL_TURN_RADIANS_PER_SECOND = 0.22;
 
 export function nextFountainHallIndex(
@@ -29,7 +30,7 @@ type FountainHallProps = {
   session: ClassroomSession;
   initialWork?: ClassroomWorkSummary | null;
   onClose: () => void;
-  onEdit?: () => void;
+  onEdit?: (work: ClassroomWorkDetail) => void;
   onAssemble?: () => void;
 };
 
@@ -47,6 +48,7 @@ export function FountainHall({
   const [errorKind, setErrorKind] = useState<HallErrorKind>("retry");
   const [detailLoading, setDetailLoading] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [zoom, setZoom] = useState(0);
 
   function handleLoadError(error: unknown) {
     const code = error instanceof Error ? error.message : "";
@@ -128,38 +130,17 @@ export function FountainHall({
     const next = nextFountainHallIndex(works.length, index, delta);
     if (next === null || next === index) return;
     setIndex(next);
+    setZoom(0);
   }
 
   return (
     <section className="fountain-hall" data-testid="fountain-hall">
-      <h2 className="fountain-hall__title">작품 전시장</h2>
-      <div className="fountain-hall__actions">
-        {onEdit && (
-          <button
-            type="button"
-            className="fountain-assembly__control"
-            onClick={onEdit}
-          >
-            내 박스 꾸미기
-          </button>
-        )}
-        {onAssemble && (
-          <button
-            type="button"
-            className="fountain-assembly__control"
-            onClick={onAssemble}
-          >
-            조립 시작
-          </button>
-        )}
-        <button
-          type="button"
-          className="fountain-assembly__control"
-          onClick={onClose}
-        >
-          닫기
-        </button>
-      </div>
+      <FountainHallHeader
+        work={selected}
+        onNew={onAssemble}
+        onEdit={onEdit && detail?.canEdit ? () => onEdit(detail) : undefined}
+        onClose={onClose}
+      />
       {status === "error" ? (
         <>
           <div role="alert" className="fountain-hall__error">
@@ -191,20 +172,6 @@ export function FountainHall({
       ) : null}
       {selected ? (
         <>
-          <div className="fountain-hall__header" aria-live="polite">
-            <strong
-              className="fountain-hall__title"
-              data-testid="fountain-work-title"
-            >
-              {selected.title}
-            </strong>
-            <span
-              className="fountain-hall__author"
-              data-testid="fountain-work-author"
-            >
-              {selected.authorName}
-            </span>
-          </div>
           <div className="fountain-hall__stage">
             <button
               type="button"
@@ -223,7 +190,36 @@ export function FountainHall({
               data-state={sceneState}
               data-turn-rate={FOUNTAIN_HALL_TURN_RADIANS_PER_SECOND}
             >
-              <FountainAssemblyCanvas mode="hall" currentWork={detail} />
+              <FountainAssemblyCanvas
+                mode="hall"
+                currentWork={detail}
+                zoom={zoom}
+              />
+              <div
+                className="fountain-hall__zoom"
+                role="group"
+                aria-label="작품 크기"
+              >
+                <button
+                  type="button"
+                  className="fountain-assembly__control"
+                  disabled={!detail || zoom === 5}
+                  onClick={() => setZoom(zoom + 1)}
+                >
+                  + 확대
+                </button>
+                <button
+                  type="button"
+                  className="fountain-assembly__control"
+                  disabled={!detail || zoom === -3}
+                  onClick={() => setZoom(zoom - 1)}
+                >
+                  − 축소
+                </button>
+              </div>
+              <p className="fountain-hall__gesture">
+                드래그해서 작품을 돌려 보세요.
+              </p>
               {detailLoading ? (
                 <p className="fountain-assembly__preview" data-state="valid">
                   작품을 불러오는 중…

@@ -9,6 +9,7 @@ import {
   MeshBasicMaterial,
   SRGBColorSpace,
 } from "three";
+import { rotatedSize, type PlacedPart } from "../geometry/assemblyPlacement";
 import {
   WORKSHOP_FACES,
   type WorkshopFace,
@@ -189,4 +190,21 @@ export function applyFountainPartPlacement(
     z * FOUNTAIN_PART_SCALE,
   );
   mesh.object.rotation.y = quarterTurn * (Math.PI / 2);
+}
+
+export function positionFountainBox(
+  mesh: FountainPartMesh,
+  box: PlacedPart,
+): void {
+  const size = rotatedSize(box.size, box.rotation);
+  if (!size) return;
+  const { width, height, depth } = box.size;
+  const { x, y, z } = box.origin;
+  mesh.object.scale.set(width, height, depth);
+  mesh.object.rotation.y = box.rotation * (Math.PI / 2);
+  mesh.object.position.set(
+    (x + (size.width - 1) / 2) * FOUNTAIN_PART_SCALE,
+    (y + (size.height - 1) / 2) * FOUNTAIN_PART_SCALE,
+    (z + (size.depth - 1) / 2) * FOUNTAIN_PART_SCALE,
+  );
 }
