@@ -26,12 +26,35 @@ function startupError(error: unknown, stage: HostStartupStage, code: "TUNNEL_NOT
   const diagnosticCode = typeof value === "string" && /^(?:E[A-Z0-9_]+|ERR_[A-Z0-9_]+|SQLITE_[A-Z0-9_]+|TUNNEL_NOT_READY)$/.test(value) ? value : "UNKNOWN";
   return Object.assign(new Error(`${code}: ${stage} (${diagnosticCode})`), { name: "TeacherHostStartError", code, stage, diagnosticCode });
 }
-// prettier-ignore
-function listen(server: Server, port: number): Promise<number> {
+function listen(
+  server: Server,
+  port: number,
+  allowPortFallback = false,
+): Promise<number> {
   return new Promise((resolve, reject) => {
-    const onError = (error: Error) => reject(error);
-    server.once("error", onError);
-    server.listen(port, TEACHER_LOOPBACK_HOST, () => { server.off("error", onError); const address = server.address(); if (!address || typeof address === "string") return reject(new Error("TEACHER_HOST_START_FAILED: invalid listener address")); resolve(address.port); });
+    const attempt = (candidate: number, canFallback: boolean) => {
+      const onError = (error: Error & { code?: string }) => {
+        server.off("error", onError);
+        if (canFallback && error.code === "EADDRINUSE") {
+          attempt(0, false);
+          return;
+        }
+        reject(error);
+      };
+      server.once("error", onError);
+      server.listen(candidate, TEACHER_LOOPBACK_HOST, () => {
+        server.off("error", onError);
+        const address = server.address();
+        if (!address || typeof address === "string") {
+          reject(
+            new Error("TEACHER_HOST_START_FAILED: invalid listener address"),
+          );
+          return;
+        }
+        resolve(address.port);
+      });
+    };
+    attempt(port, allowPortFallback);
   });
 }
 // prettier-ignore
@@ -126,7 +149,7 @@ export async function startTeacherHost(
       handler(teacherRoutes, createTeacherAssetHandler(config.staticRoot)),
     );
     startupStage = "teacher-listener";
-    const teacherPort = await listen(teacherServer, config.teacherPort);
+    const teacherPort = await listen(teacherServer, config.teacherPort, true);
     const studentRoutes = createClassroomRoutes({
       directory,
       share,
