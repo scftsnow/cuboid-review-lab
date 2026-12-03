@@ -10,6 +10,7 @@ import {
   type Proof,
 } from "../classroomInviteContract.js";
 import { classroomError } from "./classroomErrors.js";
+import { shortInvitePath } from "./studentInviteRedirect.js";
 
 const INVITE_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
@@ -33,6 +34,7 @@ type InviteRecord = {
   classroomId: string;
   runId: string;
   expiresAt: number;
+  studentUrl: string;
 };
 
 function isFreshNonce(nonce: string) {
@@ -120,7 +122,9 @@ export function createClassroomShare({
         code: "CLASSROOM_FORBIDDEN",
       };
     const studentUrl = buildInviteQrUrl(studentPageUrl, envelope);
-    const qrDataUrl = await QRCode.toDataURL(studentUrl);
+    const shortUrl = new URL(shortInvitePath + inviteCode, currentRun.origin)
+      .href;
+    const qrDataUrl = await QRCode.toDataURL(shortUrl);
     if (run !== currentRun || run.state !== "ready")
       return {
         state: "unavailable" as const,
@@ -136,6 +140,7 @@ export function createClassroomShare({
       classroomId: active.classroomId,
       runId: currentRun.runId,
       expiresAt,
+      studentUrl,
     });
     return { state: "ready" as const, studentUrl, qrDataUrl, expiresAt };
   }
@@ -174,5 +179,14 @@ export function createClassroomShare({
     return active;
   }
 
-  return { setRun, issue, probe, requireInvite };
+  function resolveStudentInvite(code: string) {
+    try {
+      requireInvite(code);
+      return invites.get(code)?.studentUrl;
+    } catch {
+      return undefined;
+    }
+  }
+
+  return { setRun, issue, probe, requireInvite, resolveStudentInvite };
 }

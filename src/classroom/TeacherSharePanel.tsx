@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import "./teacherSharePanel.css";
 
 type ShareResponse =
   | { state: "starting" }
@@ -94,45 +95,48 @@ export function TeacherSharePanel({
   }
 
   return (
-    <section aria-labelledby="teacher-share-title">
-      <h2 id="teacher-share-title">학생 초대</h2>
-      {ready && response.state === "ready" ? (
-        <div>
-          <img src={response.qrDataUrl} alt="학생 입장 QR 코드" />
-          <p>
-            <a href={response.studentUrl}>{response.studentUrl}</a>
-          </p>
-          <p>만료 시각: {new Date(expiresAt).toLocaleString()}</p>
-          <button type="button" onClick={copyInvite}>
-            초대 링크 복사
-          </button>
-          {copyState?.invitationKey === invitationKey &&
-            copyState.status === "copied" && (
-              <p role="status">초대 링크를 복사했어요.</p>
-            )}
-          {copyState?.invitationKey === invitationKey &&
-            copyState.status === "failed" && (
-              <p role="alert">
-                링크를 복사하지 못했어요. 링크를 직접 선택해 복사해 주세요.
-              </p>
-            )}
-        </div>
-      ) : response.state === "starting" ? (
-        <p role="status">학생 초대를 준비하고 있어요.</p>
-      ) : response.state === "unavailable" ? (
-        <div>
+    <details className="teacher-share-dock" open>
+      <summary>학생 초대</summary>
+      <section className="teacher-share-panel" aria-label="학생 초대">
+        {ready && response.state === "ready" ? (
+          <div>
+            <img src={response.qrDataUrl} alt="학생 입장 QR 코드" />
+            <p>
+              <a href={response.studentUrl}>{response.studentUrl}</a>
+            </p>
+            <p>만료 시각: {new Date(expiresAt).toLocaleString()}</p>
+            <button type="button" onClick={copyInvite}>
+              초대 링크 복사
+            </button>
+            {copyState?.invitationKey === invitationKey &&
+              copyState.status === "copied" && (
+                <p role="status">초대 링크를 복사했어요.</p>
+              )}
+            {copyState?.invitationKey === invitationKey &&
+              copyState.status === "failed" && (
+                <p role="alert">
+                  링크를 복사하지 못했어요. 링크를 직접 선택해 복사해 주세요.
+                </p>
+              )}
+          </div>
+        ) : response.state === "starting" ? (
+          <p role="status">학생 초대를 준비하고 있어요.</p>
+        ) : response.state === "unavailable" ? (
+          <div>
+            <p role="alert">
+              학생 초대를 사용할 수 없어요. 인터넷 연결을 확인해 주세요.
+            </p>
+            <button type="button" onClick={onRetry}>
+              학생 초대 다시 시도
+            </button>
+          </div>
+        ) : (
           <p role="alert">
-            학생 초대를 사용할 수 없어요. 인터넷 연결을 확인해 주세요.
+            초대가 만료되었거나 응답을 확인할 수 없어요. 새 초대를 준비해
+            주세요.
           </p>
-          <button type="button" onClick={onRetry}>
-            학생 초대 다시 시도
-          </button>
-        </div>
-      ) : (
-        <p role="alert">
-          초대가 만료되었거나 응답을 확인할 수 없어요. 새 초대를 준비해 주세요.
-        </p>
-      )}
-    </section>
+        )}
+      </section>
+    </details>
   );
 }

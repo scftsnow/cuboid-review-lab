@@ -87,6 +87,7 @@
     .workbench-complete,
     .village-welcome,
     .teacher-progress-dialog,
+    .teacher-share-panel,
     .fountain-hall,
     .fountain-hall__confirmation
   ) {
@@ -133,7 +134,8 @@
     .village button:not([aria-label="면 색칠"]),
     .classroom-card button,
     .teacher-progress-dialog button,
-    .teacher-progress-trigger
+    .teacher-progress-trigger,
+    .teacher-share-panel button
   ) {
   --button-top: #e7dfc8;
   --button-base: #b8ad93;

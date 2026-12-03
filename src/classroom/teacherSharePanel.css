@@ -1,0 +1,71 @@
+.teacher-share-dock {
+  position: fixed;
+  inset-block-start: calc(max(0.75rem, env(safe-area-inset-top, 0px)) + 3.3rem);
+  inset-inline-end: max(0.75rem, env(safe-area-inset-right, 0px));
+  z-index: 20;
+  color: #392c23;
+  font-size: 0.92rem;
+}
+
+.teacher-share-dock > summary {
+  width: max-content;
+  min-height: 44px;
+  margin-inline-start: auto;
+  border: 2px solid #f4d299;
+  border-radius: 0.45rem;
+  padding: 0.55rem 0.75rem;
+  color: #fff1d6;
+  background: #24453b;
+  box-shadow: 0 3px #122c2c66;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.teacher-share-dock :is(summary, button, a):focus-visible {
+  outline: 3px solid #2b7862;
+  outline-offset: 2px;
+}
+
+.teacher-share-panel {
+  width: min(18rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 8rem);
+  margin-block-start: 0.4rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 2px solid #f4d299;
+  border-radius: 0.45rem;
+  padding: 0.75rem;
+  background: #fff1d6;
+  box-shadow: 0 6px 16px #122c2c59;
+  color-scheme: light;
+}
+
+.teacher-share-panel img {
+  display: block;
+  width: min(100%, 15rem);
+  height: auto;
+  margin-inline: auto;
+}
+
+.teacher-share-panel p {
+  margin: 0.45rem 0;
+}
+
+.teacher-share-panel a {
+  display: block;
+  overflow: hidden;
+  color: #18467a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.teacher-share-panel button {
+  min-height: 44px;
+  border: 1px solid #a78050;
+  border-radius: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  color: #392c23;
+  background: #f4d299;
+  cursor: pointer;
+}

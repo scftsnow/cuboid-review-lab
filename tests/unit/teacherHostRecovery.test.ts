@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ let root: string;
 let closeHost: (() => Promise<void>) | undefined;
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await closeHost?.();
   closeHost = undefined;
   if (root) await rm(root, { recursive: true, force: true });
@@ -21,6 +23,7 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
   root = await mkdtemp(join(tmpdir(), "boxcraft-host-test-"));
   await mkdir(join(root, "teacher"));
   await writeFile(join(root, "teacher/index.html"), "teacher");
+  const qr = vi.spyOn(QRCode, "toDataURL");
   let origin = "";
   let recovered = false;
   let failedProofs = 0;
@@ -81,12 +84,22 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
   expect(original).toEqual({ state: "unavailable", code: "TUNNEL_NOT_READY" });
   expect(failedProofs).toBeGreaterThan(0);
   recovered = true;
-  await vi.waitFor(async () => {
-    const share = await post("share", { token: session.token });
-    expect(share).toMatchObject({
-      state: "ready",
-      qrDataUrl: expect.stringMatching(/^data:image/),
-    });
+  const share = await post("share", { token: session.token });
+  expect(share).toMatchObject({
+    state: "ready",
+    qrDataUrl: expect.stringMatching(/^data:image/),
   });
   expect(gatewayFailures).toBeGreaterThan(1);
+  const short = new URL(String(qr.mock.lastCall?.[0]));
+  expect(short.href.length).toBeLessThan(90);
+  expect(short.pathname).toMatch(/^\/i\/[A-Za-z0-9_-]{32}$/);
+  const redirect = await fetch(new URL(short.pathname, origin), {
+    redirect: "manual",
+  });
+  expect(redirect.status).toBe(302);
+  expect(redirect.headers.get("location")).toBe(share.studentUrl);
+  const invalid = await fetch(new URL("/i/" + "A".repeat(32), origin), {
+    redirect: "manual",
+  });
+  expect(invalid.status).toBe(410);
 });

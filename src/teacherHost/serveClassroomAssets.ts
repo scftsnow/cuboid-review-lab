@@ -29,7 +29,12 @@ const MIME_TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-const STATIC_PREFIXES = ["/teacher/", "/assets/", "/village-assets/"];
+const STATIC_PREFIXES = [
+  "/teacher/",
+  "/assets/",
+  "/village-assets/",
+  "/fonts/",
+];
 
 function decodePath(pathname: string): string | null {
   let decoded: string;

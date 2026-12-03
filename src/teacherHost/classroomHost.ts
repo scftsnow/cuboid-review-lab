@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { attachClassroomPresenceSocket } from "../classroom/server/classroomPresenceSocket.js";
 import { createClassroomDirectory } from "../classroom/server/classroomDirectory.js";
 import { createClassroomRoutes } from "../classroom/server/classroomRoutes.js";
+import { createStudentInviteRedirect } from "../classroom/server/studentInviteRedirect.js";
 import { createClassroomShare } from "../classroom/server/classroomShare.js";
 import { openClassroomStore } from "../classroom/server/classroomStore.js";
 // prettier-ignore
@@ -38,11 +39,14 @@ async function closeServer(server: Server | null) { if (server?.listening) await
 const localOrigin = (port: number) => `http://${TEACHER_LOOPBACK_HOST}:${port}`;
 function handler(
   routes: ReturnType<typeof createClassroomRoutes>,
-  assets?: ReturnType<typeof createTeacherAssetHandler>,
+  beforeRoute?: (
+    request: IncomingMessage,
+    response: ServerResponse,
+  ) => boolean | Promise<boolean>,
 ) {
   return (request: IncomingMessage, response: ServerResponse) => {
     void (async () => {
-      if (assets && (await assets(request, response))) return;
+      if (beforeRoute && (await beforeRoute(request, response))) return;
       routes(request, response, () => {
         response.writeHead(404, { "Cache-Control": "no-store" });
         response.end();
@@ -121,7 +125,12 @@ export async function startTeacherHost(
       mode: "public",
       allowedOrigin: config.studentPageOrigin,
     });
-    studentServer = createServer(handler(studentRoutes));
+    studentServer = createServer(
+      handler(
+        studentRoutes,
+        createStudentInviteRedirect(share.resolveStudentInvite),
+      ),
+    );
     startupStage = "student-listener";
     const studentPort = await listen(studentServer, config.studentPort);
     const teacherOrigin = localOrigin(teacherPort);
