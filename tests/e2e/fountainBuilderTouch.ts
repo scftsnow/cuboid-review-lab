@@ -69,7 +69,10 @@ export async function countModelPixels(page: Page, canvas: Locator) {
     const context = copy.getContext("2d")!;
     context.drawImage(image, 0, 0);
     const { data } = context.getImageData(0, 0, copy.width, copy.height);
-    const [r, g, b] = data;
+    const topBackground = Math.floor(copy.height / 10);
+    const sideBackground = Math.floor(copy.width / 10);
+    const backgroundIndex = (topBackground * copy.width + sideBackground) * 4;
+    const [r, g, b] = data.subarray(backgroundIndex, backgroundIndex + 3);
     let pixels = 0;
     for (let index = 0; index < data.length; index += 4) {
       const difference =
