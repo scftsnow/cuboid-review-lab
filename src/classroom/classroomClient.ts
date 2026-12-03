@@ -209,15 +209,18 @@ export function readClassroomProgress(
   );
 }
 
-export async function listClassroomWorks(
-  token: string,
+export async function classroomRequest<T>(
+  action: string,
+  payload: object,
   signal?: AbortSignal,
-): Promise<ClassroomWorkListResponse> {
-  const target = activeRemoteTarget();
-  return post<ClassroomWorkListResponse>(
+) {
+  return post<T>(action, payload, activeRemoteTarget(), signal);
+}
+
+export function listClassroomWorks(token: string, signal?: AbortSignal) {
+  return classroomRequest<ClassroomWorkListResponse>(
     CLASSROOM_WORK_ROUTES.list,
     { token },
-    target,
     signal,
   );
 }
@@ -230,19 +233,17 @@ export function registerClassroomWork(
   const route = request.workId
     ? CLASSROOM_WORK_ROUTES.update
     : CLASSROOM_WORK_ROUTES.register;
-  return post(route, { token, ...request }, activeRemoteTarget(), signal);
+  return classroomRequest(route, { token, ...request }, signal);
 }
 
-export async function getClassroomWork(
+export function getClassroomWork(
   token: string,
   workId: string,
   signal?: AbortSignal,
-): Promise<ClassroomWorkGetResponse> {
-  const target = activeRemoteTarget();
-  return post<ClassroomWorkGetResponse>(
+) {
+  return classroomRequest<ClassroomWorkGetResponse>(
     CLASSROOM_WORK_ROUTES.detail,
     { token, workId },
-    target,
     signal,
   );
 }

@@ -3,11 +3,13 @@ import {
   getClassroomWork,
   listClassroomWorks,
 } from "../../src/classroom/classroomClient";
+import { deleteClassroomWork } from "../../src/classroom/classroomWorkDelete";
 import { setActiveStudentConnection } from "../../src/classroom/classroomPresenceClient";
 
 const expiredWorkRequests = [
   ["list", () => listClassroomWorks("student-token")],
   ["detail", () => getClassroomWork("student-token", "work-1")],
+  ["delete", () => deleteClassroomWork("student-token", "work-1")],
 ] as const;
 
 describe("expired student gallery requests", () => {

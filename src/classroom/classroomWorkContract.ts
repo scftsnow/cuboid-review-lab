@@ -7,6 +7,7 @@ export const CLASSROOM_WORK_ROUTES = {
   update: "work-update",
   list: "work-list",
   detail: "work-detail",
+  delete: "work-delete",
 } as const;
 type UnknownRecord = Record<string, unknown>;
 export type ClassroomWorkPartSnapshot = {
@@ -37,6 +38,7 @@ export type ClassroomWorkDetail = ClassroomWorkSummary & {
   placements: readonly ClassroomWorkPlacement[];
   canEdit?: boolean;
 };
+export type ClassroomWorkDeleteResponse = { deleted: true };
 export type ClassroomWorkListResponse = {
   works: readonly ClassroomWorkSummary[];
 };

@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { deleteGalleryWork } from "./classroomGalleryActions";
 import { Vector3 } from "three";
 import type {
   ClassroomWorkDetail,
@@ -226,6 +227,11 @@ export async function verifyFountainBuilder(
     "분수대 수정 작품",
     "분수대 둘째 작품",
   ]);
+  await page.getByTestId("fountain-next-work").tap();
+  await deleteGalleryWork(page, "분수대 둘째 작품");
+  await expect(page.getByTestId("fountain-work-title")).toHaveText(
+    "분수대 수정 작품",
+  );
   await button(page, "닫기").tap();
   await page.setViewportSize(window);
   return created.workId;

@@ -120,10 +120,11 @@ export function createClassroomRoutes({
       allow: ["vite", "teacher", "public"],
       run: directory.getClassroomWork,
     },
+    // prettier-ignore
+    [CLASSROOM_WORK_ROUTES.delete]: { allow: ["vite", "teacher", "public"], run: directory.deleteClassroomWork },
   };
   const adminRoutes = [
     [CLASSROOM_ADMIN_ROUTES.rename, directory.renameClassroom],
-    [CLASSROOM_ADMIN_ROUTES.deleteWork, directory.deleteClassroomWork],
     [CLASSROOM_ADMIN_ROUTES.kickStudent, directory.kickStudent],
   ] as const;
   if (mode !== "public")
@@ -185,6 +186,7 @@ export function createClassroomRoutes({
       CLASSROOM_WORK_ROUTES.register,
       CLASSROOM_WORK_ROUTES.list,
       CLASSROOM_WORK_ROUTES.detail,
+      CLASSROOM_WORK_ROUTES.delete,
     ]) {
       const route = routes[name];
       if (route) {

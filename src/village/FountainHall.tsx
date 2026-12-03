@@ -8,11 +8,11 @@ import type {
   ClassroomWorkDetail,
   ClassroomWorkSummary,
 } from "../classroom/classroomWorkContract";
-import { FountainAssemblyCanvas } from "./FountainAssemblyCanvas";
+import { FountainHallViewer } from "./FountainHallViewer";
+import { deleteClassroomWork } from "../classroom/classroomWorkDelete";
 import { FountainHallHeader } from "./FountainHallHeader";
 import "./fountainAssembly.css";
 import "./fountainHall.css";
-export const FOUNTAIN_HALL_TURN_RADIANS_PER_SECOND = 0.22;
 export function nextFountainHallIndex(
   count: number,
   current: number,
@@ -49,6 +49,8 @@ export function FountainHall({
   const [errorKind, setErrorKind] = useState<HallErrorKind>("retry");
   const [reloadToken, setReloadToken] = useState(0);
   const [zoom, setZoom] = useState(0);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   function handleLoadError(error: unknown) {
     const code = error instanceof Error ? error.message : "";
@@ -74,10 +76,7 @@ export function FountainHall({
         const initialIndex = response.works.findIndex(
           ({ workId }) => workId === initialWork?.workId,
         );
-        const next =
-          initialWork && initialIndex === -1
-            ? [initialWork, ...response.works]
-            : response.works;
+        const next = response.works;
         setWorks(next);
         setIndex(Math.max(0, initialIndex));
         setStatus(next.length === 0 ? "empty" : "ready");
@@ -119,9 +118,13 @@ export function FountainHall({
   }, [session.token, works, index, status]);
 
   const selected = status === "ready" ? (works[index] ?? null) : null;
+  const currentWork =
+    detail && detail.workId === selected?.workId ? detail : null;
+  const canDelete =
+    currentWork && (session.role === "teacher" || currentWork.canEdit === true);
   const edit =
-    onEdit && detail?.canEdit
-      ? { label: "내 작품 수정", action: () => onEdit(detail) }
+    onEdit && currentWork?.canEdit
+      ? { label: "내 작품 수정", action: () => onEdit(currentWork) }
       : onEditPart
         ? { label: "내 박스 꾸미기", action: onEditPart }
         : undefined;
@@ -131,6 +134,36 @@ export function FountainHall({
     if (next === null || next === index) return;
     setIndex(next);
     setZoom(0);
+    setDeleteError(null);
+  }
+
+  async function deleteWork() {
+    if (
+      !currentWork ||
+      !canDelete ||
+      deleting ||
+      !window.confirm(`'${currentWork.title}' 작품을 삭제할까요?`)
+    )
+      return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteClassroomWork(session.token, currentWork.workId);
+      const remaining = works.filter(
+        ({ workId }) => workId !== currentWork.workId,
+      );
+      setWorks(remaining);
+      setIndex(Math.max(0, Math.min(index, remaining.length - 1)));
+      setDetail(null);
+      setZoom(0);
+      if (remaining.length === 0) setStatus("empty");
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error ? error.message : "작품을 삭제하지 못했어요.",
+      );
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -170,77 +203,17 @@ export function FountainHall({
           <span>이 학급에 처음 작품을 등록해 보세요.</span>
         </div>
       ) : null}
-      {selected ? (
-        <>
-          <div className="fountain-hall__stage">
-            <button
-              type="button"
-              className="fountain-hall__arrow"
-              data-testid="fountain-prev-work"
-              data-direction="previous"
-              aria-label="이전 작품"
-              onClick={() => move(-1)}
-            >
-              ‹
-            </button>
-            <div
-              className="fountain-hall__model"
-              data-testid="fountain-readonly-scene"
-              data-mode="hall"
-              data-state={
-                detail ? "ready" : status === "error" ? "error" : "loading"
-              }
-              data-turn-rate={FOUNTAIN_HALL_TURN_RADIANS_PER_SECOND}
-            >
-              <FountainAssemblyCanvas
-                mode="hall"
-                currentWork={detail}
-                zoom={zoom}
-              />
-              <div
-                className="fountain-hall__zoom"
-                role="group"
-                aria-label="작품 크기"
-              >
-                <button
-                  type="button"
-                  className="fountain-assembly__control"
-                  disabled={!detail || zoom === 5}
-                  onClick={() => setZoom(zoom + 1)}
-                >
-                  + 확대
-                </button>
-                <button
-                  type="button"
-                  className="fountain-assembly__control"
-                  disabled={!detail || zoom === -3}
-                  onClick={() => setZoom(zoom - 1)}
-                >
-                  − 축소
-                </button>
-              </div>
-              <p className="fountain-hall__gesture">
-                드래그해서 작품을 돌려 보세요.
-              </p>
-              {!detail ? (
-                <p className="fountain-assembly__preview" data-state="valid">
-                  작품을 불러오는 중…
-                </p>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              className="fountain-hall__arrow"
-              data-testid="fountain-next-work"
-              data-direction="next"
-              aria-label="다음 작품"
-              onClick={() => move(1)}
-            >
-              ›
-            </button>
-          </div>
-        </>
-      ) : null}
+      {selected && (
+        <FountainHallViewer
+          detail={currentWork}
+          zoom={zoom}
+          onZoom={setZoom}
+          onMove={move}
+          onDelete={canDelete ? () => void deleteWork() : undefined}
+          deleting={deleting}
+          deleteError={deleteError}
+        />
+      )}
     </section>
   );
 }

@@ -7,7 +7,12 @@ test("updates only an owned work and keeps the owner's other saved work", () => 
   const directory = createClassroomDirectory(":memory:");
   try {
     const room = { className: "같은 반", avatarId: "hero" };
-    directory.create({ ...room, name: "선생님" });
+    const teacher = directory.create({ ...room, name: "선생님" });
+    const otherTeacher = directory.create({
+      ...room,
+      className: "다른 반",
+      name: "다른 교사",
+    });
     const author = joinAfterClearingWorkshops(directory, {
       ...room,
       name: "작성자",
@@ -87,6 +92,29 @@ test("updates only an owned work and keeps the owner's other saved work", () => 
         ],
       }),
     ).toThrow(expect.objectContaining({ status: 400 }));
+    const target = { workId: first.workId };
+    for (const token of [visitor.token, otherTeacher.token]) {
+      expect(() => directory.deleteClassroomWork({ token, ...target })).toThrow(
+        expect.objectContaining({ status: 404 }),
+      );
+    }
+    expect(
+      directory.deleteClassroomWork({ token: author.token, ...target }),
+    ).toEqual({ deleted: true });
+    expect(
+      directory
+        .listClassroomWorks({ token: teacher.token })
+        .works.map(({ workId }) => workId),
+    ).toEqual([second.workId]);
+    expect(
+      directory.deleteClassroomWork({
+        token: teacher.token,
+        workId: second.workId,
+      }),
+    ).toEqual({ deleted: true });
+    expect(directory.listClassroomWorks({ token: author.token }).works).toEqual(
+      [],
+    );
   } finally {
     directory.close();
   }

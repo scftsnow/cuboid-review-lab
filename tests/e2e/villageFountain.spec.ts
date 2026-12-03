@@ -155,7 +155,7 @@ test("분수대: 박스 열 개 획득부터 같은 학급 전시까지", async 
  const workId=await verifyFountainBuilder(page,member,token);
  const viewer=await joinStudent(page,saved.className,"구름");expect((await ledger(page,viewer.member)).count).toBe(0);await copyLedger(page,member,viewer.member);await page.evaluate((entry)=>localStorage.setItem("boxcraft.classroom.student.v1",JSON.stringify(entry)),viewer.entry);
  await enterSaved(page,poseRef);await walkFountain(page,cdp,poseRef,"작품 전시장 열기");await expect(button(page,"조립 시작")).toHaveCount(0);await button(page,"작품 전시장 열기").tap();
- await expect(page.getByTestId("fountain-readonly-scene")).toHaveAttribute("data-state","ready");await expect(button(page,"내 작품 수정")).toHaveCount(0);await expect(button(page,"새 작품 만들기")).toHaveCount(0);
+ await expect(page.getByTestId("fountain-readonly-scene")).toHaveAttribute("data-state","ready");await expect(button(page,"내 작품 수정")).toHaveCount(0);await expect(page.getByRole("button",{name:/작품 삭제/})).toHaveCount(0);await expect(button(page,"새 작품 만들기")).toHaveCount(0);
  const update=await page.request.post("/api/classroom/work-update",{data:{token:viewer.token,workId}});expect(update.status()).toBe(403);
  const outsider=(await (await page.request.post("/api/classroom/create",{data:{className:"다른학급",name:"구름",avatarId:"robot"}})).json()) as {token:string};const blocked=await page.request.post("/api/classroom/work-detail",{data:{token:outsider.token,workId}});expect(blocked.status()).toBe(401);
 });

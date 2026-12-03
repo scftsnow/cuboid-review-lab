@@ -2,89 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { ClassroomSession } from "./classroomContract";
 import { readClassroomProgress } from "./classroomClient";
 import { TeacherClassroomAdmin } from "./TeacherClassroomAdmin";
-import type {
-  StudentProgressRow,
-  WorkshopProgress,
-} from "./classroomProgressContract";
-import { getWorkshopStepLabel } from "./classroomProgressProjection";
-import { TOPICS, TOPIC_ORDER, requiredQuizIds } from "../lesson/topics";
+import type { StudentProgressRow } from "./classroomProgressContract";
+import { TeacherStudentRow } from "./TeacherStudentRow";
+import { postClassroomAdmin } from "./classroomAdminClient";
 import "./teacherProgress.css";
-
-type ProgressStatus = "학습 전" | "진행 중" | "완료";
-
-function workshopStatus(workshop: WorkshopProgress): ProgressStatus {
-  const total = requiredQuizIds(workshop.topicId).length;
-  const confirmed = workshop.confirmedQuizIds.length;
-  if (total > 0 && confirmed >= total) {
-    return "완료";
-  }
-  if (workshop.stepId !== null || confirmed > 0) {
-    return "진행 중";
-  }
-  return "학습 전";
-}
-
-function completedWorkshopCount(row: StudentProgressRow): number {
-  return row.workshops.filter((workshop) => workshopStatus(workshop) === "완료")
-    .length;
-}
-
-function WorkshopDetails({ row }: { row: StudentProgressRow }) {
-  return (
-    <details>
-      <summary>세부 단계 보기</summary>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">공방</th>
-            <th scope="col">현재 단계</th>
-            <th scope="col">진행 상태</th>
-          </tr>
-        </thead>
-        <tbody>
-          {TOPIC_ORDER.map((topicId) => {
-            const workshop = row.workshops.find(
-              (candidate) => candidate.topicId === topicId,
-            );
-            if (workshop === undefined) {
-              return null;
-            }
-            const total = requiredQuizIds(topicId).length;
-            const confirmed = workshop.confirmedQuizIds.length;
-            const status = workshopStatus(workshop);
-            const step =
-              workshop.stepId === null
-                ? "학습 전"
-                : getWorkshopStepLabel(workshop.stepId);
-            return (
-              <tr key={topicId}>
-                <td>{TOPICS[topicId].titleKo}</td>
-                <td>{step}</td>
-                <td>{`${status} · 확인 ${confirmed}/${total}`}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </details>
-  );
-}
-
-function StudentRow({ row }: { row: StudentProgressRow }) {
-  const completed = completedWorkshopCount(row);
-  return (
-    <li>
-      <h3>{row.name}</h3>
-      <p>{`완료한 공방 ${completed}/${TOPIC_ORDER.length}`}</p>
-      <progress
-        value={completed}
-        max={TOPIC_ORDER.length}
-        aria-label={`${row.name} 완료 공방 수`}
-      />
-      <WorkshopDetails row={row} />
-    </li>
-  );
-}
 
 export function TeacherProgress({ session }: { session: ClassroomSession }) {
   const isTeacher = session.role === "teacher";
@@ -94,14 +15,38 @@ export function TeacherProgress({ session }: { session: ClassroomSession }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [pendingKick, setPendingKick] = useState<string | null>(null);
+  const [kickFeedback, setKickFeedback] = useState<{
+    message: string;
+    error?: boolean;
+  } | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
-  const handleStudentKicked = (memberId: string) => {
-    setStudents((current) =>
-      current.filter((student) => student.id !== memberId),
-    );
-    setReloadKey((current) => current + 1);
-  };
+  async function kickStudent(student: StudentProgressRow) {
+    if (pendingKick || !window.confirm(`${student.name} 학생을 강퇴할까요?`))
+      return;
+    setPendingKick(student.id);
+    setKickFeedback(null);
+    try {
+      const result = await postClassroomAdmin("kickStudent", {
+        token: session.token,
+        memberId: student.id,
+      });
+      if (result?.kicked !== true)
+        throw new Error("학생 강퇴를 확인하지 못했어요.");
+      setStudents((current) => current.filter(({ id }) => id !== student.id));
+      setReloadKey((current) => current + 1);
+      setKickFeedback({ message: `${student.name} 학생을 강퇴했어요.` });
+    } catch (error) {
+      setKickFeedback({
+        message:
+          error instanceof Error ? error.message : "학생을 강퇴하지 못했어요.",
+        error: true,
+      });
+    } finally {
+      setPendingKick(null);
+    }
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -193,12 +138,12 @@ export function TeacherProgress({ session }: { session: ClassroomSession }) {
             닫기
           </button>
         </header>
-        <TeacherClassroomAdmin
-          session={session}
-          students={students}
-          onStudentKicked={handleStudentKicked}
-          open={open}
-        />
+        <TeacherClassroomAdmin session={session} />
+        {kickFeedback && (
+          <p role={kickFeedback.error ? "alert" : "status"}>
+            {kickFeedback.message}
+          </p>
+        )}
         {loading && !loaded ? (
           <p role="status">학생 진행도를 불러오는 중이에요.</p>
         ) : null}
@@ -219,7 +164,12 @@ export function TeacherProgress({ session }: { session: ClassroomSession }) {
         {students.length > 0 ? (
           <ul>
             {students.map((row) => (
-              <StudentRow key={row.id} row={row} />
+              <TeacherStudentRow
+                key={row.id}
+                row={row}
+                kickDisabled={pendingKick !== null}
+                onKick={() => void kickStudent(row)}
+              />
             ))}
           </ul>
         ) : null}

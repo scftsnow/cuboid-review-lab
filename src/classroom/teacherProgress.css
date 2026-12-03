@@ -99,22 +99,38 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.teacher-progress-dialog li h3 {
-  margin: 0 0 0.35rem;
+.teacher-student-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+  align-items: center;
+  gap: clamp(0.25rem, 1.2vw, 0.75rem);
+  white-space: nowrap;
+}
+
+.teacher-student-row h3 {
+  overflow: hidden;
+  margin: 0;
   color: #24453b;
   font-size: 1rem;
   font-weight: 900;
+  text-overflow: ellipsis;
 }
-.teacher-progress-dialog li p {
-  margin-top: 0.25rem;
+
+.teacher-student-row span {
   color: #5d4636;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
+  font-weight: 750;
 }
-.teacher-progress-dialog progress {
-  width: 100%;
-  max-width: 22rem;
-  accent-color: #2b7862;
+
+.teacher-progress-dialog .teacher-student-row button {
+  padding-inline: clamp(0.3rem, 1vw, 0.65rem);
+  font-size: 0.82rem;
 }
+
+.teacher-student-row button:last-child {
+  color: #932d21;
+}
+
 .teacher-progress-dialog table {
   width: 100%;
   margin-top: 0.85rem;
@@ -145,5 +161,8 @@
     width: min(calc(100% - 0.9rem), 42rem);
     max-height: calc(100dvh - 1rem);
     padding: 0.85rem;
+  }
+  .teacher-progress-dialog li {
+    padding-inline: 0.4rem;
   }
 }

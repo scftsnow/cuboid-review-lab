@@ -2,6 +2,10 @@
   grid-template-rows: max-content minmax(0, 1fr);
 }
 
+#root:has(.fountain-hall) :is(.teacher-progress-trigger, .teacher-share-dock) {
+  visibility: hidden;
+}
+
 .fountain-hall__toolbar {
   display: grid;
   grid-template-columns: 1fr minmax(0, 2fr) 1fr;
@@ -95,4 +99,27 @@
     font-size: 0.76rem;
     white-space: normal;
   }
+}
+
+.fountain-hall__delete {
+  position: absolute;
+  z-index: 2;
+  right: 0.55rem;
+  bottom: 0.55rem;
+  display: grid;
+  justify-items: end;
+  gap: 0.35rem;
+}
+
+.fountain-hall__delete p {
+  max-width: min(13rem, 45vw);
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.25rem;
+  background: #fff1e6;
+  color: #8e271b;
+}
+
+.fountain-hall__delete button {
+  color: #8e271b;
 }

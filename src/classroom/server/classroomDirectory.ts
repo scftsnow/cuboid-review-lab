@@ -159,8 +159,7 @@ export function createClassroomDirectory(
     return admission.renameRoom(teacher.roomKey, form.className);
   }
   function deleteClassroomWork(form: Form) {
-    authenticate(form.token, "teacher");
-    return workResult(() => works.deleteClassroomWork(form));
+    return work(form, works.deleteClassroomWork);
   }
   function kickStudent(form: Form) {
     const teacher = authenticate(form.token, "teacher");

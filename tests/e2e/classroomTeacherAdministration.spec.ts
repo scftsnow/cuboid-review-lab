@@ -2,10 +2,14 @@ import { allWorkshopsCompleted } from "../fixtures/allWorkshopsCompleted";
 import { expect, test, type Page } from "@playwright/test";
 import { once } from "node:events";
 import WebSocket from "ws";
-
+import { observeVillagePose } from "./villageFountainWalk";
+import {
+  deleteWorkFromTeacherGallery,
+  expectCompactStudentCard,
+  expectGalleryWorkIds,
+} from "./classroomGalleryActions";
 type Session = { id: string; token: string; className: string };
 type WorkSummary = { workId: string; title: string };
-type WorkList = { works: WorkSummary[] };
 type StudentList = { students: Array<{ id: string; name: string }> };
 
 const part = { id: "box-a", dimensions: { width: 1, height: 2, depth: 1 } };
@@ -28,7 +32,7 @@ test.use({ screenshot: "only-on-failure", trace: "off", video: "off" });
 test.describe("교사 학급 관리", () => {
   test.skip(({ browserName }) => browserName !== "chromium");
   test("교사가 현재 학급 이름·작품·학생만 관리한다", async ({ browser }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(180_000);
     const context = await browser.newContext({
       hasTouch: true,
       reducedMotion: "reduce",
@@ -36,6 +40,7 @@ test.describe("교사 학급 관리", () => {
     });
     const teacher = await context.newPage();
     teacher.setDefaultTimeout(10_000);
+    const pose = observeVillagePose(teacher);
     const suffix = Date.now().toString(36);
     const className = `반${suffix.slice(-5)}`;
     const renamed = `별${suffix.slice(-5)}`;
@@ -104,7 +109,7 @@ test.describe("교사 학급 관리", () => {
       avatarId: "hero",
     });
     expect(liveSession.response.ok()).toBeTruthy();
-    const pose = { area: "village", x: 0, z: 0, yaw: 0 };
+    const presencePose = { area: "village", x: 0, z: 0, yaw: 0 };
     const origin = new URL(teacher.url()).origin;
     const socket = new WebSocket(
       new URL("/api/classroom/presence", origin.replace(/^http/, "ws")),
@@ -183,33 +188,28 @@ test.describe("교사 학급 관리", () => {
       });
       expect(foreignKick.response.status()).toBe(404);
 
-      const deleteButton = management.getByRole("button", {
-        name: "작품 삭제 삭제할 작품",
-      });
-      teacher.once("dialog", (confirmation) => confirmation.accept());
-      const deleteRequest = teacher.waitForResponse(
-        (response) =>
-          response.url().endsWith("/api/classroom/work-delete") &&
-          response.request().method() === "POST",
+      await expect(
+        management.getByRole("button", { name: /작품 삭제/ }),
+      ).toHaveCount(0);
+      await deleteWorkFromTeacherGallery(
+        teacher,
+        pose,
+        "삭제할 작품",
+        "남길 작품",
       );
-      await deleteButton.tap();
-      const deleteResponse = await deleteRequest;
-      expect(deleteResponse.status()).toBe(200);
-      expect(await deleteResponse.json()).toEqual({ deleted: true });
-      const remainingWorks = await post<WorkList>(teacher, "work-list", {
-        token: teacherSession.token,
-      });
-      expect(remainingWorks.body.works.map(({ workId }) => workId)).toEqual([
+      await teacherProgress.tap();
+      await expectGalleryWorkIds(teacher, teacherSession.token, [
         keptWork.body.workId,
       ]);
-      const foreignWorks = await post<WorkList>(teacher, "work-list", {
-        token: foreignTeacher.body.token,
-      });
-      expect(foreignWorks.body.works.map(({ workId }) => workId)).toContain(
+      await expectGalleryWorkIds(teacher, foreignTeacher.body.token, [
         foreignWork.body.workId,
-      );
+      ]);
 
-      const kickButton = management.getByRole("button", {
+      const card = dialog
+        .getByRole("listitem")
+        .filter({ hasText: liveStudent });
+      await expectCompactStudentCard(card);
+      const kickButton = card.getByRole("button", {
         name: `강퇴 ${liveStudent}`,
       });
       const kickedMessage = once(socket, "message");
@@ -233,15 +233,16 @@ test.describe("교사 학급 관리", () => {
       expect(closeCode).toBe(1008);
       const revokedPresence = await post(teacher, "presence", {
         token: liveSession.body.token,
-        ...pose,
+        ...presencePose,
       });
       expect([401, 403]).toContain(revokedPresence.response.status());
       const survivingPresence = await post(teacher, "presence", {
         token: sameRoomStudent.body.token,
-        ...pose,
+        ...presencePose,
       });
       expect(survivingPresence.response.ok()).toBeTruthy();
     } finally {
+      pose.dispose();
       socket.close();
       await context.close();
     }

@@ -93,7 +93,7 @@ export function createClassroomWorkStore(
     "SELECT work_id, snapshot, room_key AS roomKey, member_id AS memberId FROM classroom_works WHERE work_id = ?",
   );
   const deleteWork = db.prepare(
-    "DELETE FROM classroom_works WHERE work_id = ? AND room_key = ?",
+    "DELETE FROM classroom_works WHERE work_id = ? AND room_key = ? AND (? = 1 OR member_id = ?)",
   );
 
   function activeMember(form: Form): Member {
@@ -213,19 +213,24 @@ export function createClassroomWorkStore(
 
   function deleteClassroomWork(form: Form): { deleted: true } {
     const member = activeMember(form);
-    if (member.role !== "teacher")
-      throw storeError(
-        "CLASSROOM_FORBIDDEN",
-        "교사만 작품을 삭제할 수 있어요.",
-        403,
-      );
+    if (member.role !== "teacher" && member.role !== "student")
+      throw storeError("CLASSROOM_FORBIDDEN", "작품을 삭제할 권한이 없어요.");
     const workId = workIdOf(form.workId);
     if (workId === null)
       throw storeError("INVALID_PARTS", "작품을 확인할 수 없어요.");
-    if (Number(deleteWork.run(workId, member.roomKey).changes) !== 1)
+    if (
+      Number(
+        deleteWork.run(
+          workId,
+          member.roomKey,
+          Number(member.role === "teacher"),
+          member.id,
+        ).changes,
+      ) !== 1
+    )
       throw storeError(
         "CLASSROOM_FORBIDDEN",
-        "이 학급의 작품이 아니에요.",
+        "삭제할 수 있는 작품을 찾지 못했어요.",
         404,
       );
     return { deleted: true };
