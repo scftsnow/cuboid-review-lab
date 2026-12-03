@@ -148,7 +148,7 @@ jobs:
 
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: [build, student-browser, teacher-host]
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
