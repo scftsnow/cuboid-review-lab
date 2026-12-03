@@ -12,6 +12,7 @@ type ShareResponse =
 
 type TeacherSharePanelProps = {
   response: ShareResponse;
+  onRetry: () => void;
 };
 
 const MAX_TIMEOUT_MS = 2_147_000_000;
@@ -20,7 +21,10 @@ function expiryTime(value: string | number): number {
   return typeof value === "number" ? value : Date.parse(value);
 }
 
-export function TeacherSharePanel({ response }: TeacherSharePanelProps) {
+export function TeacherSharePanel({
+  response,
+  onRetry,
+}: TeacherSharePanelProps) {
   const [now, setNow] = useState(() => Date.now());
   const [copyState, setCopyState] = useState<{
     invitationKey: string;
@@ -116,9 +120,14 @@ export function TeacherSharePanel({ response }: TeacherSharePanelProps) {
       ) : response.state === "starting" ? (
         <p role="status">학생 초대를 준비하고 있어요.</p>
       ) : response.state === "unavailable" ? (
-        <p role="alert">
-          학생 초대를 사용할 수 없어요. 연결 상태를 확인해 주세요.
-        </p>
+        <div>
+          <p role="alert">
+            학생 초대를 사용할 수 없어요. 인터넷 연결을 확인해 주세요.
+          </p>
+          <button type="button" onClick={onRetry}>
+            학생 초대 다시 시도
+          </button>
+        </div>
       ) : (
         <p role="alert">
           초대가 만료되었거나 응답을 확인할 수 없어요. 새 초대를 준비해 주세요.

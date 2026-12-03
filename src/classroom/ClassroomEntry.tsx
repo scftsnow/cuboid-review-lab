@@ -5,8 +5,7 @@ import { VillageScreen } from "../village/VillageScreen";
 import { AvatarPicker } from "./AvatarPicker";
 import { AvatarPreview } from "./AvatarPreview";
 import type { AvatarId } from "./avatarChoices";
-// prettier-ignore
-import { enterClassroom, findClassroom, requestTeacherShare, type TeacherShareResponse } from "./classroomClient";
+import { enterClassroom, findClassroom } from "./classroomClient";
 import {
   prepareStudentConnection,
   type VerifiedStudentConnection,
@@ -25,10 +24,10 @@ import {
 import { StudentProgressPublisher } from "./StudentProgressPublisher";
 import { TeacherProgress } from "./TeacherProgress";
 import { TeacherSharePanel } from "./TeacherSharePanel";
+import { useTeacherShare } from "./useTeacherShare";
 import "./classroom.css";
 
 type Step = "closed" | "classroom" | "avatar";
-const STARTING_SHARE: TeacherShareResponse = { state: "starting" };
 const PAGES_STUDENT = new URL(
   "https://scftsnow.github.io/cuboid-review-lab/student/",
 );
@@ -68,7 +67,6 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   const [name, setName] = useState(saved?.name ?? "");
   const [avatarId, setAvatarId] = useState<AvatarId>(saved?.avatarId ?? "hero");
   const [session, setSession] = useState<ClassroomSession>();
-  const [teacherShare, setTeacherShare] = useState(STARTING_SHARE);
   const [saveFailed, setSaveFailed] = useState(false);
   const [progressNotice, setProgressNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,6 +74,8 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   const dialog = useRef<HTMLDialogElement>(null);
   // prettier-ignore
   const teacherShareToken = session?.role === "teacher" ? session.token : !session && teacher ? saved?.token : undefined;
+  const { response: teacherShare, retry: retryTeacherShare } =
+    useTeacherShare(teacherShareToken);
   const choosing = step === "avatar";
 
   useEffect(() => {
@@ -122,18 +122,6 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
     current?.showModal();
     return () => current?.close();
   }, [step]);
-
-  useEffect(() => {
-    if (!teacherShareToken) return;
-    let cancelled = false;
-    setTeacherShare(STARTING_SHARE);
-    void requestTeacherShare(teacherShareToken).then(
-      (response) => !cancelled && setTeacherShare(response),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [teacherShareToken]);
 
   function back() {
     if (busy) return;
@@ -223,7 +211,7 @@ export function ClassroomEntry({ role }: { role: ClassroomRole }) {
   return <>
     {(!publicStudent || session?.role === "student") && <VillageScreen session={session} onRequestStart={() => setStep(publicStudent ? "avatar" : "classroom")} />}
     {session?.role === "teacher" ? <TeacherProgress session={session} /> : null}
-    {teacherShareToken ? <TeacherSharePanel response={teacherShare} /> : null}
+    {teacherShareToken ? <TeacherSharePanel response={teacherShare} onRetry={retryTeacherShare} /> : null}
     {session?.role === "student" ? <StudentProgressPublisher session={session} /> : null}
     {saveFailed && <p className="classroom-storage-notice" role="status">입장 정보를 브라우저에 저장하지 못했어요.</p>}
     {progressNotice && <p className="classroom-storage-notice" role="status">{progressNotice}</p>}

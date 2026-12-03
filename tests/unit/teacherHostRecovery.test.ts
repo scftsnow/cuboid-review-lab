@@ -1,0 +1,92 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+import { startTeacherHost } from "../../src/teacherHost/classroomHost";
+import {
+  STUDENT_PAGE_ORIGIN,
+  STUDENT_PAGE_URL,
+} from "../../src/teacherHost/teacherHostConfig";
+
+let root: string;
+let closeHost: (() => Promise<void>) | undefined;
+
+afterEach(async () => {
+  await closeHost?.();
+  closeHost = undefined;
+  if (root) await rm(root, { recursive: true, force: true });
+});
+
+it("opens the teacher page when proof fails and issues a QR only after a later valid proof", async () => {
+  root = await mkdtemp(join(tmpdir(), "boxcraft-host-test-"));
+  await mkdir(join(root, "teacher"));
+  await writeFile(join(root, "teacher/index.html"), "teacher");
+  let origin = "";
+  let recovered = false;
+  let failedProofs = 0;
+  let gatewayFailures = 0;
+  const { teacherUrl, close } = await startTeacherHost(
+    {
+      dbPath: join(root, "classrooms.sqlite"),
+      identityDir: join(root, "identity"),
+      staticRoot: root,
+      cloudflaredPath: "fixture",
+      teacherPort: 0,
+      studentPort: 0,
+      studentPageUrl: STUDENT_PAGE_URL,
+      studentPageOrigin: STUDENT_PAGE_ORIGIN,
+    },
+    {
+      async startTunnel({ studentOrigin }) {
+        origin = studentOrigin;
+        return {
+          candidateOrigin: "https://test-class.trycloudflare.com",
+          closed: new Promise<void>(() => {}),
+          close: async () => {},
+        };
+      },
+      async fetch(input, init) {
+        if (!recovered) {
+          failedProofs += 1;
+          return new Response("intercepted proof");
+        }
+        if (gatewayFailures++ === 0) return new Response(null, { status: 502 });
+        const proof = await fetch(
+          new URL(new URL(String(input)).pathname, origin),
+          init,
+        );
+        return new Response(await proof.arrayBuffer(), {
+          status: proof.status,
+          headers: proof.headers,
+        });
+      },
+    },
+  );
+  closeHost = close;
+  expect(await (await fetch(teacherUrl)).text()).toBe("teacher");
+  const post = async (action: string, data: object) =>
+    (
+      await fetch(new URL("/api/classroom/" + action, teacherUrl), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      })
+    ).json();
+  const session = (await post("create", {
+    className: "교실",
+    name: "교사",
+    avatarId: "hero",
+  })) as { token: string };
+  const original = await post("share", { token: session.token });
+  expect(original).toEqual({ state: "unavailable", code: "TUNNEL_NOT_READY" });
+  expect(failedProofs).toBeGreaterThan(0);
+  recovered = true;
+  await vi.waitFor(async () => {
+    const share = await post("share", { token: session.token });
+    expect(share).toMatchObject({
+      state: "ready",
+      qrDataUrl: expect.stringMatching(/^data:image/),
+    });
+  });
+  expect(gatewayFailures).toBeGreaterThan(1);
+});
