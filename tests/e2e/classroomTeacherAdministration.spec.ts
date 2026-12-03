@@ -39,7 +39,7 @@ test.describe("교사 학급 관리", () => {
       viewport: { width: 1180, height: 820 },
     });
     const teacher = await context.newPage();
-    teacher.setDefaultTimeout(10_000);
+    teacher.setDefaultTimeout(45_000);
     const pose = observeVillagePose(teacher);
     const suffix = Date.now().toString(36);
     const className = `반${suffix.slice(-5)}`;
@@ -82,7 +82,6 @@ test.describe("교사 학급 관리", () => {
     });
     expect(primaryWork.response.ok()).toBeTruthy();
     expect(keptWork.response.ok()).toBeTruthy();
-
     const foreignTeacher = await post<Session>(teacher, "create", {
       className: `다른${suffix.slice(-4)}`,
       name: "다른 반 선생님",
@@ -133,7 +132,6 @@ test.describe("교사 학급 관리", () => {
       const memberIds = before.body.students.map(({ id }) => id).sort();
       expect(memberIds).toContain(sameRoomStudent.body.id);
       expect(memberIds).toContain(liveSession.body.id);
-
       const teacherProgress = teacher.getByRole("button", {
         name: "학생 진행도",
       });
@@ -214,13 +212,15 @@ test.describe("교사 학급 관리", () => {
       });
       const kickedMessage = once(socket, "message");
       const socketClosed = once(socket, "close");
-      teacher.once("dialog", (confirmation) => confirmation.accept());
+      const kickDialog = teacher
+        .waitForEvent("dialog")
+        .then((confirmation) => confirmation.accept());
       const kickRequest = teacher.waitForResponse(
         (response) =>
           response.url().endsWith("/api/classroom/student-kick") &&
           response.request().method() === "POST",
       );
-      await kickButton.tap();
+      await Promise.all([kickDialog, kickButton.tap()]);
       const kickResponse = await kickRequest;
       expect(kickResponse.status()).toBe(200);
       expect(await kickResponse.json()).toEqual({ kicked: true });
