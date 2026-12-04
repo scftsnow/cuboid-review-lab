@@ -41,7 +41,8 @@ export function VillageScreen({
   const [approach, setApproach] = useState<WorkshopApproach>(null);
   const [activeTopic, setActiveTopic] = useState<TopicId | null>(null);
   const [welcomeDone, setWelcomeDone] = useState(false);
-  const student = session?.role === "student";
+  const classroomRole = session?.role;
+  const student = classroomRole === "student";
   const { rewards, guidance, nextWorkshop } = useVillageGuide(
     world,
     session,
@@ -157,6 +158,7 @@ export function VillageScreen({
     <main
       className="village"
       data-stage={stage}
+      data-classroom-role={classroomRole}
       data-next-workshop={nextWorkshop ?? undefined}
     >
       <canvas ref={canvas} className="village-canvas" aria-hidden="true" />
@@ -165,7 +167,7 @@ export function VillageScreen({
           <VillageJoystick onChange={(x, z) => world.current?.move(x, z)} />
           {!door && !benchAction ? (
             <p className="village-entry-hint" data-testid="fountain-guide">
-              {stage === "walk" && session?.role === "student"
+              {stage === "walk" && classroomRole !== undefined
                 ? `모은 박스 ${rewards.count}/${FOUNTAIN_REWARD_COUNT} · `
                 : ""}
               {stage === "walk" && guidance.label
@@ -216,7 +218,8 @@ export function VillageScreen({
         <VillageFountain
           session={session}
           initialView={stage}
-          canAssemble={guidance.ready && session.role === "student"}
+          parts={rewards.parts}
+          canAssemble={guidance.ready && classroomRole !== undefined}
           onClose={() => setStage("walk")}
         />
       ) : null}
