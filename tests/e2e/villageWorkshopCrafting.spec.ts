@@ -1,4 +1,4 @@
-import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   createVillageTouchStudent,
   finishStudentWelcome,
@@ -13,7 +13,6 @@ import {
 import { progressStorageKey } from "../../src/progress/progressStorageKey";
 import { expectCenteredCorrect, workshopResult } from "./workshopResult";
 import { answerFaceRelation } from "./villageFacesWorkshopFlow";
-import { observeVillagePose, walkFountain } from "./villageFountainWalk";
 import { expectWorkshopRewardBoxes } from "./workshopRewardBoxes";
 import type { NetLayout } from "../../src/geometry/netLayout";
 
@@ -114,79 +113,6 @@ const parts = (page: Page) =>
   );
 
 // prettier-ignore
-async function touch(cdp: CDPSession, x: number, y: number, dx = 0, dy = 0) {
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  if (dx || dy) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + dx, y: y + dy }] });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-}
-
-// prettier-ignore
-async function paint(page: Page): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  const canvas = page.locator("canvas:visible").last();
-  const box = (await canvas.boundingBox())!;
-  let hit: { x: number; y: number } | undefined;
-  const points = [[0.5, 0.5], [0.46, 0.5], [0.54, 0.5], [0.5, 0.44], [0.5, 0.56], [0.42, 0.42], [0.58, 0.58]];
-  for (const [fx, fy] of points) {
-    const x = box.x + box.width * fx; const y = box.y + box.height * fy;
-    const tag = await page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.tagName, { x, y });
-    if (tag !== "CANVAS") continue;
-    const clip = { x: x - 4, y: y - 4, width: 9, height: 9 };
-    const before = await page.screenshot({ clip });
-    await touch(cdp, x, y);
-    if (!before.equals(await page.screenshot({ clip }))) { hit = { x, y }; break; }
-  }
-  if (!hit) throw new Error("WORKSHOP_FACE_HIT_MISSING");
-  await btn(page, "그리기").tap(); await page.locator('input[type="color"]').fill("#1d4ed8");
-  const clip = { x: hit.x - 4, y: hit.y - 4, width: 9, height: 9 };
-  const before = await page.screenshot({ clip });
-  await touch(cdp, hit.x, hit.y, 10, -6);
-  expect(before.equals(await page.screenshot({ clip }))).toBe(false);
-}
-
-// prettier-ignore
-async function openBoxEditorFixture(page: Page) {
-  const pose = observeVillagePose(page);
-  await createVillageTouchStudent(page);
-  const member = await activeMemberId(page);
-  const key = "boxcraft.workshop.rewards.v1.member." + member;
-  await page.evaluate((storageKey) => localStorage.setItem(storageKey, JSON.stringify({ version: 1, parts: [], rewardIds: ["boxcraft-fountain-part-1"] })), key);
-  const cdp = await page.context().newCDPSession(page);
-  try { await walkFountain(page, cdp, pose, "작품 전시장 열기"); } finally { await cdp.detach(); }
-  await btn(page, "작품 전시장 열기").tap(); await btn(page, "내 박스 꾸미기").tap();
-  return () => page.evaluate((storageKey) => (JSON.parse(localStorage.getItem(storageKey) ?? "{}").parts ?? []) as Part[], key);
-}
-
-// prettier-ignore
-test("B2: 작품 전시장에서 색과 터치 획을 같은 박스로 저장하고 다시 편집한다", async ({ page }) => {
-  const readBoxes = await openBoxEditorFixture(page);
-  await expect(page.getByRole("group", { name: "꾸밀 박스 선택" }).getByRole("button")).toHaveCount(2);
-  await btn(page, "가로 늘리기").tap(); await btn(page, "가로 늘리기").tap();
-  await btn(page, "면 색칠").tap(); await page.locator('input[type="color"]').fill("#d1495b"); await paint(page);
-  const save = btn(page, "저장");
-  await save.tap(); await expect(page.getByText("박스를 저장했어요.")).toBeVisible();
-  const first = (await readBoxes())[0];
-  expect(first.dimensions).toEqual({ width: 4, height: 2, depth: 2 });
-  const designs = Object.values(first.faces ?? {});
-  expect(designs.some((d) => d.color === "#d1495b")).toBe(true);
-  expect(designs.some((d) => d.strokes.some((stroke) => stroke.color === "#1d4ed8" && stroke.points.length >= 2))).toBe(true);
-  await btn(page, "작업대 닫기").tap(); await btn(page, "내 박스 꾸미기").tap();
-  const reopened = (await readBoxes())[0];
-  expect(reopened.id).toBe(first.id); expect(reopened.faces).toEqual(first.faces);
-  await btn(page, "가로 줄이기").tap(); await save.tap();
-  const edited = await readBoxes();
-  expect(edited).toHaveLength(2); expect(edited[0].id).toBe(first.id);
-  expect(edited[0].dimensions.width).toBe(3); expect(edited[0].faces).toEqual(first.faces);
-});
-
-// prettier-ignore
-test("B3: 박스 꾸미기 저장은 공방 완료 효과를 다시 띄우지 않는다", async ({ page }) => {
-  await openBoxEditorFixture(page);
-  await btn(page, "저장").tap(); await expect(page.getByText("박스를 저장했어요.")).toBeVisible();
-  await expect(page.locator('[data-celebration="complete"]')).toHaveCount(0);
-});
-
-// prettier-ignore
 test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async ({ page }) => {
   const student = await enter(page, "FACES", { topics: ["FACES"], omit: "FACES" }); const activity = area(page, "FACES");
   await expect(activity).toHaveAttribute("data-step", "faces-select");
@@ -203,7 +129,7 @@ test("B3: 마지막 필수 문항의 정답 설명과 첫 완료 효과", async 
   await expectWorkshopRewardBoxes(page, "FACES");
   await student.returnToDoor("FACES"); await student.reopenWorkshop("FACES");
   await expect(workshopResult(page)).toHaveCount(0);
-  await expect(page.getByText("획득한 박스는 작품 전시장에서 꾸밀 수 있어요.")).toBeVisible();
+  await expect(page.getByText("획득한 박스는 작품을 만들 때 사용할 수 있어요.")).toBeVisible();
 });
 
 // prettier-ignore
@@ -217,7 +143,7 @@ test("B4: 완료한 작업대는 재방문해 복습과 박스 수정을 유지�
     if (topic !== "SOLID") {
       await expect(activity.getByTestId("topic-complete")).toBeVisible();
       await expect(activity.locator('[data-celebration="complete"]')).toHaveCount(0);
-      await expect(page.getByText("획득한 박스는 작품 전시장에서 꾸밀 수 있어요.")).toBeVisible();
+      await expect(page.getByText("획득한 박스는 작품을 만들 때 사용할 수 있어요.")).toBeVisible();
     }
     if (topic === "SOLID") await expect(page.getByRole("heading", { name: "박스 2개 획득" })).toBeVisible();
     await expect(page.getByText("자유 제작 박스 열기")).toHaveCount(0);
