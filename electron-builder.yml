@@ -17,9 +17,15 @@ extraResources:
   - from: work/teacher-host-build/resources/cloudflared-windows-amd64.exe
     to: cloudflared-windows-amd64.exe
 win:
+  icon: assets/windows/boxcraft.ico
   target:
     - target: nsis
       arch:
         - x64
 nsis:
+  oneClick: false
+  createDesktopShortcut: always
+  installerIcon: assets/windows/boxcraft.ico
+  installerHeader: assets/windows/installer-header.bmp
+  installerSidebar: assets/windows/installer-sidebar.bmp
   artifactName: Boxcraft-Teacher-Setup-${version}-${arch}.${ext}
