@@ -39,6 +39,27 @@ function outline(rect: Rect): readonly Point2[] {
   ];
 }
 
+function edgeUnits(rect: Rect, index: number): string[] {
+  const corners = outline(rect);
+  return units({ from: corners[index], to: corners[(index + 1) % 4] });
+}
+
+function guideEdgeUnits(
+  layout: NetLayout,
+  attachmentGuideIds: readonly string[],
+): Set<string> {
+  const excluded = new Set<string>();
+  for (const guide of attachmentGuideIds) {
+    const match = /^(.*):edge:([0-3])$/.exec(guide);
+    if (!match) continue;
+    const face = layout.faces.find(({ id }) => id === match[1]);
+    const rect = face && rectOf(face);
+    if (!rect) continue;
+    for (const key of edgeUnits(rect, Number(match[2]))) excluded.add(key);
+  }
+  return excluded;
+}
+
 type FoldableDrawing =
   | { ok: true; layout: NetLayout }
   | { ok: false; layout: NetLayout; message: string };
@@ -95,6 +116,29 @@ export function attachmentGuide(
   if (!edge) return;
   const fixed = edge.a.faceId === missingFace.id ? edge.b : edge.a;
   return `${fixed.faceId}:edge:${fixed.edgeIndex}`;
+}
+
+export function hasOccupiedDrawingSpan(
+  layout: NetLayout,
+  attachmentGuideIds: readonly string[],
+  existing: readonly DrawingStroke[],
+  candidate: DrawingStroke,
+): boolean {
+  const excluded = guideEdgeUnits(layout, attachmentGuideIds);
+  const occupied = new Set<string>();
+  for (const stroke of existing) {
+    for (const key of units(stroke)) occupied.add(key);
+  }
+  for (const face of layout.faces) {
+    const rect = rectOf(face);
+    if (!rect) continue;
+    for (let index = 0; index < 4; index += 1) {
+      for (const key of edgeUnits(rect, index)) {
+        if (!excluded.has(key)) occupied.add(key);
+      }
+    }
+  }
+  return units(candidate).some((key) => occupied.has(key));
 }
 
 export function completeWorkshopDrawing(
