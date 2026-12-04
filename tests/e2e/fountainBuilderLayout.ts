@@ -23,7 +23,7 @@ export async function verifyFountainToolRows(page: Page) {
     "박스 복사",
   ]);
   await expect(modes.getByRole("button")).toHaveText([
-    "배치크기",
+    "위치/크기",
     "그리기",
     "색칠",
   ]);
@@ -47,7 +47,7 @@ export async function verifyFountainToolRows(page: Page) {
   );
   await modes.getByRole("button", { name: "색칠", exact: true }).click();
   await expect(instruction).toContainText("면을 눌러 색을 칠하세요");
-  await modes.getByRole("button", { name: "배치크기", exact: true }).click();
+  await modes.getByRole("button", { name: "위치/크기", exact: true }).click();
   await expect(instruction).toContainText("놓을 위치로");
   await expect(
     boxTools.getByRole("button", { name: "박스 복사" }),
