@@ -8,7 +8,7 @@
 
 .fountain-hall__toolbar {
   display: grid;
-  grid-template-columns: 1fr minmax(0, 2fr) 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) max-content;
   align-items: center;
   gap: clamp(0.25rem, 1.2vw, 0.8rem);
   min-width: 0;
@@ -41,11 +41,17 @@
   gap: 0.3rem;
 }
 
-.fountain-hall__actions {
+.fountain-hall__toolbar .fountain-hall__actions {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: clamp(0.2rem, 0.6vw, 0.45rem);
   justify-self: end;
+  min-width: 0;
 }
 
-.fountain-hall__actions button {
+.fountain-hall__toolbar .fountain-hall__actions button {
+  flex: 0 0 auto;
   white-space: nowrap;
 }
 
@@ -92,12 +98,15 @@
 
 @media (max-width: 710px) {
   .fountain-hall__toolbar {
-    grid-template-columns: minmax(3rem, 0.85fr) minmax(0, 1.3fr) auto;
+    grid-template-columns: minmax(2.75rem, 0.85fr) minmax(0, 1.3fr) max-content;
   }
-  .fountain-hall__actions button {
+  .fountain-hall__toolbar .fountain-hall__actions {
+    gap: 0.2rem;
+  }
+  .fountain-hall__toolbar .fountain-hall__actions button {
     padding-inline: 0.25rem;
     font-size: 0.76rem;
-    white-space: normal;
+    white-space: nowrap;
   }
 }
 
