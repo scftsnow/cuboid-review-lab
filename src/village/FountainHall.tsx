@@ -30,7 +30,6 @@ type FountainHallProps = {
   initialWork?: ClassroomWorkSummary | null;
   onClose: () => void;
   onEdit?: (work: ClassroomWorkDetail) => void;
-  onEditPart?: () => void;
   onAssemble?: () => void;
 };
 
@@ -39,7 +38,6 @@ export function FountainHall({
   initialWork,
   onClose,
   onEdit,
-  onEditPart,
   onAssemble,
 }: FountainHallProps): ReactElement {
   const [works, setWorks] = useState<readonly ClassroomWorkSummary[]>([]);
@@ -125,9 +123,7 @@ export function FountainHall({
   const edit =
     onEdit && currentWork?.canEdit
       ? { label: "내 작품 수정", action: () => onEdit(currentWork) }
-      : onEditPart
-        ? { label: "내 박스 꾸미기", action: onEditPart }
-        : undefined;
+      : undefined;
 
   function move(delta: -1 | 1) {
     const next = nextFountainHallIndex(works.length, index, delta);
