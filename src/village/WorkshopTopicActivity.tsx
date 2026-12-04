@@ -191,7 +191,6 @@ export function WorkshopTopicActivity({
           total,
           content,
           feedback,
-          previous,
           next,
         }) => {
           if (view === "net" && netTopicId) {
@@ -224,10 +223,7 @@ export function WorkshopTopicActivity({
               <h2>{heading}</h2>
               {content}
               {panelTools}
-              <WorkshopNavigation
-                onPrevious={previous}
-                onNext={netTopicId ? undefined : next}
-              />
+              <WorkshopNavigation onNext={netTopicId ? undefined : next} />
               {completed && position === total ? (
                 <div role="group" aria-label="복습과 수정">
                   <p>획득한 박스는 작품을 만들 때 사용할 수 있어요.</p>
