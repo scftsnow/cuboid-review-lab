@@ -50,6 +50,10 @@
   background: #ffd381;
 }
 
+main[data-classroom-role="teacher"] .fountain-assembly__register-row {
+  display: none;
+}
+
 .fountain-assembly__control[aria-pressed="true"] {
   background: #3c624c;
   color: #fff1d5;
