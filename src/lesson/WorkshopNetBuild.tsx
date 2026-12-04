@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { foldNetLayout } from "../geometry/netFold";
 import type { NetLayout } from "../geometry/netLayout";
-import FoldView from "../scene/FoldView";
+import FoldView, { WORKSHOP_NET_STUDY_SCALE } from "../scene/FoldView";
 import { PracticeResultDialog } from "./LessonResultDialog";
 import type { LessonProps } from "./TopicPlayer";
 import { WorkshopNetDraw } from "./WorkshopNetDraw";
@@ -17,6 +17,7 @@ type Props = Pick<
   drawCases: readonly [WorkshopDrawingCase, WorkshopDrawingCase];
   onComplete: (layout: NetLayout) => void;
 };
+type AcceptedDrawing = Extract<FoldableDrawing, { ok: true }>;
 
 export function WorkshopNetBuild({
   drawCases,
@@ -26,7 +27,8 @@ export function WorkshopNetBuild({
   studyDisplay,
 }: Props) {
   const [problemIndex, setProblemIndex] = useState<0 | 1>(0);
-  const [attempt, setAttempt] = useState<FoldableDrawing | null>(null);
+  const [attempt, setAttempt] = useState<AcceptedDrawing | null>(null);
+  const [rejection, setRejection] = useState<string | null>(null);
   const [foldHeld, setFoldHeld] = useState(false);
   const [showCorrectFeedback, setShowCorrectFeedback] = useState(false);
   const completionSent = useRef(false);
@@ -38,12 +40,12 @@ export function WorkshopNetBuild({
     (endpoint) => {
       if (endpoint !== 1) return;
       setFoldHeld(true);
-      if (!attempt?.ok) return;
       if (problemIndex === 0) {
         setShowCorrectFeedback(true);
         return;
       }
       if (completionSent.current) return;
+      if (!attempt) return;
       completionSent.current = true;
       onComplete(attempt.layout);
     },
@@ -51,6 +53,12 @@ export function WorkshopNetBuild({
   );
 
   function check(result: FoldableDrawing) {
+    if (!result.ok) {
+      setAttempt(null);
+      setRejection(result.message);
+      return;
+    }
+    setRejection(null);
     setFoldHeld(false);
     setAttempt(result);
     motion.fold();
@@ -59,6 +67,7 @@ export function WorkshopNetBuild({
   function edit() {
     motion.reset();
     setAttempt(null);
+    setRejection(null);
     setFoldHeld(false);
     setShowCorrectFeedback(false);
   }
@@ -86,7 +95,7 @@ export function WorkshopNetBuild({
             foldResult={fold}
             foldProgress={motion.progress}
             studyDisplay={studyDisplay}
-            studyScale={1.25}
+            studyScale={WORKSHOP_NET_STUDY_SCALE}
             readOnly
           />,
           visualTarget,
@@ -106,10 +115,10 @@ export function WorkshopNetBuild({
           ),
           toolTarget,
         )}
-      {attempt?.ok === false && foldHeld && (
+      {rejection !== null && (
         <PracticeResultDialog
           correct={false}
-          explanation={attempt.message}
+          explanation={rejection}
           onConfirm={edit}
         />
       )}
