@@ -4,7 +4,7 @@ import type {
   ClassroomWorkDetail,
   ClassroomWorkSummary,
 } from "../classroom/classroomWorkContract";
-import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
+import type { WorkshopPart } from "../progress/workshopParts";
 import { FountainAssembly } from "./FountainAssembly";
 import { FountainHall } from "./FountainHall";
 
@@ -12,11 +12,13 @@ type View = "hall" | "assembly" | "registered";
 
 export function VillageFountain({
   session,
+  parts,
   initialView,
   canAssemble,
   onClose,
 }: {
   session: ClassroomSession;
+  parts: readonly WorkshopPart[];
   initialView: "hall" | "assembly";
   canAssemble: boolean;
   onClose: () => void;
@@ -25,10 +27,6 @@ export function VillageFountain({
   const [work, setWork] = useState<ClassroomWorkDetail>();
   const [registeredWork, setRegisteredWork] =
     useState<ClassroomWorkSummary | null>(null);
-  const parts =
-    session.role === "student"
-      ? readWorkshopRewardLedger(session.id).parts
-      : [];
   const openHall = () => setView("hall");
   if (view === "assembly" && canAssemble)
     return (
