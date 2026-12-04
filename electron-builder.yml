@@ -24,6 +24,7 @@ win:
         - x64
 nsis:
   oneClick: false
+  selectPerMachineByDefault: true
   createDesktopShortcut: always
   installerIcon: assets/windows/boxcraft.ico
   installerHeader: assets/windows/installer-header.bmp
