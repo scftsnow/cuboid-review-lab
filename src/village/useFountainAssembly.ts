@@ -4,7 +4,10 @@ import type {
   ClassroomWorkDetail,
   ClassroomWorkSummary,
 } from "../classroom/classroomWorkContract";
-import type { WorkshopPart } from "../progress/workshopParts";
+import {
+  DEFAULT_WORKSHOP_STROKE_WIDTH,
+  type WorkshopPart,
+} from "../progress/workshopParts";
 import {
   readFountainDraft,
   writeFountainDraft,
@@ -45,6 +48,7 @@ export function useFountainAssembly({
   const redoStack = useRef<FountainDraft["placements"][]>([]);
   const [tool, setTool] = useState<FountainTool>("move");
   const [color, setColor] = useState("#d1495b");
+  const [strokeWidth, setStrokeWidth] = useState(DEFAULT_WORKSHOP_STROKE_WIDTH);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pending, setPending] = useState<FountainPreview | null>(null);
   const [draftSaved, setDraftSaved] = useState(true);
@@ -73,6 +77,7 @@ export function useFountainAssembly({
     pending,
     tool,
     color,
+    strokeWidth,
     isRegistering,
     commit,
     select: setSelectedId,
@@ -180,6 +185,7 @@ export function useFountainAssembly({
     pending: !!pending,
     tool,
     color,
+    strokeWidth,
     title,
     selected,
     draftSaved,
@@ -191,6 +197,7 @@ export function useFountainAssembly({
     copy,
     chooseTool,
     setColor,
+    setStrokeWidth,
     gesture: gestures.gesture,
     remove,
     moveHistory,

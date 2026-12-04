@@ -11,8 +11,22 @@ export const WORKSHOP_FACES = [
   "back",
 ] as const;
 export type WorkshopFace = (typeof WORKSHOP_FACES)[number];
+export const MIN_WORKSHOP_STROKE_WIDTH = 0.01;
+export const DEFAULT_WORKSHOP_STROKE_WIDTH = 0.04;
+export const MAX_WORKSHOP_STROKE_WIDTH = 0.12;
+
+export function isWorkshopStrokeWidth(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    value >= MIN_WORKSHOP_STROKE_WIDTH &&
+    value <= MAX_WORKSHOP_STROKE_WIDTH
+  );
+}
+
 export type WorkshopStroke = {
   color: string;
+  /** Fraction of the face's shorter side. Omitted widths use the original brush. */
+  width?: number;
   points: readonly { x: number; y: number }[];
 };
 export type WorkshopFaceDesign = {
@@ -71,6 +85,7 @@ function isStroke(value: unknown): value is WorkshopStroke {
   if (!isRecord(value)) return false;
   return (
     isColor(value.color) &&
+    (value.width === undefined || isWorkshopStrokeWidth(value.width)) &&
     Array.isArray(value.points) &&
     value.points.every(isPoint)
   );

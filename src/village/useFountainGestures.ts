@@ -36,6 +36,7 @@ type Gesture =
       box: FountainBox;
       face: WorkshopFace;
       points: WorkshopStroke["points"][number][];
+      width: number;
     };
 
 export const PLACEMENT_MESSAGES: Record<PlacementFailureCode, string> = {
@@ -50,6 +51,7 @@ export function useFountainGestures({
   pending,
   tool,
   color,
+  strokeWidth,
   isRegistering,
   commit,
   select,
@@ -60,6 +62,7 @@ export function useFountainGestures({
   pending: FountainPreview | null;
   tool: FountainTool;
   color: string;
+  strokeWidth: number;
   isRegistering: boolean;
   commit: (placements: readonly FountainBox[]) => void;
   select: (id: string) => void;
@@ -97,7 +100,13 @@ export function useFountainGestures({
             },
           };
     } else if (hit.face && hit.point) {
-      active.current = { kind: tool, box, face: hit.face, points: [hit.point] };
+      active.current = {
+        kind: tool,
+        box,
+        face: hit.face,
+        points: [hit.point],
+        width: strokeWidth,
+      };
     }
   }
 
@@ -121,7 +130,13 @@ export function useFountainGestures({
       operation.face,
       operation.kind === "paint"
         ? { color }
-        : { stroke: { color, points: [...operation.points] } },
+        : {
+            stroke: {
+              color,
+              points: [...operation.points],
+              width: operation.width,
+            },
+          },
     );
     if (end) {
       commit(replaceFountainBox(placements, changed));

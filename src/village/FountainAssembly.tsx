@@ -5,6 +5,7 @@ import type {
 } from "../classroom/classroomWorkContract";
 import type { WorkshopPart } from "../progress/workshopParts";
 import { FountainAssemblyCanvas } from "./FountainAssemblyCanvas";
+import { FountainBrushControls } from "./FountainBrushControls";
 import { useFountainAssembly } from "./useFountainAssembly";
 import "./fountainAssembly.css";
 import "./fountainBuilder.css";
@@ -160,15 +161,14 @@ export function FountainAssembly({
             </button>
           </div>
           {editor.tool !== "move" && (
-            <label className="fountain-brush">
-              색상
-              <input
-                type="color"
-                value={editor.color}
-                disabled={isRegistering}
-                onChange={(event) => editor.setColor(event.currentTarget.value)}
-              />
-            </label>
+            <FountainBrushControls
+              color={editor.color}
+              strokeWidth={editor.strokeWidth}
+              showStrokeWidth={editor.tool === "draw"}
+              disabled={isRegistering}
+              onColorChange={editor.setColor}
+              onStrokeWidthChange={editor.setStrokeWidth}
+            />
           )}
           <div className="fountain-assembly__status" role="status">
             <strong data-testid="fountain-budget">

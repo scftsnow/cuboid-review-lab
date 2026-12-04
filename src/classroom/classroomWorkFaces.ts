@@ -1,18 +1,12 @@
+import {
+  isWorkshopStrokeWidth,
+  WORKSHOP_FACES,
+  type WorkshopFaces,
+  type WorkshopStroke,
+} from "../progress/workshopParts";
+
 type UnknownRecord = Record<string, unknown>;
-type ClassroomWorkFace = "right" | "left" | "top" | "bottom" | "front" | "back";
-export type ClassroomWorkFaces = Partial<
-  Record<
-    ClassroomWorkFace,
-    {
-      color: string;
-      strokes: readonly {
-        color: string;
-        points: readonly { x: number; y: number }[];
-      }[];
-    }
-  >
->;
-const faceKeys = ["right", "left", "top", "bottom", "front", "back"] as const;
+export type ClassroomWorkFaces = WorkshopFaces;
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -33,16 +27,22 @@ function parsePoint(value: unknown): { x: number; y: number } | null {
   const y = unit(value.y);
   return x === null || y === null ? null : { x, y };
 }
-function parseStroke(value: unknown) {
+function parseStroke(value: unknown): WorkshopStroke | null {
   if (!isRecord(value) || !isColor(value.color) || !Array.isArray(value.points))
     return null;
+  const { width } = value;
+  if (width !== undefined && !isWorkshopStrokeWidth(width)) return null;
   const points: { x: number; y: number }[] = [];
   for (const candidate of value.points) {
     const point = parsePoint(candidate);
     if (point === null) return null;
     points.push(point);
   }
-  return { color: value.color, points };
+  return {
+    color: value.color,
+    points,
+    ...(width === undefined ? {} : { width }),
+  };
 }
 function parseFaceDesign(value: unknown) {
   if (
@@ -64,7 +64,7 @@ export function parseFaces(value: unknown): ClassroomWorkFaces | null {
   if (
     !isRecord(value) ||
     Object.keys(value).some(
-      (face) => !(faceKeys as readonly string[]).includes(face),
+      (face) => !(WORKSHOP_FACES as readonly string[]).includes(face),
     )
   )
     return null;

@@ -61,9 +61,54 @@ main[data-classroom-role="teacher"] .fountain-assembly__register-row {
 }
 
 .fountain-brush {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.65rem;
+}
+
+.fountain-brush label {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.fountain-brush__width {
+  flex: 1;
+  min-width: 0;
+}
+
+.fountain-brush__width input {
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: linear-gradient(var(--fountain-line), var(--fountain-line))
+    center / 100% var(--fountain-brush-track) no-repeat;
+}
+
+.fountain-brush__width input::-webkit-slider-runnable-track {
+  height: 18px;
+  background: transparent;
+}
+
+.fountain-brush__width input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--fountain-panel);
+  border-radius: 50%;
+  background: #24453b;
+}
+
+.fountain-brush__width input::-moz-range-track {
+  background: transparent;
+}
+
+.fountain-brush__width input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--fountain-panel);
+  border-radius: 50%;
+  background: #24453b;
 }
 
 .fountain-canvas-wrap {

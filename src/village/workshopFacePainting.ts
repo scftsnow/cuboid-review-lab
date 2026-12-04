@@ -1,8 +1,9 @@
-import type { WorkshopFaceDesign } from "../progress/workshopParts";
+import {
+  DEFAULT_WORKSHOP_STROKE_WIDTH,
+  type WorkshopFaceDesign,
+} from "../progress/workshopParts";
 
 export const DEFAULT_WORKSHOP_FACE_COLOR = "#65aa9b";
-
-const BRUSH_WIDTH_RATIO = 0.04;
 
 export function drawWorkshopFace(
   canvas: HTMLCanvasElement,
@@ -18,13 +19,17 @@ export function drawWorkshopFace(
 
   context.lineCap = "round";
   context.lineJoin = "round";
-  context.lineWidth = Math.max(2, Math.min(width, height) * BRUSH_WIDTH_RATIO);
+  const shortSide = Math.min(width, height);
 
   for (const stroke of design?.strokes ?? []) {
     const points = stroke.points;
     const first = points[0];
     if (!first) continue;
 
+    context.lineWidth = Math.max(
+      stroke.width === undefined ? 2 : 1,
+      shortSide * (stroke.width ?? DEFAULT_WORKSHOP_STROKE_WIDTH),
+    );
     context.beginPath();
     context.strokeStyle = stroke.color;
     context.fillStyle = stroke.color;
