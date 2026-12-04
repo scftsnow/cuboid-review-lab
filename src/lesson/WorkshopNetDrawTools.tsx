@@ -6,7 +6,6 @@ export function WorkshopNetDrawTools({
   message,
   onTool,
   onUndo,
-  onClear,
   onConfirm,
 }: {
   tool: DrawingStyle;
@@ -14,8 +13,8 @@ export function WorkshopNetDrawTools({
   message: string;
   onTool: (tool: DrawingStyle) => void;
   onUndo: () => void;
-  onClear: () => void;
   onConfirm: () => void;
+  [prop: string]: unknown;
 }) {
   return (
     <div>
@@ -41,15 +40,7 @@ export function WorkshopNetDrawTools({
           disabled={!hasStrokes}
           onClick={onUndo}
         >
-          되돌리기
-        </button>
-        <button
-          type="button"
-          data-net-draw-action="clear"
-          disabled={!hasStrokes}
-          onClick={onClear}
-        >
-          지우기
+          실행 취소
         </button>
         <button
           type="button"
