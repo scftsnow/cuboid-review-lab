@@ -27,7 +27,9 @@
 }
 
 .teacher-share-panel {
-  width: min(18rem, calc(100vw - 1.5rem));
+  box-sizing: content-box;
+  width: 30rem;
+  max-width: calc(100vw - 3rem - 6px);
   max-height: calc(100dvh - 8rem);
   margin-block-start: 0.4rem;
   overflow: auto;
@@ -42,8 +44,9 @@
 
 .teacher-share-panel img {
   display: block;
-  width: min(100%, 15rem);
+  width: min(100%, 30rem);
   height: auto;
+  aspect-ratio: 1 / 1;
   margin-inline: auto;
 }
 
