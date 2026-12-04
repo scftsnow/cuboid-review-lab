@@ -174,7 +174,6 @@ export function WorkshopActivity({
         />
       ) : null}
       <WorkshopNavigation
-        onPrevious={index > 0 ? () => moveTo(index - 1) : undefined}
         onNext={index === 0 ? () => moveTo(index + 1) : undefined}
         nextDisabled={!viewedBoth}
       />
