@@ -37,7 +37,7 @@
         env(safe-area-inset-right, 0px)
     )
   );
-  padding: 0.4rem 0.75rem;
+  padding: 0.4rem 0.75rem !important;
   transform: translateX(-50%);
   border: 2px solid var(--voxel-frame, #292b23);
   border-radius: 0.55rem;
@@ -45,7 +45,7 @@
   box-shadow:
     0 0.25rem 0 var(--voxel-shade, #8e836d),
     0 0.6rem 1.2rem #141d1766;
-  color: var(--voxel-ink, #27291f);
+  color: var(--voxel-ink, #27291f) !important;
   font-family: "Galmuri11", "Malgun Gothic", sans-serif;
   font-size: clamp(0.75rem, 2.6vw, 0.95rem);
   font-weight: 700;
@@ -65,7 +65,7 @@
       100vw - 0.75rem - env(safe-area-inset-left, 0px) -
         env(safe-area-inset-right, 0px)
     );
-    padding: 0.3rem 0.5rem;
+    padding: 0.3rem 0.5rem !important;
     font-size: 0.75rem;
   }
 }
