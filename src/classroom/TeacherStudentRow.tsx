@@ -38,26 +38,7 @@ function workshopStepProgress(
 ): StepProgress | null {
   const producer = (classroomProgressProjection as ProjectionWithStepProgress)
     .getWorkshopStepProgress;
-  if (producer !== undefined) {
-    return producer(topicId, stepId);
-  }
-  if (stepId === null) {
-    return null;
-  }
-  const label = classroomProgressProjection.getWorkshopStepLabel(stepId);
-  if (label === "") {
-    return null;
-  }
-  const labels = TOPICS[topicId].stepIds
-    .map((candidate) =>
-      classroomProgressProjection.getWorkshopStepLabel(candidate),
-    )
-    .filter(
-      (candidate, index, all) =>
-        candidate !== "" && all.indexOf(candidate) === index,
-    );
-  const current = labels.indexOf(label) + 1;
-  return current > 0 ? { current, total: labels.length } : null;
+  return producer === undefined ? null : producer(topicId, stepId);
 }
 
 function progressStatusText(workshop: WorkshopProgress): string {
