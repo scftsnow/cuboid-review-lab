@@ -1,12 +1,11 @@
-import { app, BrowserWindow, dialog, net } from "electron";
+import { app, BrowserWindow, dialog, Menu, net } from "electron";
 import { appendFileSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { startTeacherHost } from "./classroomHost.js";
 import { offerTeacherUpdate } from "./teacherAutoUpdate.js";
-import {
-  readTeacherHostConfig,
-  STUDENT_PAGE_URL,
-} from "./teacherHostConfig.js";
+// prettier-ignore
+import { readTeacherHostConfig, STUDENT_PAGE_URL } from "./teacherHostConfig.js";
+const titled = (title: string) => `${title || "교사"} v${app.getVersion()}`;
 type StartupStage = "configuration" | "host" | "window";
 const STAGE_LABELS: Record<StartupStage, string> = {
   configuration: "설정 확인",
@@ -182,8 +181,11 @@ async function openTeacherWindow() {
         sandbox: true,
       },
     });
+    teacherWindow.setTitle(titled("박스크래프트 교사"));
     const allowedOrigin = new URL(host.teacherUrl).origin;
     teacherWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    // prettier-ignore
+    teacherWindow.webContents.on("page-title-updated", (event, title) => { event.preventDefault(); teacherWindow?.setTitle(titled(title)); });
     teacherWindow.webContents.on("will-navigate", (event, url) => {
       if (new URL(url).origin !== allowedOrigin) event.preventDefault();
     });
@@ -193,10 +195,8 @@ async function openTeacherWindow() {
       teacherWindow = null;
     });
     await teacherWindow.loadURL(host.teacherUrl);
-    if (!testLaunch)
-      void offerTeacherUpdate(teacherWindow).catch(() =>
-        console.warn("TEACHER_UPDATE_FAILED"),
-      );
+    // prettier-ignore
+    if (!testLaunch) void offerTeacherUpdate(teacherWindow).catch(() => console.warn("TEACHER_UPDATE_FAILED"));
   } catch (error) {
     showStartupFailure(stage, errorCode(error, stage));
     throw error;
@@ -226,6 +226,7 @@ if (!ownsInstance) {
 } else {
   app.on("second-instance", focusTeacherWindow);
   app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
     if (invalidTestLaunch) {
       showStartupFailure("configuration", "TEACHER_HOST_INVALID_INPUT");
       app.quit();
