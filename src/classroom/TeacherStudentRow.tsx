@@ -3,10 +3,22 @@ import type {
   StudentProgressRow,
   WorkshopProgress,
 } from "./classroomProgressContract";
-import { getWorkshopStepLabel } from "./classroomProgressProjection";
-import { TOPICS, TOPIC_ORDER, requiredQuizIds } from "../lesson/topics";
+import * as classroomProgressProjection from "./classroomProgressProjection";
+import {
+  TOPICS,
+  TOPIC_ORDER,
+  requiredQuizIds,
+  type TopicId,
+} from "../lesson/topics";
 
 type ProgressStatus = "학습 전" | "진행 중" | "완료";
+type StepProgress = { current: number; total: number };
+type ProjectionWithStepProgress = typeof classroomProgressProjection & {
+  getWorkshopStepProgress?: (
+    topicId: TopicId,
+    stepId: string | null,
+  ) => StepProgress | null;
+};
 
 function workshopStatus(workshop: WorkshopProgress): ProgressStatus {
   const total = requiredQuizIds(workshop.topicId).length;
@@ -18,6 +30,45 @@ function workshopStatus(workshop: WorkshopProgress): ProgressStatus {
     return "진행 중";
   }
   return "학습 전";
+}
+
+function workshopStepProgress(
+  topicId: TopicId,
+  stepId: string | null,
+): StepProgress | null {
+  const producer = (classroomProgressProjection as ProjectionWithStepProgress)
+    .getWorkshopStepProgress;
+  if (producer !== undefined) {
+    return producer(topicId, stepId);
+  }
+  if (stepId === null) {
+    return null;
+  }
+  const label = classroomProgressProjection.getWorkshopStepLabel(stepId);
+  if (label === "") {
+    return null;
+  }
+  const labels = TOPICS[topicId].stepIds
+    .map((candidate) =>
+      classroomProgressProjection.getWorkshopStepLabel(candidate),
+    )
+    .filter(
+      (candidate, index, all) =>
+        candidate !== "" && all.indexOf(candidate) === index,
+    );
+  const current = labels.indexOf(label) + 1;
+  return current > 0 ? { current, total: labels.length } : null;
+}
+
+function progressStatusText(workshop: WorkshopProgress): string {
+  const status = workshopStatus(workshop);
+  if (status !== "진행 중") {
+    return status;
+  }
+  const progress = workshopStepProgress(workshop.topicId, workshop.stepId);
+  return progress === null
+    ? status
+    : `${status} · ${progress.current}/${progress.total}`;
 }
 
 function completedWorkshopCount(row: StudentProgressRow): number {
@@ -43,18 +94,18 @@ function WorkshopDetails({ row }: { row: StudentProgressRow }) {
           if (workshop === undefined) {
             return null;
           }
-          const total = requiredQuizIds(topicId).length;
-          const confirmed = workshop.confirmedQuizIds.length;
-          const status = workshopStatus(workshop);
+          const status = progressStatusText(workshop);
           const step =
             workshop.stepId === null
               ? "학습 전"
-              : getWorkshopStepLabel(workshop.stepId);
+              : classroomProgressProjection.getWorkshopStepLabel(
+                  workshop.stepId,
+                );
           return (
             <tr key={topicId}>
               <td>{TOPICS[topicId].titleKo}</td>
               <td>{step}</td>
-              <td>{`${status} · 확인 ${confirmed}/${total}`}</td>
+              <td>{status}</td>
             </tr>
           );
         })}
