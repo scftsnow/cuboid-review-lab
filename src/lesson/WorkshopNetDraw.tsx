@@ -2,8 +2,9 @@ import { useMemo, useRef, useState, type PointerEvent } from "react";
 import { rectOf, type Point2 } from "../geometry/netLayoutGeometry";
 import { renderLessonVisual } from "./lessonVisual";
 import { NetLinework } from "./NetLinework";
+import { WorkshopNetDrawTools } from "./WorkshopNetDrawTools";
 // prettier-ignore
-import { attachmentGuides, completeWorkshopDrawing, drawingBounds, type DrawingStroke, type DrawingStyle, type FoldableDrawing } from "./workshopNetDrawing";
+import { attachmentGuides, completeWorkshopDrawing, drawingBounds, hasOccupiedDrawingSpan, type DrawingStroke, type DrawingStyle, type FoldableDrawing } from "./workshopNetDrawing";
 import type { WorkshopDrawingCase } from "./workshopNetDrawingCases";
 // prettier-ignore
 import { DrawingIntersections, drawingPointOf, finishDrawingPoint, startDrawingPointer, type ActiveDrawingPointer } from "./WorkshopNetDrawPointers";
@@ -15,9 +16,6 @@ type Props = WorkshopDrawingCase & {
   onCheck: (result: FoldableDrawing) => void;
   hidden: boolean;
 };
-type Span = [boolean, number, number, number];
-type Segment = { from: Point2; to: Point2 };
-const TOAST_STYLE = { color: "#9a3412", padding: "4px 0" };
 
 export function WorkshopNetDraw({
   layout,
@@ -79,10 +77,16 @@ export function WorkshopNetDraw({
       if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
       setToast(true);
       toastTimer.current = window.setTimeout(() => setToast(false), 1600);
+      setAnchor(null);
       return;
     }
     setStrokes((current) => [...current, candidate]);
     setAnchor(null);
+    setMessage("");
+  }
+
+  function undo() {
+    setStrokes((current) => current.slice(0, -1));
     setMessage("");
   }
 
@@ -127,15 +131,20 @@ export function WorkshopNetDraw({
     </svg>
   );
   // prettier-ignore
-  const tools = (<div><div className="net-board-actions" role="group" aria-label="선 종류와 전개도 조작">
-    {(["solid", "dashed"] as const).map((style) => <button key={style} type="button" data-net-tool={style} aria-pressed={tool === style} onClick={() => setTool(style)}>{style === "solid" ? "실선" : "점선"}</button>)}
-    <button type="button" data-net-draw-action="undo" disabled={!strokes.length} onClick={() => { setStrokes((current) => current.slice(0, -1)); setMessage(""); }}>되돌리기</button>
-    <button type="button" data-net-draw-action="confirm" onClick={confirm}>확인</button>
-  </div><p role="status" data-net-draw-message="">{message}</p></div>);
+  const tools = (
+    <WorkshopNetDrawTools
+      tool={tool}
+      hasStrokes={strokes.length > 0}
+      message={message}
+      onTool={setTool}
+      onUndo={undo}
+      onConfirm={confirm}
+    />
+  );
   return (
     <section className="net-board-root" data-net-draw-workbench="">
       {toast && (
-        <p data-net-draw-toast="" role="status" style={TOAST_STYLE}>
+        <p data-net-draw-toast="" role="status">
           이미 선이 있는 곳에는 그릴 수 없어요.
         </p>
       )}
@@ -149,42 +158,6 @@ function align(from: Point2, to: Point2): Point2 {
   return Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
     ? { ...to, y: from.y }
     : { ...to, x: from.x };
-}
-
-// prettier-ignore
-function span(from: Point2, to: Point2): Span | null {
-  if (from.y === to.y && from.x !== to.x) return [true, from.y, Math.min(from.x, to.x), Math.max(from.x, to.x)];
-  if (from.x === to.x && from.y !== to.y) return [false, from.x, Math.min(from.y, to.y), Math.max(from.y, to.y)];
-  return null;
-}
-
-function spans(segments: readonly Segment[]): Span[] {
-  return segments.flatMap(({ from, to }) => {
-    const value = span(from, to);
-    return value ? [value] : [];
-  });
-}
-
-function overlaps(a: Span, b: Span): boolean {
-  return a[0] === b[0] && a[1] === b[1] && a[2] < b[3] && b[2] < a[3];
-}
-
-// prettier-ignore
-function fixedSpans(layout: WorkshopDrawingCase["layout"], guides: readonly string[]): Span[] {
-  const marked = new Set(guides);
-  return spans(layout.faces.flatMap((face) => {
-    const rect = rectOf(face);
-    if (!rect) return [];
-    const c = [{ x: rect.left, y: rect.top }, { x: rect.right, y: rect.top }, { x: rect.right, y: rect.bottom }, { x: rect.left, y: rect.bottom }];
-    return c.flatMap((from, index) => marked.has(`${face.id}:edge:${index}`) ? [] : [{ from, to: c[(index + 1) % 4] }]);
-  }));
-}
-
-// prettier-ignore
-function hasOccupiedDrawingSpan(layout: WorkshopDrawingCase["layout"], guides: readonly string[], strokes: readonly DrawingStroke[], candidate: DrawingStroke): boolean {
-  const target = span(candidate.from, candidate.to);
-  if (!target) return false;
-  return [...fixedSpans(layout, guides), ...spans(strokes)].some((value) => overlaps(target, value));
 }
 
 function StrokeLine({
