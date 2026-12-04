@@ -48,6 +48,9 @@ export function addVillageSigns(scene: Scene) {
     hallGeometry,
     new MeshBasicMaterial({ map: makeHallSign(), toneMapped: false }),
   );
+  const hallSignBack = new Mesh(hallGeometry, hallSign.material);
+  hallSignBack.rotation.y = Math.PI;
+  hallSign.add(hallSignBack);
   hallSign.position.set(
     FOUNTAIN_CENTER.x,
     FOUNTAIN_SIGN.y,
