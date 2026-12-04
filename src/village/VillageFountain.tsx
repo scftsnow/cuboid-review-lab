@@ -7,10 +7,8 @@ import type {
 import { readWorkshopRewardLedger } from "../progress/workshopRewardInventory";
 import { FountainAssembly } from "./FountainAssembly";
 import { FountainHall } from "./FountainHall";
-import { FountainPartEditor } from "./FountainPartEditor";
-import "./fountainEditor.css";
 
-type View = "hall" | "assembly" | "registered" | "part-editor";
+type View = "hall" | "assembly" | "registered";
 
 export function VillageFountain({
   session,
@@ -32,8 +30,6 @@ export function VillageFountain({
       ? readWorkshopRewardLedger(session.id).parts
       : [];
   const openHall = () => setView("hall");
-  if (view === "part-editor" && parts.length > 0)
-    return <FountainPartEditor parts={parts} onClose={openHall} />;
   if (view === "assembly" && canAssemble)
     return (
       <FountainAssembly
@@ -81,7 +77,6 @@ export function VillageFountain({
       session={session}
       initialWork={registeredWork}
       onClose={onClose}
-      onEditPart={parts.length > 0 ? () => setView("part-editor") : undefined}
       onEdit={
         canAssemble
           ? (detail) => {
