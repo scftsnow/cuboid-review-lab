@@ -109,9 +109,9 @@ export function createClassroomRoutes({
       run: directory.readProgress,
     },
     // prettier-ignore
-    [CLASSROOM_WORK_ROUTES.register]: { limit: CLASSROOM_WORK_BODY_LIMIT, allow: ["vite", "public"], run: directory.registerClassroomWork },
+    [CLASSROOM_WORK_ROUTES.register]: { limit: CLASSROOM_WORK_BODY_LIMIT, allow: ["vite", "teacher", "public"], run: directory.registerClassroomWork },
     // prettier-ignore
-    [CLASSROOM_WORK_ROUTES.update]: { limit: CLASSROOM_WORK_BODY_LIMIT, allow: ["vite", "public"], run: directory.updateClassroomWork },
+    [CLASSROOM_WORK_ROUTES.update]: { limit: CLASSROOM_WORK_BODY_LIMIT, allow: ["vite", "teacher", "public"], run: directory.updateClassroomWork },
     [CLASSROOM_WORK_ROUTES.list]: {
       allow: ["vite", "teacher", "public"],
       run: directory.listClassroomWorks,
