@@ -8,7 +8,11 @@ type Pose = { x: number; z: number; yaw: number };
 type Session = { token: string; className: string };
 type ProgressRow = {
   name: string;
-  workshops: Array<{ topicId: string; confirmedQuizIds: string[] }>;
+  workshops: Array<{
+    topicId: string;
+    stepId: string | null;
+    confirmedQuizIds: string[];
+  }>;
 };
 const SAMPLE_MS = 260;
 const SOLID_DOOR = "1번 · 직육면체와 정육면체";
@@ -213,13 +217,13 @@ test.describe("교사 진행도 팝업", () => {
     const student = progress.students.find((item) => item.name === "나래");
     const solid = student?.workshops.find((item) => item.topicId === "SOLID");
     expect(solid).toBeDefined();
-    const solidText = await row.innerText();
-    const check = /확인 (\d+)\/(\d+)/.exec(solidText);
-    expect(check).not.toBeNull();
-    expect(Number(check![1])).toBe(solid!.confirmedQuizIds.length);
-    await expect(row).toContainText(
-      "확인 " + solid!.confirmedQuizIds.length + "/" + check![2],
-    );
+    expect(solid!.stepId).toBe("solid-classify");
+    expect(solid!.confirmedQuizIds).toEqual([]);
+    const statuses = await row
+      .locator("tbody tr td:nth-child(3)")
+      .allInnerTexts();
+    expect(statuses).toEqual(["진행 중 · 2/3", ...Array(4).fill("학습 전")]);
+    await expect(row).not.toContainText("확인 ");
     const otherName = "다른" + Date.now().toString(36).slice(-5);
     const otherCreate = await teacherPage.request.post(
       "/api/classroom/create",
