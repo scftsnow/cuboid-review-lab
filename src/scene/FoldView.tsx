@@ -19,6 +19,7 @@ export type FoldViewFoldResult = Model["FoldResult"];
 export const WORKSHOP_NET_STUDY_SCALE = 2.3;
 export type FoldViewProps = Model["Props"] & {
   highlightedPartIds?: readonly string[];
+  highlightOverlap?: boolean;
   studyDisplay?: StudyDisplay;
   studyScale?: number;
   fixedView?: boolean;
@@ -32,6 +33,7 @@ const FOLD_SAMPLES = [
   0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1,
 ] as const;
 const FACE_COLOR = 0x74c7ff;
+const OVERLAP_COLOR = 0xff2d2d;
 // prettier-ignore
 const CAMERA = { position: [7, 5, 9] as const, target: [0, 0, 0] as const, fov: 50 }, UP = new THREE.Vector3(0, 1, 0), HIGHLIGHT = 0xff7a3d;
 // prettier-ignore
@@ -93,6 +95,13 @@ function corrOf(result: unknown, faces: Model['Face'][], edges: Model['Groups'],
 function highlightedOf(selected: string | null, corr: Model['Corr']): Set<string> { const out = new Set<string>(); if (!selected) return out; out.add(selected); for (const map of [corr.face, corr.edge, corr.vertex]) { const direct = map.get(selected); if (direct) out.add(direct); for (const [key, value] of map) if (key === selected || value === selected) out.add(key); } return out; }
 
 // prettier-ignore
+const overlapIdsOf = (faces: Model['Face'][], root: Record<string, unknown> | null, corr: Model['Corr']): Set<string> => {
+  const reasons = root && Array.isArray(root.reasons) ? root.reasons : [];
+  const ids = new Set(reasons.flatMap((reason) => { const item = rec(reason); return first(item?.code) === "FACE_OVERLAP_3D" && Array.isArray(item?.faceIds) ? item.faceIds.filter((id): id is string => typeof id === "string" && id.length > 0) : []; }));
+  return new Set(faces.flatMap((face) => { const foldedId = corr.face.get(face.id) ?? face.id; return ids.has(face.id) || ids.has(foldedId) ? [face.id, foldedId] : []; }));
+};
+
+// prettier-ignore
 const cornerOf = (corner: { x: number; y: number; z: number } | undefined): Model['P3'] => corner ? [corner.x, -corner.y, corner.z] : [0, 0, 0];
 // prettier-ignore
 const flatCornerOf = (point: Model['P3']): Model['P3'] => [point[0], -point[1], point[2]];
@@ -150,11 +159,12 @@ const project = ([x, y, z]: Model['P3'], tilt: number): Model['P2'] => [x * (1 -
 function overlayOf(parts: Model['Part'][], poses: Hinges, center: Model['P3'], solidFold: boolean, tilt: number) { const shift = (point: Model['P3']): Model['P3'] => [point[0] - center[0], point[1] - center[1], point[2] - center[2]]; const raw = parts.map((part) => ({ part, points: pointsFor(part, poses, shift, solidFold).map((point) => project(point, tilt)) })), all = raw.flatMap((item) => item.points); if (all.length === 0) return []; const xs = all.map((point) => point[0]), ys = all.map((point) => point[1]); const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys); const scale = Math.min(344 / Math.max(maxX - minX, 1), 232 / Math.max(maxY - minY, 1)), dx = 200 - ((minX + maxX) / 2) * scale, dy = 140 - ((minY + maxY) / 2) * scale; return raw.map((item) => ({ part: item.part, points: item.points.map(([x, y]) => [x * scale + dx, y * scale + dy] as Model['P2']) })); }
 
 // prettier-ignore
-export default function FoldView({ layout, foldResult, foldProgress, selectedPartId, highlightedPartIds, onSelectPart, readOnly, studyDisplay, studyScale = WORKSHOP_NET_STUDY_SCALE, fixedView = false, visible = true, diagram = false, pickKind, preferredPartIds }: FoldViewProps): ReactElement {
+export default function FoldView({ layout, foldResult, foldProgress, selectedPartId, highlightedPartIds, highlightOverlap, onSelectPart, readOnly, studyDisplay, studyScale = WORKSHOP_NET_STUDY_SCALE, fixedView = false, visible = true, diagram = false, pickKind, preferredPartIds }: FoldViewProps): ReactElement {
   const [retry, setRetry] = useState(0), [buildFailed, setBuildFailed] = useState(false);
   const faces = useMemo(() => facesOf(layout), [layout]);
   const root = rec(foldResult), ok = root ? root.ok !== false : false, progress = Math.min(1, Math.max(0, num(foldProgress)));
   const selected = typeof selectedPartId === "string" && selectedPartId.trim() ? selectedPartId : null;
+  const showOverlap = Boolean(highlightOverlap) && progress >= 0.95 && !selected;
   const foldArg = useMemo(() => foldArgOf(root), [root]);
   const layoutArg = useMemo(() => (faces ? (layout as unknown as LayoutArg) : null), [faces, layout]);
   const endpoint = useMemo(() => (layoutArg ? evaluateNetHinges(layoutArg, foldArg, 1) : new Map() as Hinges), [layoutArg, foldArg]);
@@ -169,6 +179,7 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
   const edges = useMemo(() => (faces ? groupsOf(faces, root, "edge") : EMPTY_GROUPS), [faces, root]);
   const vertices = useMemo(() => (faces ? groupsOf(faces, root, "vertex") : EMPTY_GROUPS), [faces, root]);
   const corr = useMemo(() => (faces ? corrOf(root, faces, edges, vertices) : emptyCorr()), [root, faces, edges, vertices]);
+  const overlapIds = useMemo(() => overlapIdsOf(faces ?? [], root, corr), [faces, root, corr]);
   const foldLines = useMemo(() => { const lines = new Set<string>(); if (layoutArg) for (const edge of validateNetLayout(layoutArg, "partial").sharedEdges) { lines.add(edge.a.faceId + ":edge:" + edge.a.edgeIndex); lines.add(edge.b.faceId + ":edge:" + edge.b.edgeIndex); } return lines; }, [layoutArg]);
   const scene = useMemo(() => { if (!faces) return null; try { return build(faces, edges, vertices, corr, endpoint, travel, center, foldLines, !studyDisplay, ok); } catch { return null; } }, [faces, edges, vertices, corr, endpoint, travel, center, foldLines, retry, studyDisplay, ok]);
   useEffect(() => { setBuildFailed(scene === null); }, [scene]);
@@ -186,12 +197,22 @@ export default function FoldView({ layout, foldResult, foldProgress, selectedPar
       if (part.kind === "face") setFace(part.object, points);
       else if (part.kind === "edge") place(part.object, points[0], points[1]);
       else part.object.position.set(...points[0]);
+      const material = part.object.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
+      const overlap = showOverlap && part.kind === "face" && overlapIds.has(part.faceId);
       const marked = highlighted.has(part.alias) || highlighted.has(part.foldedId);
-      const color = marked ? HIGHLIGHT : part.kind === "face" ? FACE_COLOR : SOLID_PART_COLORS[part.kind];
-      (part.object.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial).color.set(color);
+      const color = overlap ? OVERLAP_COLOR : marked ? HIGHLIGHT : part.kind === "face" ? FACE_COLOR : SOLID_PART_COLORS[part.kind];
+      material.color.set(color);
+      if (material.userData.overlap !== overlap) {
+        material.depthTest = !overlap;
+        material.depthWrite = !overlap;
+        material.needsUpdate = true;
+        part.object.renderOrder = overlap ? 1000 : 0;
+        if (material instanceof THREE.MeshStandardMaterial) material.emissive.set(overlap ? OVERLAP_COLOR : 0x000000);
+        material.userData.overlap = overlap;
+      }
     }
     if (visible) studyDisplay?.refreshBounds?.();
-  }, [scene, poses, center, highlighted, solidFold, studyDisplay, visible]);
+  }, [scene, poses, center, highlighted, solidFold, studyDisplay, visible, showOverlap, overlapIds]);
   const tilt = diagram ? progress : 1;
   const overlay = useMemo(() => (scene ? overlayOf(scene.parts, poses, center, solidFold, tilt) : []), [scene, poses, center, solidFold, tilt]);
   const reasons = root && Array.isArray(root.reasons) ? root.reasons : [];
