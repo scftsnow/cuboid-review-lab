@@ -41,6 +41,33 @@ const STEP_LABELS_KO: Readonly<Record<string, string>> = {
   ...LEGACY_STEP_LABELS_KO,
 };
 
+function netWorkshopStepIds(prefix: "net-c" | "net-r"): readonly string[] {
+  return NET_WORKSHOP_STEPS.map(([step]) => `${prefix}-${step}`);
+}
+
+const VISIBLE_STEP_IDS: Readonly<Record<TopicId, readonly string[]>> = {
+  SOLID: [
+    TOPICS.SOLID.firstStepId,
+    TOPICS.SOLID.quizzes[0].stepId,
+    TOPICS.SOLID.quizzes[1].stepId,
+  ],
+  SKETCH: ["sketch-view", "sketch-fix", "sketch-full"],
+  FACES: ["faces-base", "faces-find", "faces-select"],
+  "NET-C": netWorkshopStepIds("net-c"),
+  "NET-R": netWorkshopStepIds("net-r"),
+};
+
+const LEGACY_STEP_IDS: Readonly<Record<string, string>> = {
+  "solid-parts": "solid-count",
+  "sketch-predict": "sketch-fix",
+  "sketch-partial": "sketch-full",
+  "faces-relations": "faces-select",
+  "net-c-fix": "net-c-correspond",
+  "net-c-complete": "net-c-predict",
+  "net-r-fix": "net-r-correspond",
+  "net-r-complete": "net-r-predict",
+};
+
 export function projectWorkshopProgress(
   state: PersistedState,
   completedTopics: readonly TopicId[] = [],
@@ -70,4 +97,16 @@ export function projectWorkshopProgress(
 
 export function getWorkshopStepLabel(stepId: string): string {
   return STEP_LABELS_KO[stepId] ?? "";
+}
+
+export function getWorkshopStepProgress(
+  topicId: TopicId,
+  stepId: string | null,
+): { current: number; total: number } | null {
+  if (stepId === null) return null;
+  const visibleStepIds = VISIBLE_STEP_IDS[topicId];
+  if (!visibleStepIds) return null;
+  const currentStepId = LEGACY_STEP_IDS[stepId] ?? stepId;
+  const current = visibleStepIds.indexOf(currentStepId) + 1;
+  return current === 0 ? null : { current, total: visibleStepIds.length };
 }
