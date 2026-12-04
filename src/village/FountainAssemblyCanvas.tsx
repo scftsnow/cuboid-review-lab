@@ -105,9 +105,7 @@ export function FountainAssemblyCanvas({
     }
     if (gesture.current) return;
     const hit = handle.hit(x, y);
-    const orbit =
-      mode === "hall" ||
-      (!pending && !hit?.placementId && build?.tool === "move");
+    const orbit = mode === "hall" || (!pending && !hit?.placementId);
     event.currentTarget.setPointerCapture(id);
     gesture.current = {
       id,
