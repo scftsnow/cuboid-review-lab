@@ -181,8 +181,11 @@ export function createClassroomDirectory(
     return () => studentKickedListeners.delete(listener);
   }
   function saveWork(form: Form, edit: boolean) {
-    const member = authenticate(form.token, "student");
-    if (!hasConfirmedAllWorkshops(store.progress.read(member.id)))
+    const member = authenticate(form.token);
+    if (
+      member.role === "student" &&
+      !hasConfirmedAllWorkshops(store.progress.read(member.id))
+    )
       throw new ClassroomError(403, WORKSHOPS_REQUIRED_FOR_WORK);
     return workResult(() =>
       edit

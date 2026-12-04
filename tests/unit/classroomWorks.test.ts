@@ -44,6 +44,7 @@ function makeWork(
             strokes: [
               {
                 color: "#123456",
+                width: 0.08,
                 points: Array.from({ length: points }, (_, index) => ({
                   x: index % 2 === 0 ? 0.2 : 0.8,
                   y: index % 2 === 0 ? 0.3 : 0.7,
@@ -168,19 +169,18 @@ it("rejects invalid tokens, blocks another classroom, and preserves works past e
     expect(directory.listClassroomWorks({ token: visitor.token })).toEqual({
       works: [],
     });
-    expect(
-      statusOf(() =>
-        directory.registerClassroomWork({
-          token: owner.token,
-          ...makeWork("교사 등록"),
-        }),
-      ),
-    ).toBe(403);
+    const teacherWork = directory.registerClassroomWork({
+      token: owner.token,
+      ...makeWork("교사 작품"),
+    });
+    expect(teacherWork.authorName).toBe(teacherA.name);
     advanceTo(start + 15 * 24 * 60 * 60 * 1000);
     for (const token of [author.token, owner.token]) {
-      expect(directory.listClassroomWorks({ token })).toEqual({
-        works: [summary(registered.workId, "우리 반 작품")],
-      });
+      const works = directory.listClassroomWorks({ token }).works;
+      expect(works.map(({ workId }) => workId)).toEqual([
+        registered.workId,
+        teacherWork.workId,
+      ]);
       expect(
         directory.getClassroomWork({ token, workId: registered.workId }),
       ).toMatchObject(registered);

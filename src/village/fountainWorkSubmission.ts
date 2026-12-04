@@ -14,10 +14,12 @@ export async function publishFountainWork(
   workId?: string,
 ) {
   const usedIds = new Set(draft.placements.map(({ partId }) => partId));
-  await publishStudentProgress(
-    session.token,
-    readStudentWorkshopProgress(session.id),
-  );
+  if (session.role === "student") {
+    await publishStudentProgress(
+      session.token,
+      readStudentWorkshopProgress(session.id),
+    );
+  }
   return registerClassroomWork(session.token, {
     ...(workId ? { workId } : {}),
     title: draft.title.trim(),

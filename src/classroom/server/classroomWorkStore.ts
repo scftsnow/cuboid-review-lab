@@ -124,10 +124,10 @@ export function createClassroomWorkStore(
     editing: boolean,
   ): ClassroomWorkDetail {
     const member = activeMember(form);
-    if (member.role !== "student")
+    if (member.role !== "student" && member.role !== "teacher")
       throw storeError(
         "CLASSROOM_FORBIDDEN",
-        "학생만 작품을 등록할 수 있어요.",
+        "작품을 등록할 권한이 없어요.",
         403,
       );
     const registration = registrationOf(form);
