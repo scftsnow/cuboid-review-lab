@@ -85,6 +85,9 @@ test("학생 전시장 상단에서 새 작품과 닫기를 사용한다", async
   const cdp = await page.context().newCDPSession(page);
   try {
     await openExhibition(page, cdp, pose);
+    await expect(
+      page.getByRole("heading", { name: "작품 전시장" }),
+    ).toBeVisible();
     await expect(button(page, "내 박스 꾸미기")).toHaveCount(0);
     await expect(
       page.locator('aside.workbench-panel[aria-label="내 박스 꾸미기"]'),
