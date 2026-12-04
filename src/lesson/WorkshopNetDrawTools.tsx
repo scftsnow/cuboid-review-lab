@@ -14,7 +14,6 @@ export function WorkshopNetDrawTools({
   onTool: (tool: DrawingStyle) => void;
   onUndo: () => void;
   onConfirm: () => void;
-  [prop: string]: unknown;
 }) {
   return (
     <div>
