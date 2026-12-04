@@ -18,6 +18,8 @@ type Classification = "answering" | "folding" | "correct" | "wrong";
 const REASON_TEXT:Readonly<Record<string,string>>={DISCONNECTED_FACE:"떨어진 면이 있습니다.",FACE_OVERLAP_3D:"접힌 면이 겹칩니다.",EDGE_LENGTH_MISMATCH:"맞닿는 변의 길이가 다릅니다.",OVERLAP_2D:"평면에서 면이 겹칩니다.",UNMATCHED_EDGE:"모서리가 닫히지 않았습니다.",UNMATCHED_VERTEX:"꼭짓점이 닫히지 않았습니다."};
 // prettier-ignore
 const MATCH_PROMPT:Readonly<Record<NetMatchKind,string>>={edge:"접었을 때 표시된 선분과 겹치는 선분 한 개를 고르세요.",vertex:"접었을 때 표시된 점과 겹치는 점 두 개를 고르세요."};
+// prettier-ignore
+const OBSERVE_STUDY_SCALE:readonly number[]=[WORKSHOP_NET_STUDY_SCALE,2.55,2.85];
 
 // prettier-ignore
 function phaseOf(stepId:string):Phase {if(stepId.includes("observe"))return "observe";if(stepId.includes("predict")||stepId.includes("complete"))return "classify";if(stepId.includes("correspond")||stepId.includes("fix"))return "match";return "build";}
@@ -200,7 +202,8 @@ export function WorkshopNetLesson(props: LessonProps): ReactElement {
   // prettier-ignore
   const foldVisual=<FoldView layout={currentLayout} foldResult={currentFold} foldProgress={motion.progress}
     highlightedPartIds={matchedParts} readOnly studyDisplay={props.studyDisplay}
-    studyScale={WORKSHOP_NET_STUDY_SCALE} diagram={phase === "match"} visible={phase!=="build"}
+    studyScale={phase==="observe"?OBSERVE_STUDY_SCALE[observeIndex]??WORKSHOP_NET_STUDY_SCALE:WORKSHOP_NET_STUDY_SCALE} highlightOverlap={phase==="classify"}
+    diagram={phase === "match"} visible={phase!=="build"}
     pickKind={phase === "match" ? challenge?.kind : undefined}
     preferredPartIds={challenge ? [challenge.clueId, ...challenge.answerIds] : undefined}
     onSelectPart={matchFlat ? (id) => { if (id) chooseMatchAnswer(id); } : undefined}/>;
