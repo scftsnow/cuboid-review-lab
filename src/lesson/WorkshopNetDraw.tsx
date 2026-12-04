@@ -78,6 +78,7 @@ export function WorkshopNetDraw({
       setToast(true);
       toastTimer.current = window.setTimeout(() => setToast(false), 1600);
       setAnchor(null);
+      setMessage("");
       return;
     }
     setStrokes((current) => [...current, candidate]);
