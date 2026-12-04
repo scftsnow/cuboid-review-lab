@@ -10,7 +10,7 @@ export async function verifyFountainBoxCopy(
 ) {
   const before = await readBoxes();
   const original = before[0];
-  await page.getByRole("button", { name: "배치크기", exact: true }).click();
+  await page.getByRole("button", { name: "위치/크기", exact: true }).click();
   const location = new Vector3(
     original.origin.x + (original.size.width - 1) / 2,
     original.origin.y + original.size.height - 0.5,
