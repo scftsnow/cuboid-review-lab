@@ -2,7 +2,8 @@
   grid-template-rows: max-content minmax(0, 1fr);
 }
 
-#root:has(.fountain-hall) :is(.teacher-progress-trigger, .teacher-share-dock) {
+#root:has(:is(.fountain-hall, .fountain-assembly))
+  :is(.teacher-progress-trigger, .teacher-share-dock) {
   visibility: hidden;
 }
 
