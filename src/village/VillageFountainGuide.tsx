@@ -76,11 +76,7 @@ export function readFountainGuidance(
     input.viewerRole === "student" || input.viewerRole === "teacher";
 
   const action =
-    near && consistent && inClass
-      ? ready && input.viewerRole === "student"
-        ? "assembly"
-        : "hall"
-      : null;
+    near && consistent && inClass ? (ready ? "assembly" : "hall") : null;
 
   let label: string | null = null;
   if (consistent && inClass) {
