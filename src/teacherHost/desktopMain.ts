@@ -191,9 +191,8 @@ async function openTeacherWindow() {
     });
     if (!testLaunch)
       teacherWindow.once("ready-to-show", () => teacherWindow?.show());
-    teacherWindow.on("closed", () => {
-      teacherWindow = null;
-    });
+    // prettier-ignore
+    teacherWindow.on("closed", () => { teacherWindow = null; });
     await teacherWindow.loadURL(host.teacherUrl);
     // prettier-ignore
     if (!testLaunch) void offerTeacherUpdate(teacherWindow).catch(() => console.warn("TEACHER_UPDATE_FAILED"));
