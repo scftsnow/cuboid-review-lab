@@ -27,7 +27,7 @@ export function FountainHallHeader({
               className="fountain-hall__author"
               data-testid="fountain-work-author"
             >
-              {work.authorName}
+              {`-${work.authorName}-`}
             </span>
           </>
         )}
