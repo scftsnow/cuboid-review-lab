@@ -10,7 +10,7 @@ import "./fountainAssembly.css";
 import "./fountainBuilder.css";
 
 const TOOLS = [
-  ["move", "배치크기"],
+  ["move", "위치/크기"],
   ["draw", "그리기"],
   ["paint", "색칠"],
 ] as const;
