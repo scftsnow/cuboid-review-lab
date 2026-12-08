@@ -13,6 +13,8 @@ export const TUNNEL_ATTEMPTS: readonly TunnelAttempt[] = [
   {},
   { protocol: "http2" },
   { protocol: "http2", edgeIpVersion: 4 },
+  { edgeIpVersion: 4 },
+  { protocol: "http2", edgeIpVersion: 4 },
 ];
 
 export function orderedAttempts(

@@ -27,6 +27,7 @@ const EXCLUDED_DIRECTORIES = new Set([
   "node_modules",
   "playwright-report",
   "test-results",
+  "work",
 ]);
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));

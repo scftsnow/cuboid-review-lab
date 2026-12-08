@@ -161,10 +161,15 @@ export function TeacherSharePanel({
             </button>
           </div>
         ) : (
-          <p role="alert">
-            초대가 만료되었거나 응답을 확인할 수 없어요. 새 초대를 준비해
-            주세요.
-          </p>
+          <div>
+            <p role="alert">
+              초대가 만료되었거나 응답을 확인할 수 없어요. 새 초대를 준비해
+              주세요.
+            </p>
+            <button type="button" onClick={onRetry}>
+              새 초대 준비
+            </button>
+          </div>
         )}
       </section>
     </details>
