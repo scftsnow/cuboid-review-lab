@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import "./teacherSharePanel.css";
 
 type ShareResponse =
-  | { state: "starting" }
-  | { state: "unavailable"; code: string }
+  | { state: "starting"; progress?: { attempt: number; total: number } }
+  | { state: "unavailable"; code: string; reason?: string }
   | {
       state: "ready";
       studentUrl: string;
@@ -20,6 +20,23 @@ const MAX_TIMEOUT_MS = 2_147_000_000;
 
 function expiryTime(value: string | number): number {
   return typeof value === "number" ? value : Date.parse(value);
+}
+
+function unavailableHelp(code: string, reason?: string): string {
+  if (code === "CLASSROOM_FORBIDDEN")
+    return "학급 연결이 만료됐어요. 학급을 다시 만들거나 입장해 주세요.";
+  if (code === "CLASSROOM_TRANSPORT_FAILED")
+    return "교사 앱과 연결하지 못했어요. 앱을 다시 실행해 주세요.";
+  switch (reason) {
+    case "start":
+      return "학생 초대 프로그램을 실행하지 못했어요. 백신이나 보안 프로그램을 확인해 주세요.";
+    case "unreachable":
+      return "학생 초대 주소는 만들었지만 연결되지 않았어요. 학교 네트워크에서 7844 포트를 막았을 수 있어요.";
+    case "closed":
+      return "학생 초대 연결이 끊겼어요. 다시 시도해 주세요.";
+    default:
+      return "학생 초대 주소를 준비하지 못했어요. 인터넷 연결을 확인해 주세요.";
+  }
 }
 
 export function TeacherSharePanel({
@@ -122,11 +139,22 @@ export function TeacherSharePanel({
               )}
           </div>
         ) : response.state === "starting" ? (
-          <p role="status">학생 초대를 준비하고 있어요.</p>
+          <p role="status">
+            학생 초대를 준비하고 있어요.
+            {response.progress
+              ? ` (${response.progress.attempt}/${response.progress.total}번째 연결 시도)`
+              : ""}
+          </p>
         ) : response.state === "unavailable" ? (
           <div>
             <p role="alert">
-              학생 초대를 사용할 수 없어요. 인터넷 연결을 확인해 주세요.
+              {unavailableHelp(response.code, response.reason)}
+            </p>
+            <p>
+              <small>
+                오류 코드: {response.code}
+                {response.reason ? ` / ${response.reason}` : ""}
+              </small>
             </p>
             <button type="button" onClick={onRetry}>
               학생 초대 다시 시도

@@ -16,6 +16,8 @@ export interface StartQuickTunnelOptions {
   studentOrigin: string;
   signal?: AbortSignal;
   startTimeoutMs?: number;
+  protocol?: "auto" | "quic" | "http2";
+  edgeIpVersion?: 4 | 6;
 }
 
 function assertLoopbackStudentOrigin(value: string): string {
@@ -76,6 +78,8 @@ export function startQuickTunnel({
   studentOrigin,
   signal,
   startTimeoutMs = DEFAULT_START_TIMEOUT_MS,
+  protocol,
+  edgeIpVersion,
 }: StartQuickTunnelOptions): Promise<QuickTunnelRun> {
   const target = assertLoopbackStudentOrigin(studentOrigin);
   if (!executable.trim())
@@ -90,7 +94,16 @@ export function startQuickTunnel({
     try {
       child = spawn(
         executable,
-        ["tunnel", "--url", target, "--no-autoupdate"],
+        [
+          "tunnel",
+          "--url",
+          target,
+          "--no-autoupdate",
+          ...(protocol ? ["--protocol", protocol] : []),
+          ...(edgeIpVersion
+            ? ["--edge-ip-version", String(edgeIpVersion)]
+            : []),
+        ],
         {
           shell: false,
           stdio: ["ignore", "pipe", "pipe"],

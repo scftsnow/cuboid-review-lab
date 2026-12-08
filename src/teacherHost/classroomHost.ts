@@ -132,14 +132,24 @@ export async function startTeacherHost(
         async issue(token, waitForReady = true, retry = false) {
           if (!directory.readActiveRoomForTeacher(token))
             return { state: "unavailable", code: "CLASSROOM_FORBIDDEN" };
-          if (waitForReady) await tunnel?.prepare();
-          else {
-            const state = tunnel?.readState().state;
-            if (state === "starting" || (state === "error" && retry)) {
-              void tunnel?.prepare();
-              return { state: "starting" };
-            }
+          let snapshot = tunnel?.readState();
+          if (waitForReady) {
+            await tunnel?.prepare();
+            snapshot = tunnel?.readState();
+          } else if (
+            snapshot?.state === "starting" ||
+            (snapshot?.state === "error" && retry)
+          ) {
+            void tunnel?.prepare();
+            // prettier-ignore
+            return { state: "starting", ...(snapshot.progress ? { progress: snapshot.progress } : {}) };
           }
+          if (snapshot?.state === "error")
+            return {
+              state: "unavailable",
+              code: "TUNNEL_NOT_READY",
+              ...(snapshot.failure ? { reason: snapshot.failure } : {}),
+            };
           return share.issue(token);
         },
       },

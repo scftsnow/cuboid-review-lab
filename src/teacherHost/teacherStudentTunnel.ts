@@ -5,6 +5,12 @@ import type { createClassroomShare } from "../classroom/server/classroomShare.js
 import type { TeacherHostConfig } from "./teacherHostConfig.js";
 import type { loadTeacherIdentity } from "./teacherIdentity.js";
 import { startQuickTunnel, type QuickTunnelRun } from "./tunnelProcess.js";
+import {
+  orderedAttempts,
+  progressOf,
+  type TunnelFailure,
+  type TunnelProgress,
+} from "./tunnelAttempts.js";
 
 type ProofFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -19,6 +25,8 @@ type State = {
   runId: string | null;
   origin: string | null;
   errorCode?: "TUNNEL_NOT_READY";
+  progress?: TunnelProgress;
+  failure?: TunnelFailure;
 };
 
 const retryableStatuses = new Set([
@@ -110,67 +118,92 @@ export function createStudentTunnel(
   const lifetime = new AbortController();
   let active: QuickTunnelRun | undefined;
   let pending: Promise<void> | undefined;
+  let startIndex = 0;
   let state: State = { state: "starting", runId: null, origin: null };
 
-  function unavailable() {
+  function unavailable(failure?: TunnelFailure) {
     share.setRun(null);
     state = {
       state: "error",
       runId: null,
       origin: null,
       errorCode: "TUNNEL_NOT_READY",
+      ...(failure ? { failure } : {}),
     };
   }
 
   async function start() {
     state = { state: "starting", runId: null, origin: null };
     const began = performance.now();
-    let candidateAt: number | null = null;
-    try {
-      const tunnel = await (options.startTunnel ?? startQuickTunnel)({
-        executable: config.cloudflaredPath,
-        studentOrigin,
-        signal: lifetime.signal,
-      });
-      active = tunnel;
-      candidateAt = performance.now();
-      lifetime.signal.throwIfAborted();
-      const runId = randomBytes(18).toString("base64url");
-      const origin = tunnel.candidateOrigin;
-      state = { state: "starting", runId, origin };
-      share.setRun({ runId, origin, state: "candidate" });
-      await proveCandidate(
-        origin,
-        config.studentPageOrigin,
-        runId,
-        identity,
-        options.fetch ?? fetch,
-        lifetime.signal,
-      );
-      lifetime.signal.throwIfAborted();
-      share.setRun({ runId, origin, state: "ready" });
-      state = { state: "ready", runId, origin };
-      console.info("TEACHER_HOST_STUDENT_TUNNEL_READY", {
-        candidateMs: Math.round(candidateAt - began),
-        proofMs: Math.round(performance.now() - candidateAt),
-      });
-      void tunnel.closed.then(() => {
-        if (active !== tunnel || lifetime.signal.aborted) return;
+    let failure: TunnelFailure = "start";
+    for (const [position, { attempt, index }] of orderedAttempts(
+      startIndex,
+    ).entries()) {
+      state = {
+        state: "starting",
+        runId: null,
+        origin: null,
+        progress: progressOf(attempt, position),
+      };
+      let candidateAt: number | null = null;
+      try {
+        const tunnel = await (options.startTunnel ?? startQuickTunnel)({
+          executable: config.cloudflaredPath,
+          studentOrigin,
+          signal: lifetime.signal,
+          ...attempt,
+        });
+        active = tunnel;
+        candidateAt = performance.now();
+        lifetime.signal.throwIfAborted();
+        const runId = randomBytes(18).toString("base64url");
+        const origin = tunnel.candidateOrigin;
+        state = {
+          state: "starting",
+          runId,
+          origin,
+          progress: progressOf(attempt, position),
+        };
+        share.setRun({ runId, origin, state: "candidate" });
+        await proveCandidate(
+          origin,
+          config.studentPageOrigin,
+          runId,
+          identity,
+          options.fetch ?? fetch,
+          lifetime.signal,
+        );
+        lifetime.signal.throwIfAborted();
+        share.setRun({ runId, origin, state: "ready" });
+        state = { state: "ready", runId, origin };
+        startIndex = index;
+        console.info("TEACHER_HOST_STUDENT_TUNNEL_READY", {
+          candidateMs: Math.round(candidateAt - began),
+          proofMs: Math.round(performance.now() - candidateAt),
+          protocol: attempt.protocol ?? "quic",
+          edgeIpVersion: attempt.edgeIpVersion ?? "auto",
+        });
+        void tunnel.closed.then(() => {
+          if (active !== tunnel || lifetime.signal.aborted) return;
+          active = undefined;
+          unavailable("closed");
+        });
+        return;
+      } catch {
+        const tunnel = active;
         active = undefined;
-        unavailable();
-      });
-    } catch {
-      const tunnel = active;
-      active = undefined;
-      await tunnel?.close().catch(() => {});
-      if (!lifetime.signal.aborted) {
+        await tunnel?.close().catch(() => {});
+        if (lifetime.signal.aborted) return;
+        failure = candidateAt === null ? "start" : "unreachable";
         console.warn("TEACHER_HOST_STUDENT_TUNNEL_UNAVAILABLE", {
           stage: candidateAt === null ? "candidate" : "proof",
+          protocol: attempt.protocol ?? "quic",
+          edgeIpVersion: attempt.edgeIpVersion ?? "auto",
           elapsedMs: Math.round(performance.now() - began),
         });
-        unavailable();
       }
     }
+    if (!lifetime.signal.aborted) unavailable(failure);
   }
 
   function prepare(): Promise<void> {

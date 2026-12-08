@@ -19,7 +19,7 @@ import { getActiveStudentConnection } from "./classroomPresenceClient";
 import type { VerifiedStudentConnection } from "./classroomInviteClient";
 
 // prettier-ignore
-export type TeacherShareResponse = { state: "starting" } | { state: "unavailable"; code: string } | { state: "ready"; studentUrl: string; qrDataUrl: string; expiresAt: string | number };
+export type TeacherShareResponse = { state: "starting"; progress?: { attempt: number; total: number; protocol: "quic" | "http2"; ipv4: boolean } } | { state: "unavailable"; code: string; reason?: "start" | "unreachable" | "closed" } | { state: "ready"; studentUrl: string; qrDataUrl: string; expiresAt: string | number };
 
 const PAGES_ORIGIN = "https://scftsnow.github.io";
 const PAGES_PROJECT_PATH = "/cuboid-review-lab/";

@@ -28,6 +28,7 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
   let recovered = false;
   let failedProofs = 0;
   let gatewayFailures = 0;
+  const attempts: { protocol?: string; edge?: number }[] = [];
   let releaseProof!: () => void;
   const pendingProof = new Promise<void>((resolve) => {
     releaseProof = resolve;
@@ -44,7 +45,8 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
       studentPageOrigin: STUDENT_PAGE_ORIGIN,
     },
     {
-      async startTunnel({ studentOrigin }) {
+      async startTunnel({ studentOrigin, protocol, edgeIpVersion }) {
+        attempts.push({ protocol, edge: edgeIpVersion });
         origin = studentOrigin;
         return {
           candidateOrigin: "https://test-class.trycloudflare.com",
@@ -88,7 +90,7 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
   try {
     expect(
       await post("share", { token: session.token, waitForReady: false }),
-    ).toEqual({ state: "starting" });
+    ).toMatchObject({ state: "starting" });
     expect(qr).not.toHaveBeenCalled();
   } finally {
     releaseProof();
@@ -96,6 +98,9 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
   const original = await post("share", { token: session.token });
   expect(original).toEqual({ state: "unavailable", code: "TUNNEL_NOT_READY" });
   expect(failedProofs).toBeGreaterThan(0);
+  expect(attempts[0]).toEqual({ protocol: undefined, edge: undefined });
+  expect(attempts).toContainEqual({ protocol: "http2", edge: undefined });
+  expect(attempts).toContainEqual({ protocol: "http2", edge: 4 });
   recovered = true;
   const share = await post("share", { token: session.token });
   expect(share).toMatchObject({
