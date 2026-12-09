@@ -94,7 +94,7 @@ it("verifies the installed teacher key and a fresh signed proof before opening t
     fetch: fetcher,
     nonce: () => nonces[1],
   });
-  expect(first.httpsOrigin).toBe(ORIGIN_A);
+  expect(first.httpsBase).toBe(ORIGIN_A);
   expect(first.wssUrl).toBe(
     `${ORIGIN_A.replace("https", "wss")}/api/classroom/presence`,
   );

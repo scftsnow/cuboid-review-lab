@@ -104,9 +104,13 @@ function url(value: string): URL {
 }
 // prettier-ignore
 function https(value: string): string {
-  const parsed = url(value);
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password || value !== parsed.origin) fail("CLASSROOM_UNTRUSTED_TARGET", "Invalid HTTPS origin");
-  return value;
+  const parsed = url(value), path = parsed.pathname.replace(/\/+$/, "");
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash || value !== parsed.origin + path) fail("CLASSROOM_UNTRUSTED_TARGET", "Invalid HTTPS origin");
+  return parsed.origin + path;
+}
+
+export function joinClassroomUrl(base: string, path: string): string {
+  return `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
 }
 
 // prettier-ignore

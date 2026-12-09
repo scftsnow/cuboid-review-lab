@@ -96,7 +96,11 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
     releaseProof();
   }
   const original = await post("share", { token: session.token });
-  expect(original).toEqual({ state: "unavailable", code: "TUNNEL_NOT_READY" });
+  expect(original).toEqual({
+    state: "unavailable",
+    code: "TUNNEL_NOT_READY",
+    reason: "unreachable",
+  });
   expect(failedProofs).toBeGreaterThan(0);
   expect(attempts[0]).toEqual({ protocol: undefined, edge: undefined });
   expect(attempts).toContainEqual({ protocol: "http2", edge: undefined });

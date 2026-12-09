@@ -2,6 +2,7 @@ import {
   assertInviteNotExpired,
   assertProofMatchesInvite,
   installationIdBytes,
+  joinClassroomUrl,
   parseInviteEnvelope,
   parseInviteQrUrl,
   parseProofEnvelope,
@@ -9,7 +10,7 @@ import {
 } from "./classroomInviteContract";
 
 export type VerifiedStudentConnection = Readonly<{
-  httpsOrigin: string;
+  httpsBase: string;
   wssUrl: string;
   installationId: string;
   classroomId: string;
@@ -86,10 +87,12 @@ async function verifySignature(
 }
 
 function targetFromInvite(invite: Invite): VerifiedStudentConnection {
-  const origin = new URL(invite.origin);
   const target = {
-    httpsOrigin: origin.origin,
-    wssUrl: `wss://${origin.host}${PRESENCE_PATH}`,
+    httpsBase: invite.origin,
+    wssUrl: joinClassroomUrl(
+      invite.origin.replace(/^https:/, "wss:"),
+      PRESENCE_PATH,
+    ),
     installationId: invite.installationId,
     classroomId: invite.classroomId,
     runId: invite.runId,
@@ -161,9 +164,10 @@ export async function prepareStudentConnection(
   }
   const nonce = encodeBase64Url(nonceBytes);
   const fetcher = options.fetch ?? globalThis.fetch;
+  const proofUrl = joinClassroomUrl(invite.origin, PROOF_PATH);
   let response: Response;
   try {
-    response = await fetcher(new URL(PROOF_PATH, invite.origin), {
+    response = await fetcher(proofUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ nonce }),
@@ -177,7 +181,6 @@ export async function prepareStudentConnection(
       "교사 PC의 연결을 확인할 수 없어요.",
     );
   }
-  const proofUrl = new URL(PROOF_PATH, invite.origin).href;
   if (
     !response.ok ||
     response.redirected ||

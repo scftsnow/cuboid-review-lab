@@ -32,6 +32,8 @@ type State = {
 const retryableStatuses = new Set([
   502, 503, 504, 520, 521, 522, 523, 524, 530,
 ]);
+const PROOF_TIMEOUT_MS = 20_000;
+const REGISTRATION_GRACE_MS = 8_000;
 
 function retryableNetworkError(error: unknown) {
   const value = error as { cause?: { code?: string }; message?: string };
@@ -52,10 +54,15 @@ async function proveCandidate(
   identity: Identity,
   fetcher: ProofFetch,
   closing: AbortSignal,
+  registered: () => boolean,
 ) {
   const proofUrl = new URL("/api/classroom/proof", origin).href;
   const nonce = randomBytes(32).toString("base64url");
-  const signal = AbortSignal.any([closing, AbortSignal.timeout(45_000)]);
+  const signal = AbortSignal.any([
+    closing,
+    AbortSignal.timeout(PROOF_TIMEOUT_MS),
+  ]);
+  const registrationDeadline = performance.now() + REGISTRATION_GRACE_MS;
   const key = createPublicKey({
     key: { ...identity.publicKey, ext: true },
     format: "jwk",
@@ -104,6 +111,8 @@ async function proveCandidate(
       return;
     }
     await response?.body?.cancel().catch(() => {});
+    if (!registered() && performance.now() > registrationDeadline)
+      throw new Error("Tunnel did not register with the Cloudflare edge");
     await delay(500, undefined, { signal });
   }
 }
@@ -172,6 +181,7 @@ export function createStudentTunnel(
           identity,
           options.fetch ?? fetch,
           lifetime.signal,
+          tunnel.registered ?? (() => true),
         );
         lifetime.signal.throwIfAborted();
         share.setRun({ runId, origin, state: "ready" });

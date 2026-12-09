@@ -10,6 +10,7 @@ import { loadAvatar } from "../../src/village/villageAvatar";
 import { createVillageNameTag } from "../../src/village/villageNameTag";
 
 vi.mock("../../src/classroom/classroomPresenceClient", () => ({
+  getActiveStudentConnection: vi.fn(() => null),
   openClassroomPresence: vi.fn(),
 }));
 vi.mock("../../src/village/villageAvatar", () => ({ loadAvatar: vi.fn() }));

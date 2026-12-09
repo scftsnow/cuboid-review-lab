@@ -4,6 +4,7 @@ import {
   buildInviteQrUrl,
   createEnvelope,
   invitePayloadBytes,
+  joinClassroomUrl,
   proofPayloadBytes,
   type Envelope,
   type Invite,
@@ -36,6 +37,18 @@ type InviteRecord = {
   expiresAt: number;
   studentUrl: string;
 };
+type IssuedInvite = {
+  runId: string;
+  roomKey: string;
+  classroomId: string;
+  expiresAt: number;
+  response: {
+    state: "ready";
+    studentUrl: string;
+    qrDataUrl: string;
+    expiresAt: number;
+  };
+};
 
 function isFreshNonce(nonce: string) {
   if (!/^[A-Za-z0-9_-]{22,}$/.test(nonce)) return false;
@@ -65,10 +78,18 @@ export function createClassroomShare({
 }) {
   let run: Run | null = null;
   const invites = new Map<string, InviteRecord>();
+  let lastInvite: IssuedInvite | null = null;
 
   function setRun(next: Run | null) {
-    if (!next || !run || next.runId !== run.runId || next.origin !== run.origin)
+    if (
+      !next ||
+      !run ||
+      next.runId !== run.runId ||
+      next.origin !== run.origin
+    ) {
       invites.clear();
+      lastInvite = null;
+    }
     run = next;
   }
 
@@ -96,6 +117,15 @@ export function createClassroomShare({
         code: "CLASSROOM_FORBIDDEN",
       };
 
+    if (
+      lastInvite &&
+      lastInvite.runId === currentRun.runId &&
+      lastInvite.roomKey === active.roomKey &&
+      lastInvite.classroomId === active.classroomId &&
+      lastInvite.expiresAt > now() + 60_000
+    )
+      return lastInvite.response;
+
     const inviteCode = randomBytes(24).toString("base64url");
     const expiresAt = now() + INVITE_LIFETIME_MS;
     const payload: Invite = {
@@ -122,8 +152,10 @@ export function createClassroomShare({
         code: "CLASSROOM_FORBIDDEN",
       };
     const studentUrl = buildInviteQrUrl(studentPageUrl, envelope);
-    const shortUrl = new URL(shortInvitePath + inviteCode, currentRun.origin)
-      .href;
+    const shortUrl = joinClassroomUrl(
+      currentRun.origin,
+      shortInvitePath + inviteCode,
+    );
     const qrDataUrl = await QRCode.toDataURL(shortUrl);
     if (run !== currentRun || run.state !== "ready")
       return {
@@ -142,7 +174,20 @@ export function createClassroomShare({
       expiresAt,
       studentUrl,
     });
-    return { state: "ready" as const, studentUrl, qrDataUrl, expiresAt };
+    const response = {
+      state: "ready" as const,
+      studentUrl,
+      qrDataUrl,
+      expiresAt,
+    };
+    lastInvite = {
+      runId: currentRun.runId,
+      roomKey: active.roomKey,
+      classroomId: active.classroomId,
+      expiresAt,
+      response,
+    };
+    return response;
   }
 
   async function probe(nonce: string) {

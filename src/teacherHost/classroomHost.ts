@@ -14,6 +14,7 @@ import {
   createStudentTunnel,
   type StudentTunnelOptions,
 } from "./teacherStudentTunnel.js";
+import { createRelayReachability } from "./relayReachability.js";
 type HostStartupStage =
   | "identity"
   | "teacher-listener"
@@ -99,6 +100,7 @@ export async function startTeacherHost(
   let studentSocket: ReturnType<typeof attachClassroomPresenceSocket> | null =
     null;
   let tunnel: ReturnType<typeof createStudentTunnel> | undefined;
+  let relay: ReturnType<typeof createRelayReachability> | undefined;
   let closing: Promise<void> | null = null;
   let startupStage: HostStartupStage = "identity";
   const identity = await loadTeacherIdentity(config.identityDir).catch(
@@ -118,7 +120,7 @@ export async function startTeacherHost(
       share.setRun(null);
       let failure: unknown;
       // prettier-ignore
-      for (const stop of [() => tunnel?.close(), () => studentSocket?.close(), () => teacherSocket?.close(), () => closeServer(studentServer), () => closeServer(teacherServer), () => directory.close()]) try { await stop(); } catch (error) { failure ??= error; }
+      for (const stop of [() => relay?.close(), () => tunnel?.close(), () => studentSocket?.close(), () => teacherSocket?.close(), () => closeServer(studentServer), () => closeServer(teacherServer), () => directory.close()]) try { await stop(); } catch (error) { failure ??= error; }
       if (failure) throw failure;
     })();
     return closing;
@@ -134,15 +136,30 @@ export async function startTeacherHost(
             return { state: "unavailable", code: "CLASSROOM_FORBIDDEN" };
           let snapshot = tunnel?.readState();
           if (waitForReady) {
-            await tunnel?.prepare();
+            if (relay?.state() !== "ready") await tunnel?.prepare();
             snapshot = tunnel?.readState();
-          } else if (
-            snapshot?.state === "starting" ||
-            (snapshot?.state === "error" && retry)
-          ) {
+          } else if (snapshot?.state === "starting") {
             void tunnel?.prepare();
             // prettier-ignore
             return { state: "starting", ...(snapshot.progress ? { progress: snapshot.progress } : {}) };
+          }
+          if (snapshot?.state === "error" && relay) {
+            if (
+              relay.state() === "idle" ||
+              (relay.state() === "error" && retry)
+            )
+              relay.start();
+            if (relay.state() === "starting")
+              return { state: "starting", relay: true };
+            if (relay.state() === "ready") {
+              const invite = await share.issue(token);
+              return invite.state === "ready"
+                ? { ...invite, relay: true }
+                : invite;
+            }
+          } else if (snapshot?.state === "error" && retry) {
+            void tunnel?.prepare();
+            return { state: "starting" };
           }
           if (snapshot?.state === "error")
             return {
@@ -177,6 +194,13 @@ export async function startTeacherHost(
     const teacherOrigin = localOrigin(teacherPort);
     const teacherUrl = `${teacherOrigin}/teacher/`;
     const studentLoopbackOrigin = localOrigin(studentPort);
+    relay = config.relayBase
+      ? createRelayReachability({
+          relayBase: config.relayBase,
+          localOrigin: studentLoopbackOrigin,
+          share,
+        })
+      : undefined;
     startupStage = "teacher-presence";
     teacherSocket = attachClassroomPresenceSocket(teacherServer, {
       directory,

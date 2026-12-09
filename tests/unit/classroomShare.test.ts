@@ -159,7 +159,7 @@ describe("classroom sharing", () => {
     expect(() => share.requireInvite(inviteCodeOf(first.studentUrl))).toThrow();
     const second = await share.issue("teacher-a");
     expect(second.state).toBe("ready");
-    const secondCode = inviteCodeOf(second.studentUrl as string);
+    const secondCode = inviteCodeOf(second.state === "ready" ? second.studentUrl : "");
     advance(86_399_999);
     expect(share.requireInvite(secondCode).classroomId).toBe(roomId("room-a"));
     advance(1);

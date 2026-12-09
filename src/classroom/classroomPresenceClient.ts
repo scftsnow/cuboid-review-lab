@@ -9,6 +9,7 @@ import {
   PRESENCE_WS_PATH,
   type PresenceServerFrame,
 } from "./classroomPresenceContract";
+import { joinClassroomUrl } from "./classroomInviteContract";
 import type { VerifiedStudentConnection } from "./classroomInviteClient";
 
 export type PresenceClientState =
@@ -41,11 +42,19 @@ function isLoopbackHost(hostname: string): boolean {
 function freezeTarget(
   target: VerifiedStudentConnection,
 ): VerifiedStudentConnection {
-  const origin = new URL(target.httpsOrigin);
-  const expectedWss = `wss://${origin.host}${PRESENCE_WS_PATH}`;
+  const base = new URL(target.httpsBase);
+  const canonical = base.origin + base.pathname.replace(/\/+$/, "");
+  const expectedWss = joinClassroomUrl(
+    target.httpsBase.replace(/^https:/, "wss:"),
+    PRESENCE_WS_PATH,
+  );
   if (
-    origin.protocol !== "https:" ||
-    origin.origin !== target.httpsOrigin ||
+    base.protocol !== "https:" ||
+    base.username ||
+    base.password ||
+    base.search ||
+    base.hash ||
+    canonical !== target.httpsBase ||
     target.wssUrl !== expectedWss ||
     !target.installationId ||
     !target.classroomId ||

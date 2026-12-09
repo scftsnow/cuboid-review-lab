@@ -16,10 +16,11 @@ import {
   type ClassroomWorkSummary as ClassroomWorkRegisterResponse,
 } from "./classroomWorkContract";
 import { getActiveStudentConnection } from "./classroomPresenceClient";
+import { joinClassroomUrl } from "./classroomInviteContract";
 import type { VerifiedStudentConnection } from "./classroomInviteClient";
 
 // prettier-ignore
-export type TeacherShareResponse = { state: "starting"; progress?: { attempt: number; total: number; protocol: "quic" | "http2"; ipv4: boolean } } | { state: "unavailable"; code: string; reason?: "start" | "unreachable" | "closed" } | { state: "ready"; studentUrl: string; qrDataUrl: string; expiresAt: string | number };
+export type TeacherShareResponse = { state: "starting"; relay?: boolean; progress?: { attempt: number; total: number; protocol: "quic" | "http2"; ipv4: boolean } } | { state: "unavailable"; code: string; reason?: "start" | "unreachable" | "closed" } | { state: "ready"; relay?: boolean; studentUrl: string; qrDataUrl: string; expiresAt: string | number };
 
 const PAGES_ORIGIN = "https://scftsnow.github.io";
 const PAGES_PROJECT_PATH = "/cuboid-review-lab/";
@@ -94,7 +95,7 @@ async function post<T>(
     throw new Error("CLASSROOM_INVITE_EXPIRED");
   }
   const url = target
-    ? new URL(`/api/classroom/${action}`, target.httpsOrigin)
+    ? joinClassroomUrl(target.httpsBase, `api/classroom/${action}`)
     : `/api/classroom/${action}`;
   const response = await fetch(url, {
     method: "POST",

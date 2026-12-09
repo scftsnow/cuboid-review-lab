@@ -2,10 +2,15 @@ import { useEffect, useState } from "react";
 import "./teacherSharePanel.css";
 
 type ShareResponse =
-  | { state: "starting"; progress?: { attempt: number; total: number } }
+  | {
+      state: "starting";
+      relay?: boolean;
+      progress?: { attempt: number; total: number };
+    }
   | { state: "unavailable"; code: string; reason?: string }
   | {
       state: "ready";
+      relay?: boolean;
       studentUrl: string;
       qrDataUrl: string;
       expiresAt: string | number;
@@ -124,6 +129,9 @@ export function TeacherSharePanel({
               <a href={response.studentUrl}>{response.studentUrl}</a>
             </p>
             <p>만료 시각: {new Date(expiresAt).toLocaleString()}</p>
+            {response.relay && (
+              <p>직접 연결이 어려워 우회 연결로 학생 초대를 제공하고 있어요.</p>
+            )}
             <button type="button" onClick={copyInvite}>
               초대 링크 복사
             </button>
@@ -139,12 +147,19 @@ export function TeacherSharePanel({
               )}
           </div>
         ) : response.state === "starting" ? (
-          <p role="status">
-            학생 초대를 준비하고 있어요.
-            {response.progress
-              ? ` (${response.progress.attempt}/${response.progress.total}번째 연결 시도)`
-              : ""}
-          </p>
+          <>
+            <p role="status">
+              학생 초대를 준비하고 있어요.
+              {response.progress
+                ? ` (${response.progress.attempt}/${response.progress.total}번째 연결 시도)`
+                : ""}
+            </p>
+            {response.relay && (
+              <p>
+                학교 네트워크 직접 연결이 안 되어 우회 연결을 준비하고 있어요.
+              </p>
+            )}
+          </>
         ) : response.state === "unavailable" ? (
           <div>
             <p role="alert">

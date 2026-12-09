@@ -12,6 +12,7 @@ export type TeacherHostConfigErrorCode =
   | "TEACHER_HOST_INVALID_INPUT"
   | "TEACHER_HOST_INVALID_PATH"
   | "TEACHER_HOST_INVALID_PORT"
+  | "TEACHER_HOST_INVALID_RELAY"
   | "TEACHER_HOST_INVALID_STUDENT_URL"
   | "TEACHER_HOST_UNSUPPORTED_OVERRIDE";
 
@@ -24,6 +25,7 @@ export interface TeacherHostConfig {
   studentPort: number;
   studentPageUrl: string;
   studentPageOrigin: string;
+  relayBase?: string;
 }
 
 export interface TeacherHostFixtureOverrides {
@@ -34,6 +36,7 @@ export interface TeacherHostFixtureOverrides {
   teacherPort?: number;
   studentPort?: number;
   studentPageUrl?: string;
+  relayBase?: string;
 }
 
 export interface TeacherHostInput {
@@ -50,6 +53,7 @@ const OVERRIDE_KEYS = new Set<keyof TeacherHostFixtureOverrides>([
   "teacherPort",
   "studentPort",
   "studentPageUrl",
+  "relayBase",
 ]);
 
 export class TeacherHostConfigError extends Error {
@@ -121,6 +125,34 @@ function studentPage(value: unknown): { url: string; origin: string } {
   return { url: parsed.toString(), origin: parsed.origin };
 }
 
+function relayBase(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || value.trim().length === 0)
+    fail("TEACHER_HOST_INVALID_RELAY", "Relay base URL is required");
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    fail("TEACHER_HOST_INVALID_RELAY", "Relay base URL must be absolute");
+  }
+  const path = parsed.pathname.replace(/\/+$/, "");
+  if (
+    (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash ||
+    value !== parsed.origin + path ||
+    (parsed.protocol === "http:" &&
+      !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname))
+  )
+    fail(
+      "TEACHER_HOST_INVALID_RELAY",
+      "Relay base URL must be a loopback HTTP or HTTPS base",
+    );
+  return parsed.origin + path;
+}
+
 function readOverrides(value: unknown): TeacherHostFixtureOverrides {
   if (value === undefined) return {};
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -184,6 +216,7 @@ export function readTeacherHostConfig(
   }
 
   const page = studentPage(overrides.studentPageUrl ?? STUDENT_PAGE_URL);
+  const relay = relayBase(overrides.relayBase);
 
   return {
     dbPath,
@@ -194,5 +227,6 @@ export function readTeacherHostConfig(
     studentPort,
     studentPageUrl: page.url,
     studentPageOrigin: page.origin,
+    ...(relay ? { relayBase: relay } : {}),
   };
 }

@@ -1,12 +1,14 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
 
-const DEFAULT_START_TIMEOUT_MS = 30_000;
+const DEFAULT_START_TIMEOUT_MS = 20_000;
 const MAX_OUTPUT_BUFFER = 8_192;
 const QUICK_TUNNEL_HOST = /^[a-z0-9-]+\.trycloudflare\.com$/i;
+const REGISTERED = /Registered tunnel connection/i;
 
 export interface QuickTunnelRun {
   candidateOrigin: string;
+  registered?: () => boolean;
   closed: Promise<void>;
   close(): Promise<void>;
 }
@@ -117,6 +119,7 @@ export function startQuickTunnel({
 
     let settled = false;
     let closed = false;
+    let registered = false;
     let output = "";
     let resolveClosed!: () => void;
     const closedPromise = new Promise<void>((done) => {
@@ -146,12 +149,14 @@ export function startQuickTunnel({
     );
     const inspectOutput = (chunk: Buffer | string) => {
       output = (output + chunk.toString()).slice(-MAX_OUTPUT_BUFFER);
+      if (REGISTERED.test(output)) registered = true;
       const candidateOrigin = candidateFromOutput(output);
       if (!candidateOrigin || settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
       resolve({
         candidateOrigin,
+        registered: () => registered,
         closed: closedPromise,
         close: async () => {
           stopChild();

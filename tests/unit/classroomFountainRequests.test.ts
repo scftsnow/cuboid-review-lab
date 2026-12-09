@@ -31,7 +31,7 @@ describe("expired student gallery requests", () => {
     async (_name, request) => {
       const expiresAt = Date.now() + 1_000;
       setActiveStudentConnection({
-        httpsOrigin: "https://classroom.example.test",
+        httpsBase: "https://classroom.example.test",
         wssUrl: "wss://classroom.example.test/api/classroom/presence",
         installationId: "installation-1",
         classroomId: "classroom-1",

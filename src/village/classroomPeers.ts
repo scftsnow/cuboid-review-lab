@@ -1,5 +1,8 @@
 import type { Object3D, Scene } from "three";
-import { openClassroomPresence } from "../classroom/classroomPresenceClient";
+import {
+  getActiveStudentConnection,
+  openClassroomPresence,
+} from "../classroom/classroomPresenceClient";
 import type {
   ClassroomArea,
   ClassroomPeer,
@@ -11,7 +14,12 @@ import { createVillageNameTag } from "./villageNameTag";
 type Avatar = Awaited<ReturnType<typeof loadAvatar>>;
 type NameTag = ReturnType<typeof createVillageNameTag>;
 type Peer = { pose: ClassroomPeer; avatar?: Avatar; tag?: NameTag };
-const SYNC_EVERY = 0.15;
+const LOCAL_SYNC_EVERY = 0.15;
+const REMOTE_SYNC_EVERY = 1;
+
+function syncEvery() {
+  return getActiveStudentConnection() ? REMOTE_SYNC_EVERY : LOCAL_SYNC_EVERY;
+}
 
 export function createClassroomPeers(
   session: ClassroomSession,
@@ -25,7 +33,7 @@ export function createClassroomPeers(
   const peers = new Map<string, Peer>();
   let presence: ReturnType<typeof openClassroomPresence> | null = null;
   let currentArea: ClassroomArea | null = null;
-  let elapsed = SYNC_EVERY;
+  let elapsed = 0;
   let peersVisible = true;
   let disposed = false;
 
@@ -110,17 +118,17 @@ export function createClassroomPeers(
       presence?.close();
       presence = null;
       currentArea = null;
-      elapsed = SYNC_EVERY;
+      elapsed = 0;
       update([]);
       return;
     }
     for (const peer of peers.values()) animatePeer(peer, dt);
     if (!presence) {
       presence = openClassroomPresence({ session, onPeers: update });
-      elapsed = SYNC_EVERY;
+      elapsed = 0;
     }
     elapsed += dt;
-    if (elapsed < SYNC_EVERY && currentArea === area) return;
+    if (elapsed < syncEvery() && currentArea === area) return;
 
     elapsed = 0;
     currentArea = area;

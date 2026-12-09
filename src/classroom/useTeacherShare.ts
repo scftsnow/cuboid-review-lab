@@ -5,6 +5,8 @@ import {
 } from "./classroomClient";
 
 const starting: TeacherShareResponse = { state: "starting" };
+const STARTING_POLL_MS = 900;
+const READY_POLL_MS = 10_000;
 
 export function useTeacherShare(token: string | undefined) {
   const [response, setResponse] = useState(starting);
@@ -19,8 +21,14 @@ export function useTeacherShare(token: string | undefined) {
       const value = await requestTeacherShare(activeToken, retry);
       if (cancelled) return;
       setResponse(value);
-      if (value.state === "starting")
-        poll = window.setTimeout(() => void read(false), 900);
+      const delay =
+        value.state === "starting"
+          ? STARTING_POLL_MS
+          : value.state === "ready"
+            ? READY_POLL_MS
+            : undefined;
+      if (delay !== undefined)
+        poll = window.setTimeout(() => void read(false), delay);
     }
     void read(attempt > 0);
     return () => {
