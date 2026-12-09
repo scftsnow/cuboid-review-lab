@@ -130,7 +130,12 @@ export function TeacherSharePanel({
             </p>
             <p>만료 시각: {new Date(expiresAt).toLocaleString()}</p>
             {response.relay && (
-              <p>직접 연결이 어려워 우회 연결로 학생 초대를 제공하고 있어요.</p>
+              <>
+                <p>
+                  직접 연결이 어려워 우회 연결로 학생 초대를 제공하고 있어요.
+                </p>
+                <p>우회 연결에서는 학생 움직임이 어색하게 보일 수 있어요.</p>
+              </>
             )}
             <button type="button" onClick={copyInvite}>
               초대 링크 복사
