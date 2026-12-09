@@ -1,4 +1,5 @@
 import WebSocket from "ws";
+import { getCACertificates } from "node:tls";
 import {
   decodeRelayFrame,
   parseRelayFrame,
@@ -38,6 +39,17 @@ function pickHeaders(headers: RelayHeaders): RelayHeaders {
   return result;
 }
 
+/** Node does not trust the Windows store by default, unlike the browser. */
+function relayTlsOptions(): { ca?: string[] } {
+  try {
+    const system = getCACertificates("system");
+    if (system.length === 0) return {};
+    return { ca: [...system, ...getCACertificates("default")] };
+  } catch {
+    return {};
+  }
+}
+
 export function connectRelay({
   relayBase,
   roomId,
@@ -49,7 +61,10 @@ export function connectRelay({
   const url = new URL(`${relayBase.replace(/\/+$/, "")}/connect/${roomId}`);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.searchParams.set("key", secret);
-  const socket = new WebSocketImpl(url.href, { handshakeTimeout: 10_000 });
+  const socket = new WebSocketImpl(url.href, {
+    handshakeTimeout: 10_000,
+    ...(url.protocol === "wss:" ? relayTlsOptions() : {}),
+  });
   const pairs = new Map<string, WebSocket>();
   let resolveReady!: () => void;
   let rejectReady!: (error: Error) => void;
