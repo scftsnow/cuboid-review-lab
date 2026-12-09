@@ -138,3 +138,34 @@ it("starts the relay fallback and publishes its run", async () => {
   });
   expect(response.status).toBe(200);
 });
+
+const deployedRelay = process.env.BOXCRAFT_RELAY_URL;
+
+it.skipIf(!deployedRelay)("forwards through the deployed relay", async () => {
+  const origin = await startOrigin();
+  const relayBase = deployedRelay!;
+  const room = `deploy-${Date.now().toString(36)}`;
+  const connector = connectRelay({
+    relayBase,
+    roomId: room,
+    secret: "deploy-secret",
+    localOrigin: origin.origin,
+  });
+  closers.push(
+    () => origin.close(),
+    () => connector.close(),
+  );
+  await connector.ready;
+  const response = await fetch(`${relayBase}/t/${room}/api/classroom/find`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: STUDENT_ORIGIN,
+    },
+    body: "{}",
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    path: "/api/classroom/find",
+  });
+});

@@ -8,6 +8,9 @@ export const STUDENT_PAGE_ORIGIN = "https://scftsnow.github.io";
 export const STUDENT_PAGE_PATH = "/cuboid-review-lab/student/";
 export const STUDENT_PAGE_URL = `${STUDENT_PAGE_ORIGIN}${STUDENT_PAGE_PATH}`;
 
+export const DEFAULT_RELAY_BASE =
+  "https://boxcraft-relay.cuboid-review-lab.workers.dev";
+
 export type TeacherHostConfigErrorCode =
   | "TEACHER_HOST_INVALID_INPUT"
   | "TEACHER_HOST_INVALID_PATH"
@@ -216,7 +219,7 @@ export function readTeacherHostConfig(
   }
 
   const page = studentPage(overrides.studentPageUrl ?? STUDENT_PAGE_URL);
-  const relay = relayBase(overrides.relayBase);
+  const relay = relayBase(overrides.relayBase ?? DEFAULT_RELAY_BASE);
 
   return {
     dbPath,

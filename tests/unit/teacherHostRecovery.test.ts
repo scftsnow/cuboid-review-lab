@@ -5,6 +5,10 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { startTeacherHost } from "../../src/teacherHost/classroomHost";
 import {
+  parseInviteEnvelope,
+  parseInviteQrUrl,
+} from "../../src/classroom/classroomInviteContract";
+import {
   STUDENT_PAGE_ORIGIN,
   STUDENT_PAGE_URL,
 } from "../../src/teacherHost/teacherHostConfig";
@@ -125,3 +129,66 @@ it("opens the teacher page when proof fails and issues a QR only after a later v
   });
   expect(invalid.status).toBe(410);
 });
+
+const deployedRelay = process.env.BOXCRAFT_RELAY_URL;
+
+it.skipIf(!deployedRelay)(
+  "issues invites through the deployed relay when the tunnel cannot start",
+  async () => {
+    root = await mkdtemp(join(tmpdir(), "boxcraft-host-relay-"));
+    await mkdir(join(root, "teacher"));
+    await writeFile(join(root, "teacher/index.html"), "teacher");
+    const { teacherUrl, close } = await startTeacherHost({
+      dbPath: join(root, "classrooms.sqlite"),
+      identityDir: join(root, "identity"),
+      staticRoot: root,
+      cloudflaredPath: "missing-fixture",
+      teacherPort: 0,
+      studentPort: 0,
+      studentPageUrl: STUDENT_PAGE_URL,
+      studentPageOrigin: STUDENT_PAGE_ORIGIN,
+      relayBase: deployedRelay,
+    });
+    closeHost = close;
+    const post = async (action: string, data: object) =>
+      (
+        await fetch(new URL("/api/classroom/" + action, teacherUrl), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        })
+      ).json();
+    const session = (await post("create", {
+      className: "릴레이 교실",
+      name: "교사",
+      avatarId: "hero",
+    })) as { token: string };
+    let share: { state: string; studentUrl?: string } = { state: "" };
+    await expect
+      .poll(
+        async () => {
+          share = await post("share", { token: session.token });
+          return share.state;
+        },
+        { timeout: 15_000, interval: 500 },
+      )
+      .toBe("ready");
+    const { envelope } = parseInviteQrUrl(share.studentUrl!);
+    const invite = parseInviteEnvelope({
+      payload: envelope.payload,
+      signature: envelope.signature,
+    }).invite;
+    expect(invite.origin.startsWith(deployedRelay!)).toBe(true);
+    const found = await fetch(`${invite.origin}/api/classroom/find`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: STUDENT_PAGE_ORIGIN,
+      },
+      body: JSON.stringify({ inviteCode: invite.inviteCode }),
+    });
+    expect(found.status).toBe(200);
+    expect(await found.json()).toMatchObject({ className: "릴레이 교실" });
+  },
+  30_000,
+);

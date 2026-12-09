@@ -24,6 +24,9 @@ npx wrangler deploy -c relay/wrangler.toml
 배포가 끝나면 `https://boxcraft-relay.<계정>.workers.dev` 형태의 주소가 출력됩니다.
 이 주소를 앱의 `relayBase`로 설정하면 터널 시도가 모두 실패했을 때 자동으로 릴레이 폴백이 시작됩니다.
 
+현재 배포된 주소는 `https://boxcraft-relay.cuboid-review-lab.workers.dev`이며
+`src/teacherHost/teacherHostConfig.ts`의 `DEFAULT_RELAY_BASE`에 기본값으로 들어 있습니다.
+
 ## 무료 한도
 
 - Workers/Pages Functions: 요청 100,000/일
